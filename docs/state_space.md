@@ -160,8 +160,15 @@ were considered:
 
 Every state-space analysis reads these trials (shift and its timecourse,
 the Context-length sweep, structure, the lesion link, the transplant), so
-all state-space caches made before 2026-11-15 come from the one-modality
-trials and are to be regenerated together; nothing marks or checks it. The
+all state-space caches made before 2026-11-15 came from the one-modality
+trials; nothing marks or checks it. They were regenerated together on
+2026-12-11 (`run_state_space_pipeline.py --fresh`: 56 trained and 8
+untrained networks), and the old ones were deleted. With both modalities
+per task, r over all 105 task pairs of the 25 L2 = 1e-4 runs is 0.54 to 0.89
+for the hidden state (median 0.79), 0.57 to 0.84 for M (0.75) and 0.73 to
+0.93 for W ⊙ M (0.84), with permutation p < 0.05 in every run, against
+medians of 0.32 to 0.40 in the old caches; the old same-ring subset (0.81 to
+0.84) was close to these values. The
 transplant experiment holds the input fixed by construction, so its angles
 never contained the modality term; only its trial set changes.
 `modulation_feedback.py` balances the modalities since the same date, and
@@ -368,7 +375,8 @@ of its training setting: an untrained network depends only on the setting's
 the controls built from one run are the same networks for every run of the
 setting. The example run is re-ranked whenever the cohort's caches change
 (seed 921 among the first seven L2 = 1e-4 runs, seed 202 among the 25
-analyzed on 2026-10-23); the figures with untrained networks read the
+analyzed on 2026-10-23 and again on the caches of 2026-12-11); the figures
+with untrained networks read the
 current run's own controls when it has them and otherwise those of the
 first run of its setting in name order (`paper_plot._untrained_source`,
 which prints the run it used), so re-ranking never requires rebuilding
@@ -443,7 +451,7 @@ out, with λ read from the checkpoint's `mp_layer1.lam` (saved as
 `retention`). What remains is not the Hebbian outer product alone: the update
 is clamped to the M bounds (and passed through the M activation), and those
 corrections stay in the remainder; after a native step the transplant
-diagnostics of the 2026-11-03 cohort put a median 5% of M entries at the
+diagnostics of the 2026-12-11 cohort put a median 5% of M entries at the
 bounds at L2 = 1e-4 and 12% at L2 = 1e-5. The figures therefore name the step
 by what is removed ("- decay", "decay removed"; earlier versions said
 "Hebbian term only"), while the saved keys `mod_hebb`, `eff_mod_hebb` and
@@ -513,11 +521,14 @@ descriptive r when defined but skip the permutation test with a recorded
 reason. Empty or constant data produce an explicitly undefined r instead
 of aborting the network batch. The paper r summary omits entries whose r
 or permutation test is undefined, reporting the reason. On
-the 2026-11-03 cohort the decay term is 3% of the native M step at L2 = 1e-5
-and 1e-4, 5% at 1e-3 and 9% at 1e-2 (run means), and the median share of M
-entries at the bounds after the native step is 12%, 5%, 3% and 1% at
-L2 = 1e-5, 1e-4, 1e-3 and 1e-2: neither is one number across the cohorts, so
-report them per cohort. r
+the 2026-12-11 cohort the decay term is 4% of the native M step at
+L2 = 1e-5, 3% at 1e-4, 5% at 1e-3 and 9% at 1e-2 (run means), and the median
+share of M entries at the bounds after the native step is 12%, 5%, 3% and 1%
+at L2 = 1e-5, 1e-4, 1e-3 and 1e-2 (the 2026-11-03 cohort, on the
+one-modality trials, gave the same values within a point): neither is one
+number across the cohorts, so report them per cohort. The M response's r has
+a median of 0.91 to 0.95 in each L2 cohort and 0.65 in the eight untrained
+networks. r
 and p remain an association of two task-pair matrices: the intervention is
 on M, but the correlation is not a test of a causal effect, and moving the
 state does not show that a task's behavior or rule moves with it. The two

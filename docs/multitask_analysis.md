@@ -10,10 +10,13 @@ caches, the row-sharing summary, the synapse variance decomposition and the
 state-space-vs-lesion link; see [Post-analysis of a cohort](#post-analysis-of-a-cohort)).
 The commands are in the README; the paper figures are a separate step.
 
-The trial-time variance revision invalidates the old clustering-dependent
-results. Numerical observations below labeled as historical were computed
-with S1-conditioned features and must be rechecked after rerunning; their
-presence here does not imply that new results have been generated.
+The trial-time variance revision and the evaluation trials of 2026-11-15 and
+2026-11-16 invalidated the old clustering-dependent results. The L2 = 1e-4
+cohort went through the pipeline again and through the post-analysis by
+2026-12-11, and the cohort numbers below are those of its current caches.
+Numerical observations labeled as historical were computed with
+S1-conditioned features or on the old evaluation trials and are kept for the
+record; where a value has not been rechecked, the passage says so.
 
 ## Run selection of the pipeline
 
@@ -392,25 +395,40 @@ The clustering example is an illustration, chosen on 2026-11-14 to agree with
 the MemoryPro / MemoryAnti fixed-point analysis
 ([state_space.md](state_space.md)): in seed 427 the stimulus rows of the two
 tasks share a row cluster in the input, hidden, modulation and |W|-weighted
-modulation heatmaps, and the modulation cluster holds the two tasks' three
-periods with three other rows. Read the input and hidden part of that with
-care in every cache clustered before 2026-11-15, which is every cache until
-the pipeline is rerun (see
-[Evaluation trials of the clustering](#evaluation-trials-of-the-clustering)).
-In those caches the clustering's evaluation trials draw ONE stimulus modality
-per task for all 50 trials (`mode_input="random"`; the go, match and category
-tasks, 10 of the 15), and the generator's seed is fixed per `run_pipeline.py`
-process (`core/mpn_tasks.py` draws it at import), so every network analyzed
-by one process sees the same trials. The stimulus rows of the input and
-hidden heatmaps cluster by that modality, so whether two tasks' stimulus rows
-share a cluster there follows the draw, not the network: MemoryPro and
-MemoryAnti share one in seeds 40 to 692 (both on modality 2 in the two
+modulation heatmaps. On the current caches (the 25 L2 = 1e-4 runs,
+reclustered between 2026-11-16 and 2026-11-22 on the trials described under
+[Evaluation trials of the clustering](#evaluation-trials-of-the-clustering);
+rechecked 2026-12-11) that still holds, but the input and hidden part no
+longer sets a run apart: the two rows share an input and a hidden row cluster
+in all 25 runs, a modulation cluster in 19 (not in seeds 177, 265, 379, 408,
+664 and 847) and a |W|-weighted modulation cluster in 23 (not in 408 and
+753). Seed 427's modulation cluster is no longer a tight one either. It holds
+14 of the 49 rows: the two tasks' three periods, the stimulus rows of
+DelayPro and DelayAnti, the first stimulus and memory rows of
+IntegrationModality1 and 2 and the response rows of ReactPro and ReactAnti.
+In the caches it was chosen on, the cluster held the two tasks' three
+periods with three other rows. Its |W|-weighted cluster holds six rows (the
+stimulus rows of the two tasks and of DelayPro and DelayAnti, and the two
+reaction tasks' response rows).
+
+In the caches clustered before 2026-11-15 the input and hidden part of such
+a statement followed the evaluation trials, not the network. Those trials
+drew ONE stimulus modality per task for all 50 trials (`mode_input="random"`;
+the go, match and category tasks, 10 of the 15), and the generator's seed was
+fixed per `run_pipeline.py` process (`core/mpn_tasks.py` drew it at import),
+so every network analyzed by one process saw the same trials. The stimulus
+rows of the input and hidden heatmaps clustered by that modality, so whether
+two tasks' stimulus rows shared a cluster there followed the draw: MemoryPro
+and MemoryAnti shared one in seeds 40 to 692 (both on modality 2 in the two
 processes that analyzed them) and not in seeds 11 and 728 to 921 (different
 modalities; seed 749, the example before, among them). The 25 L2 = 1e-4 runs
-therefore hold four independent trial sets for any statistic built on
+therefore held four independent trial sets for any statistic built on
 stimulus-row sharing between tasks (the `row_cluster_*_pairs` figures, the
-pro / anti stimulus cells of `sibling_row_sharing.py`). The sibling
-fixed-point analysis does not have this confound: it resets the generator
+pro / anti stimulus cells of `sibling_row_sharing.py`). The L2 = 1e-4 cohort
+is the only one with clustering caches at present, so no cache of the old
+trials is left, and the cohort numbers quoted in this file are those of the
+current caches unless a passage is marked historical. The sibling
+fixed-point analysis never had this confound: it resets the generator
 for each rule (`align_periods`), so both rules of a family get the same
 modality. Its own modality issue, the PCA bases and the endpoints of
 MemoryPro / MemoryAnti landing on different rings, was fixed on 2026-11-15
@@ -526,14 +544,18 @@ ratio in log2 coordinates, with ticks labelled as observed/expected ratios
 (chance 1). One symmetric axis covers every example and spans at least one
 doubling. The shared colorbar `overmembership_examples_colorbar` marks
 chance; the saved message names the axis order, the deciding block and the
-runners-up. In the L21e4 run the examples are
-diffuse, not concentrated: C3's three most enriched well-supported blocks hold
-4% of its 3244 synapses (1% expected) and its ten fullest blocks 16%, against
-33% for the ten largest blocks, because it avoids the largest input and hidden
-clusters (0.4 to 0.6 of expected) and spreads at 1.5 to 2.4 times expected over
-the small ones. The sorted axes and marginal bars show this profile. For C3
-the map keeps 120 of the 288 counted blocks, holding 87% of its expected
-synapses (C11: 86 of 236, 82%). Earlier versions were removed: unsorted dots
+runners-up. In the L21e4 run (seed 427; the examples are C13 and C20 on the
+current caches) the examples are diffuse, not concentrated: C13's three most
+enriched well-supported blocks hold 6.5% of its 1068 synapses (1.7% expected)
+and its ten fullest blocks 17%, against 28% for the ten largest blocks,
+because it avoids the three largest input and hidden clusters (0.2 to 0.6 of
+expected) and lies at 1.1 to 2.4 times expected over most of the mid-sized
+ones. C20 (3390 synapses, 3% in its three most enriched blocks against 1%
+expected) stays within 0.6 to 1.9 times expected in every input and hidden
+cluster. The sorted axes and marginal bars show this profile. For C13 the
+map keeps 55 of the 175 counted blocks, holding 73% of its expected synapses
+but only 28% of its observed ones, because most of its synapses lie in
+blocks expecting fewer than five (C20: 143 of 281, 91% and 89%). Earlier versions were removed: unsorted dots
 with area proportional to the observed count, which mostly showed the neuron
 clusters' sizes; discs under rings sized by the expected count (2026-11-08),
 whose small enriched blocks were specks; and, until 2026-11-10,
@@ -554,10 +576,9 @@ three most enriched and three most depleted well-supported blocks
 block map's axis order; a cell expecting fewer than five synapses stays empty,
 and the deciding block is framed in the block maps' color of its OM, the one
 color of the figure: for the first example it is the color of the
-OM-vs-lesion scatter's "Example block", which is the same block. In the L21e4 run that is a 5 × 5 grid for C3
-(21 blocks drawn, holding 19% of its synapses, ratios 0 to 3.86) and a 3 × 5
-grid for C11, whose three most enriched blocks share one input cluster (12
-drawn, 16%, ratios 0.01 to 3.75). The blocks are the most extreme ones by
+OM-vs-lesion scatter's "Example block", which is the same block. In the L21e4 run that is a 4 × 5 grid for C13
+(all 20 blocks drawn, holding 14% of its synapses, ratios 0 to 5.90) and a
+3 × 6 grid for C20 (16 of 18 drawn, 13%, ratios 0.11 to 3.67). The blocks are the most extreme ones by
 construction, so the figure must not be read as where the cluster's synapses
 are; the saved message states the selection and the share. The key is
 `overmembership_examples_circles_legend` (saved with the legends): the three
@@ -573,18 +594,20 @@ overlay, a dash at the median with a bar over the interquartile range; a thin
 grey line spans the full range. The examples' peaks are ringed in black, as
 the OM-vs-lesion scatter marks its example block, and named. The
 examples are the top of that ranking, not typical clusters, and a peak is
-the extreme of its own cluster. In the L21e4 run (seed 427, 18 assessable
-clusters) C18 and C13 lead with peaks of 4.25 and 3.49, yet their median
-block is below chance (−0.61 and −0.13; interquartile ranges −0.85 to −0.23
-and −0.61 to 0.47). C20 and C19 follow at 3.15 and 2.79 with medians of
-−0.39 and 0.28; the two largest clusters, C11 and C12, hold 67% of the
-assessed clusters' synapses and peak at 0.77 and 1.69; and the nine smallest
-clusters (59 to 319 synapses) have no well-supported block above chance,
-their median at or near −1, because their synapses lie in blocks expecting
-fewer than five. (Seed 749, the example until 2026-11-14, read the same way:
-19 assessable clusters, leading peaks of 2.86 and 2.75 with medians near
-chance.) Three cautions: the range widens with the number of blocks (41 and
-66 for C18 and C13 against 1 to 12 for the small clusters), so the peak alone
+the extreme of its own cluster. In the L21e4 run (seed 427, 13 assessable
+clusters on the current caches) C13 leads with a peak of 4.90, yet its
+median block is well below chance (−0.71; interquartile range −0.90 to
+−0.20). C20, C19, C15 and C16 follow at 2.67, 2.62, 2.12 and 2.02 with
+medians near chance (0.15, −0.13, 0.09 and 0.22); the two largest clusters,
+C18 and C17, hold 55% of the assessed clusters' synapses and peak at 1.23
+and 1.08; and the four smallest clusters (133 to 218 synapses) have no
+well-supported block above chance, their median at −1, because their
+synapses lie in blocks expecting fewer than five. (The caches clustered
+before 2026-11-15 read the same way: 18 assessable clusters with leading
+peaks of 4.25 and 3.49 for seed 427, and 19 with 2.86 and 2.75 for seed 749,
+the example until 2026-11-14.) Three cautions: the range widens with the
+number of blocks (55 and 143 for C13 and C20 against 2 to 8 for the four
+smallest clusters), so the peak alone
 favors clusters large enough
 to fill many assessable blocks; the expected-weighted mean OM of a cluster
 over all its blocks is zero by construction, so the medians say where the
@@ -622,9 +645,10 @@ forwards. Pearson similarity alone does not establish a shared causal mechanism.
 until 2026-11-08, when seed 749's L1 association rho moved from −0.59 under zero_W to −0.41
 under freeze_M, both with permutation p ≤ 0.002). **Run selection differs from the other
 lesion figures:** the single-run scatter is drawn from `ANAME`, the clustering
-example (seed 427 under `--multitask-l2 1e4` since 2026-11-14: L1 association
-rho −0.40, permutation p = 0.026 under freeze_M, and no association in the
-Pearson panel, rho 0.01, p = 0.38), the run of the
+example (seed 427 under `--multitask-l2 1e4` since 2026-11-14: on the current
+caches L1 association rho −0.38, permutation p = 0.008 under freeze_M, and a
+weak one in the Pearson panel, rho 0.07, p = 0.063; on the caches clustered
+before 2026-11-15, −0.40 with p = 0.026 and 0.01 with p = 0.38), the run of the
 `overmembership_examples_supported_*` panels, so the example clusters are among its
 points; other single-run lesion figures use `LESION_ANAME` (designated seed
 921 at L2 = 1e-4). Both selections can fall back to another cached run when
@@ -666,7 +690,12 @@ have a saved one-sided whole-footprint permutation p below 0.05; dashes mark
 medians. The cohort Wilcoxon signed-rank tests assess rho < 0 on the left and
 rho > 0 on the right. Both panels use the same networks, offsets and y scale.
 Runs lacking either finite rho/permutation p are excluded from both panels
-with a note; fewer than two complete runs skips the figure. Refresh every
+with a note; fewer than two complete runs skips the figure. In the
+L2 = 1e-4 cohort (25 runs, caches of 2026-12-11) the L1 rho is negative in
+every run (median −0.31, from −0.51 to −0.03; 15 runs with permutation
+p < 0.05) and the Pearson rho positive in 18 (median 0.06, from −0.03 to
+0.12; 13 significant), both cohort tests at p < 0.001: the Pearson
+association is consistent in sign and small. Refresh every
 completed run in the selected cohort (the `lesion_plot` stage of
 `run_pipeline_analysis.py` does this for both pools), then plot:
 
@@ -714,14 +743,15 @@ interventions and is not an exact additive partition of static and plastic
 contributions.
 
 The share is not a measure of working memory, and the text has to say so. On
-the 25 L21e4 runs the pooled medians of the four no-working-memory tasks are
-DelayPro 0.55, DelayAnti 0.65, ReactPro 0.76 and ReactAnti 0.79 (0.69 over
-their 1,331 cells): freezing a cluster's modulation costs these tasks more
-than half of what removing its weights costs, although their stimulus stays
-on and nothing has to be held across a delay. The working-memory tasks pool
-at 0.83 (3,298 cells), but MemoryPro and MemoryAnti, the delayed counterparts
-of DelayPro and DelayAnti, sit at 0.64 and 0.49, below the reaction tasks,
-and the matching family is the highest (0.90-0.97); so the family contrast
+the 25 L21e4 runs (caches of 2026-12-11) the pooled medians of the four
+no-working-memory tasks are DelayPro 0.56, DelayAnti 0.60, ReactPro 0.72 and
+ReactAnti 0.80 (0.66 over their 1,227 cells): freezing a cluster's
+modulation costs these tasks more than half of what removing its weights
+costs, although their stimulus stays on and nothing has to be held across a
+delay. The working-memory tasks pool at 0.86 (2,989 cells), but MemoryPro
+and MemoryAnti, the delayed counterparts of DelayPro and DelayAnti, sit at
+0.60 and 0.51, no higher than those two and below the reaction tasks, and
+the matching family is the highest (0.91-0.96); so the family contrast
 is one of degree and does not follow the delay. The reason is in the
 intervention: freeze_M holds M at M(0) for the whole trial, which removes
 all of the cluster's within-trial modulation, written from the first step on
@@ -834,16 +864,15 @@ rule and under the threshold rule, a run's two joined, with the median and
 interquartile range over runs, 0 marked and the two-sided Wilcoxon
 signed-rank p of the runs' correlations against zero above each column
 (computed in `paper_plot.py`); runs with an undefined correlation are left
-out with a note. On the 25 L21e4 runs (development probe of 2026-10-29; the
-two figures' saved messages give the same cohort medians) the median
-correlation of size with the significance count is −0.57 (input), −0.50
-(hidden) and −0.28 (synapse), against −0.20, −0.14 and +0.03 with the
-5-point threshold, and the medians of the threshold counts are 6, 4 and 9.5
-tasks against 2, 2.5 and 11.5 by significance: the synapse clusters still
-impair the most tasks, by less, and the spread of the significance counts
-partly reflects cluster size. Half of the hidden clusters hold three neurons
-or fewer (median 10 of 20 per run; the unresponsive hidden class holds about
-159 of 300 neurons), so the hidden row of the counts figure is largely a
+out with a note. On the 25 L21e4 runs (the two figures' saved messages of
+2026-12-11) the median correlation of size with the significance count is
+−0.62 (input), −0.49 (hidden) and −0.38 (synapse), against −0.30, −0.09 and
+−0.04 with the 5-point threshold, and the medians of the threshold counts
+are 6, 4.5 and 9.5 tasks against 1, 2 and 10.5 by significance: the synapse
+clusters still impair the most tasks, by less, and the spread of the
+significance counts partly reflects cluster size. Half of the hidden
+clusters hold three neurons or fewer (median 11 of 20 per run; the
+unresponsive hidden class holds a median of 160 of 300 neurons), so the hidden row of the counts figure is largely a
 statement about single neurons. The size dependence comes from the
 controls themselves, which [Activity-matched controls](#activity-matched-controls)
 redraws from the responsive units; the pool figure there compares the
@@ -857,12 +886,19 @@ draws them at the cohort level, `multitask_task_sharing_cohort_n.png`: one
 panel per cluster type and one column per relation (plus the pooled "All
 related" column), each sibling run of `LESION_ANAME` a point at its excess
 sharing, the saved mean Jaccard of the relation's pairs minus that of the
-unrelated pairs, filled when the run's saved permutation p is below 0.05,
-with the median over runs as a dash and, above each column, the one-sided
-Wilcoxon signed-rank p of the runs' excess being above zero. Runs whose
-cluster types or relation lists disagree are left out with a note; the
-figure is skipped below two runs. The former per-run sharing figures were
-removed.
+unrelated pairs, filled when the run's saved permutation p is below 0.05
+(grey points, as in the other lesion cohort figures), with the median over
+runs as a dash and, above each column, the one-sided Wilcoxon signed-rank p
+of the runs' excess being above zero. A relation has no mean in a run when
+none of its task pairs has an impaired cluster in either task (the Jaccard
+overlap of two empty sets is undefined, saved as NaN); only that point is
+left out, the run stays in the other columns, and the column's text adds the
+number of runs it covers (`n=`). With the activity-matched controls this
+happens for the hidden clusters' match/category family in two of the 25
+L2 = 1e-4 runs (seeds 11 and 40); until 2026-12-11 such a run was dropped
+from the whole figure. Runs whose cluster types or relation lists disagree
+are left out with a note; the figure is skipped below two runs. The former
+per-run sharing figures were removed.
 
 `python multiple_task/state_space_vs_lesion.py` links the state-space and
 lesion analyses over the task pairs. For every run with both a state-space
@@ -909,12 +945,24 @@ its `per_family` part (`schema_version=5`) repeats that for each family on
 its own pairs, with only that family's labels shuffled (`family_tests`;
 the four matching tasks allow 24 distinct permutations, recorded as
 `n_distinct_permutations`, so that p is coarse). In the L2 = 1e-4 cohort
-the full tests are significant in most runs but the within-family ones in
-2 to 5 of 19, and the same-family rhos sit near zero: the link lives at
-the family level. Per family, the decision-making tasks are the exception
-(their closer pairs do have more similar profiles), the go family's lesion
-similarity follows pro/anti while its context-end distances do not, and the
-matching tasks lie far apart yet share profiles. Nothing is recomputed from
+(25 runs, caches of 2026-12-11) the full test of the context-end distance
+against the L1/C distance is significant in most runs (hidden state: 22
+runs for the neuron clusters, median rho +0.48, and 16 for the synapse
+clusters, +0.37; W ⊙ M: 19 and 13) and against the Pearson similarity in
+fewer (hidden state: 15 and 1, medians −0.29 and −0.11), but the
+within-family tests in 0 to 6 of 25, and the rho over the same-family pairs
+is near zero or of the opposite sign (medians −0.05 to −0.25 for the L1/C
+distance and +0.17 to +0.36 for the similarity, at most one run
+significant): the link lives at the family level. The opposite sign comes
+from the families' own levels. In units of a run's mean hidden-state
+distance, the go tasks lie closest together (0.4) with profiles no more
+alike than those of two tasks of different families (similarity 0.5 against
+0.5 to 0.6), and the matching tasks lie farthest apart (1.6, against 1.1
+for two families) yet share profiles (0.7 to 0.8). Per family, the
+decision-making tasks are the exception: their closer pairs do have more
+similar profiles (the expected sign in 22 to 25 runs, 3 to 7 of them
+significant), while the go and the matching family show no consistent
+association (the expected sign in 9 to 15 runs). Nothing is recomputed from
 network activity, so it runs in seconds; the results go to
 `state_space/state_space_vs_lesion_results.pkl` (one entry per run with the
 pair coordinates of both measures, the full and restricted tests with their
@@ -974,15 +1022,17 @@ runs' post-processing outputs in the control pool's cache directory
 ## Activity-matched controls
 
 `lesion.py` compares every cluster lesion with size-matched random lesions
-drawn from all units of that side or layer. In the historical S1-conditioned
-analysis (these numerical values need rechecking), more than half of the hidden
-neurons (median 159 of 300 per run) and of the plastic synapses (57%) belong
-to the unresponsive class, so those controls are mostly silent units and
-barely hurt the network (a random zero_W lesion costs about 2 accuracy
-points, a random freeze_M lesion 0.7); the significance test then asks
+drawn from all units of that side or layer. More than half of the hidden
+neurons (median 160 of 300 per run in the 25 L2 = 1e-4 runs, from 128 to
+200) and of the plastic synapses (median 60%, from 47% to 73%; caches of
+2026-12-11) belong to the unresponsive class, so those controls are mostly
+silent units and barely hurt the network; the significance test then asks
 whether a cluster matters more than a half-silent random set, and the
-control spread tracks the cluster size (Spearman rho about 0.95), which is
-what the threshold counts above work around.
+control spread tracks the cluster size, which is what the threshold counts
+above work around. In the historical S1-conditioned analysis a random zero_W
+lesion cost about 2 accuracy points, a random freeze_M lesion 0.7, and the
+Spearman rho of control spread with cluster size was about 0.95; these
+three values have not been rechecked on the current caches.
 `multiple_task/lesion_controls.py` scores the single-cluster conditions
 again, on a seeded test set (`--test-seed`, default 0; the per-task input
 checksums are saved so two pickles can be told apart), with the random
@@ -1042,7 +1092,7 @@ responsive` reads `multiple_tasks_norm_responsive/` and writes to
 can be compared and merged later. The pool figure below works from either
 directory, since each pool's task-specificity cache holds the counts under
 every pool available when it was written. `state_space_vs_lesion.py` reads
-`multiple_tasks_norm/` and records that pool; under another pool its two
+`multiple_tasks_norm/` and records that pool; under another pool its five
 figures are skipped with a note. Every
 cache `lesion_plot.py` writes records `control_pool`, `control_repeats` and
 `control_test_seed`; cohort figures in `paper_plot.py` refuse to mix runs
@@ -1173,8 +1223,8 @@ var-weighted clustering (the unresponsive synapse class excluded, as the
 over-membership analysis does), their task-period features in two versions,
 `magnitude` = `log1p(|W|·Var(M))` (primary; the sign of W is a per-synapse
 attribute, not tuning: the signed clustering gives sign-pure clusters and the
-sign alone accounted for about a fifth of the signed variance in the old
-S1-conditioned analysis; this fraction needs rechecking) and `signed` =
+sign alone accounts for about a fifth of the signed variance, a median of
+22% over the 25 L2 = 1e-4 runs, from 20% to 25%) and `signed` =
 `signed_log1p(W·Var(M))` (what the clustering saw), and reports the share of
 the total sum of squares explained by least-squares fits of: the presynaptic
 (input) neuron's cluster, the postsynaptic (hidden) neuron's cluster, both
@@ -1216,7 +1266,7 @@ python multiple_task/sibling_row_sharing.py --feature L21e4
 # each on a GPU node; add --skip-completed to resume a killed batch), then
 # their row-cluster organization; one set serves every L2 cohort of the
 # architecture (see below), so the L21e3 figures draw these networks too
-python multiple_task/untrained_clustering.py --feature L21e4 --seed 749 --init-seed 0 1 2 3 4
+python multiple_task/untrained_clustering.py --feature L21e4 --seed 749 --init-seed 0 1 2 3 4 5 6 7 8 9
 python multiple_task/sibling_row_sharing.py --feature L21e4 --untrained
 # paper figures: rows grouped by period or by task, and the per-task and
 # per-period views
@@ -1234,11 +1284,15 @@ a chance level: the fraction of pairs of rows of that phase from two
 different tasks that share a cluster in that run and representation,
 averaged over the runs (`_same_phase_chance`), with an exact two-sided
 Poisson-binomial test over the runs' own chance levels
-(`_poisson_binomial_p`). In the historical S1-conditioned L21e4 results, every
-memory-period row of every task falls in one input and one hidden cluster
-(chance 100%), so sharing in the memory periods is not specific to the
-sibling pair, while the modulation chance stayed between about 7% and 20%.
-These numerical observations need confirmation with the trial-time estimator.
+(`_poisson_binomial_p`). In the 25 L21e4 runs every memory-period row of
+every task falls in one input and one hidden cluster (chance 100%), so
+sharing in the memory periods is not specific to the sibling pair, while the
+modulation chance lies between 2% and 10%, depending on the phase. These
+chance levels were recomputed on 2026-12-11 from the current trial-time
+cluster caches with the script's own function; the script itself has not
+been rerun since the reclustering, so its output files do not exist at
+present. In the historical S1-conditioned results the first observation was
+the same and the modulation chance lay between about 7% and 20%.
 The script writes `multiple_tasks_diagnosis/diagnosis_<tag>.{pkl,json}` and
 its own figure `same_cluster_diagnoses_<tag>.png` (tag `<feature>` or
 `<feature>_seed<seed>`), replacing earlier files of the same tag only, so the
@@ -1348,7 +1402,9 @@ The state-space trajectories, distances and transplant analyses are independent
 of this change. The derived `state_space_vs_lesion.py` comparison depends on
 lesion clusters and must be recomputed after the new lesion summaries. Previous numerical
 conclusions from S1-conditioned clustering require confirmation after this
-migration; existing PNGs are historical until regenerated.
+migration; existing PNGs are historical until regenerated. The L2 = 1e-4
+cohort and the ten untrained controls were migrated, and their summaries and
+figures regenerated, by 2026-12-11; see the current results below.
 
 Other files in `multiple_tasks_diagnosis/` need the same migration:
 `multiple_task_diagnosis.py` regenerates `diagnosis_*` and
@@ -1381,7 +1437,11 @@ the sharing bar figures. A bracket over each pair carries the two-sided
 Mann-Whitney test of trained against untrained computed in `paper_plot.py`:
 a star for BH q < 0.05 over the figure's six tests, "n.s." otherwise; the
 save message adds the medians, ranges, p and q per representation and axis.
-The counts barely move with training, and the stars mark the exceptions. A sharing result
+In the L21e4 cohort of 2026-12-11 three of the six counts differ: the hidden
+row clusters (median 5 with training, 7 without), the synapse row clusters
+(15 against 19, the count of every untrained network) and the synapse column
+clusters (59 against 81); the input counts and the hidden column count do
+not. A sharing result
 written before this entry existed asks for a rerun of the summary.
 
 `multitask_variance_partition_matched_tasks_n.png` quantifies task and period
@@ -1518,18 +1578,24 @@ Mann-Whitney U tests (trained > untrained) and their own BH correction over
 the five periods; a pair in which the untrained networks are the higher
 ones therefore reads "n.s." in both panels. The raw fractions depend
 on the clustering's granularity, which differs between the cohorts: the
-synapse row clusters number 10 to 20 with training (median 14) against 10
-to 14 without (median 11, usually with one cluster of about 14 of the 49
-rows), and within the trained cohort the cluster count and the pooled
-sharing correlate at −0.66. Each network's null carries that granularity,
-so the bottom panel shows what the period adds: in the L21e4 cohort
-Stimulus 1 stays higher without training (+7.6 against +22.7 points),
-Stimulus 2 stays higher with it, and Memory 1 reverses, above chance with
-training (+2.7) and below without (−3.6) although its raw fraction is the
-lower one. Stimulus 2 and Memory 2 have ten task pairs per network (five
-tasks), so their fractions move in steps of ten points; the Memory 2 star of
-the top panel rests on one shared pair in five of 25 networks and does not
-survive the correction. The matched-task figure gets the same panel.
+synapse row clusters number 10 to 18 with training (median 15, the largest
+holding a median of 10 of the 49 rows) against 19 in each of the ten
+untrained networks (the largest holding 4 rows), and within the trained
+cohort the cluster count and the pooled sharing correlate at −0.89. Each
+network's null carries that granularity, so the bottom panel shows what the
+period adds. In the L21e4 cohort of 2026-12-11 the untrained synapse rows of
+one period almost never share a cluster (0 to 1.3% per period), so the raw
+fractions are higher with training in every period, significantly in
+Stimulus 1 (9.6% against 1.3%), Memory 1 (3.3% against 0%) and Response
+(5.1% against 1.0%). Above chance only Stimulus 1 remains (+5.4 against
++1.0 points, q < 0.001): Memory 1 does not survive the correction (+1.0
+against 0, q = 0.11), and Stimulus 2, Memory 2 and Response sit below chance
+with training (−0.5, −0.9 and −3.6 points). Stimulus 2 and Memory 2 have ten
+task pairs per network (five tasks), so their fractions move in steps of ten
+points. The caches clustered before 2026-11-15 had Stimulus 1 the other way
+round (+7.6 points with training against +22.7 without); their untrained
+networks had 10 to 14 row clusters, usually one of about 14 rows. The
+matched-task figure gets the same panel.
 These comparisons are computed
 from current v6 per-network counts while plotting; once clustering and sharing
 have been migrated, this extra figure needs no further summary rerun:
@@ -1572,14 +1638,15 @@ panels and the tick labels carry the scale. The dashed line is the cohort mean o
 pairs, the level the networks' cluster sizes give; it differs between the
 panels (the representations select different numbers of row clusters), so a
 bar is read against its own panel's line. These are raw frequencies of the
-trained networks, with no chance correction, test or untrained control. In the L21e4 cohort (25 networks) the input and
+trained networks, with no chance correction, test or untrained control. In the L21e4 cohort (25 networks,
+caches of 2026-12-11) the input and
 hidden rows of the two memory periods always share a cluster (Memory 1 with
-Memory 1, Memory 1 with Memory 2, Memory 2 with Memory 2: 100%, against 30%
-for any two rows), memory and response rows do so in 47% of their pairs, and
-stimulus and memory rows never; the synapse rows are far less period-bound
-(9% for any two rows), led by the stimulus-memory pairs of one epoch
-(Stimulus 2 with Memory 2 18%, Stimulus 1 with Memory 1 15%), with Memory 2
-with Memory 2 last at 2%.
+Memory 1, Memory 1 with Memory 2, Memory 2 with Memory 2: 100%, against 33%
+and 31% for any two rows), memory and response rows do so in 47% of their
+pairs, and stimulus and memory rows never; the synapse rows are far less
+period-bound (8% for any two rows), led by the stimulus-memory pairs of one
+epoch (Stimulus 2 with Memory 2 21%, Stimulus 1 with Memory 1 11%), with
+Memory 2 with Memory 2 last at 2%.
 
 ```bash
 python figures/paper_plot.py --multitask-l2 1e4 --only row_cluster_period_pairs
@@ -1595,17 +1662,23 @@ pairs with the highest $J_{ij}$ (`_ROW_JOINT_PAIRS_TOP`), ties in the fixed
 task and period order, as four bar panels sharing the rows: $C^{(r)}_{ij}$ for
 input, hidden and synapses, then $J_{ij}$. Each row is labelled by its two
 task-period rows on their period colors; a panel's dashed line is its mean
-over all 1176 row pairs (30%, 29%, 9% and 2.7% in the L21e4 cohort). A
+over all 1176 row pairs (33%, 31%, 8% and 3.3% in the L21e4 cohort). A
 separate top 20 per representation would not be informative for input and
-hidden, where 266 and 256 pairs sit at exactly 100%.
+hidden, where 377 and 287 pairs sit at exactly 100%.
 
-In the L21e4 cohort (25 networks) the seven leading pairs, at 92 to 100%, are
-all one task's last memory period with its own response period (MemoryPro and
+In the L21e4 cohort (25 networks, caches of 2026-12-11) the 20 listed pairs
+all sit at 84 to 100%, and 39 pairs reach 50%. They are of two kinds. One is
+a task's last memory period with its own response period (MemoryPro and
 MemoryAnti: Memory 1 with Response; the five integration tasks: Memory 2
-with Response). DelayPro's stimulus with ReactAnti's response follows at 88%,
-then five pairs at 56 to 64% (a stimulus row with a reaction task's response
-row, or two tasks' Stimulus 1 rows); 13 pairs reach 50%, and the rest of the
-list sits at 32 to 36%. Three limits apply. The leading pairs share a cluster
+with Response), at 96 to 100%. The other is the go family's rows in which
+the stimulus is on: the stimulus rows of DelayPro, DelayAnti and MemoryPro
+and the response rows of ReactPro and ReactAnti share a cluster with one
+another in 88 to 100% of the networks (MemoryAnti's stimulus row joins them
+in 76 to 80%), and so do the response rows of DelayPro and DelayAnti (100%)
+and of MemoryPro and MemoryAnti (88%). The second kind is new. In the caches
+clustered before 2026-11-15, where each task's evaluation trials used one
+stimulus modality, the first kind led the list at 92 to 100%, one pair of
+the second reached 88%, and only 13 pairs reached 50%. Three limits apply. The leading pairs share a cluster
 in the input and hidden clusterings in every network, so $J_{ij}$ is close to
 the synapse frequency: the figure shows which synapse-level pairings also
 hold at the neuron level, not three independent agreements. The input rows of
@@ -1626,22 +1699,22 @@ tasks; the modality pairs are not included), e.g. MemoryPro's memory row with
 MemoryAnti's. The candidates are ranked by $J_{ij}$ and at most 20 are drawn;
 the 49-row set has twelve, so all of them appear. Each panel's dashed line is
 still its mean over all 1176 row pairs, the level a candidate is read
-against. In the L21e4 cohort (25 networks) none of the twelve reaches 50%:
-the highest are MemoryPro/MemoryAnti (stimulus and memory rows, 32% each),
-ReactPro/ReactAnti's response rows (32%) and MemoryPro/MemoryAnti's response
-rows (28%), against 2.7% for any two rows; DelayPro/DelayAnti sit at 4%, and
-the matching and category pairs at 0%, because their synapse rows never
-share a cluster, although their memory rows share an input and a hidden
-cluster in every network (as any two memory rows do). The synapse panel
-alone is highest for DelayPro/DelayAnti's stimulus rows (56%). The
-stimulus-row values of caches clustered before 2026-11-15 depend on the
-evaluation trials, not only on the networks: each task's trials use one
-stimulus modality, drawn once per
-pipeline process (see the clustering example paragraph under
-[Figures](#figures)), and two tasks' stimulus rows share
-an input and a hidden cluster only when they drew the same one. The 32% of
-MemoryPro/MemoryAnti's stimulus rows is 8 of 25 networks, exactly the eight
-(seeds 379 to 692) analyzed by one process.
+against. In the L21e4 cohort (25 networks, caches of 2026-12-11) six of the
+twelve reach 50%, all in the go family: DelayPro/DelayAnti's stimulus and
+response rows (100% each), ReactPro/ReactAnti's response rows (92%) and
+MemoryPro/MemoryAnti's response, memory and stimulus rows (88%, 80% and
+76%), against 3.3% for any two rows. The matching and category pairs sit at
+0%, because their synapse rows never share a cluster, although their rows
+share an input cluster in every network and their memory rows a hidden one
+(their stimulus and response rows share a hidden cluster in 76 to 88% of
+the networks). In the caches clustered before 2026-11-15 none of the twelve
+reached 50% and the highest stood at 32%, because the stimulus-row values
+depended on the evaluation trials, not only on the networks: each task's
+trials used one stimulus modality, drawn once per pipeline process (see the
+clustering example paragraph under [Figures](#figures)), and two tasks'
+stimulus rows shared an input and a hidden cluster only when they drew the
+same one. The 32% of MemoryPro/MemoryAnti's stimulus rows was 8 of 25
+networks, exactly the eight (seeds 379 to 692) analyzed by one process.
 
 ```bash
 python figures/paper_plot.py --multitask-l2 1e4 --only row_cluster_joint_pairs_pro_anti
@@ -1812,12 +1885,66 @@ It discovers all complete controls, recomputes their statistics and cut
 robustness, and skips incomplete modulation caches. Redraw the row-cluster
 figures afterwards. Cut-only updates and plotting alone never add networks.
 
+**Current L21e4 results** (trial-time caches on the evaluation trials of
+2026-11-16, summaries and figures of 2026-12-11; 25 trained networks and ten
+untrained ones, init 0–9), from the figures' saved messages:
+
+- **Organization.** The median same-period enrichment is 1.73x for input,
+  1.68x for hidden and 0.68x for the synapse rows; the same-task enrichment
+  is 1.12x, 1.03x and 9.80x. Task minus period enrichment separates the
+  synapses from each neuron representation (paired Wilcoxon p = 6e-08) and
+  not input from hidden (p = 0.09). On the five matched tasks the synapse
+  rows give 0.24x and 5.76x.
+- **Untrained networks.** They show the same division, and more of it in
+  the synapse rows: period 0.21x and task 14.51x (Mann-Whitney against
+  trained p = 4.4e-06 for both), with the input rows unchanged and the
+  hidden task enrichment a little higher (1.16x against 1.03x, p = 0.0038).
+  The synapse rows' task organization is therefore not made by training.
+  The untrained clustering is also finer (19 row clusters in every network
+  against a median of 15), and an enrichment is a ratio to a baseline that
+  the cluster count sets, so compare the cohorts at one K in the recut
+  table below.
+- **Without clustering.** The variance partition agrees: task takes 73% of
+  the synapse rows' normalized variance with training and 72% without
+  (q = 0.24), period 11% and 9%, against 19% and 52% for the trained input
+  rows and 19% and 50% for the hidden ones.
+
+The synapse-only same-period follow-up, one-sided for trained > untrained
+(raw sharing, and sharing above each network's restricted-null chance in
+percentage points):
+
+| Period | Trained mean | Untrained mean | Raw p | BH q | Above chance, trained / untrained | BH q |
+|---|---:|---:|---:|---:|---:|---:|
+| Stimulus 1 | 9.64% | 1.28% | 1.9e-06 | 4.7e-06 | +5.38 / +0.97 | 1.4e-05 |
+| Stimulus 2 | 2.00% | 0.00% | 0.070 | 0.088 | −0.52 / 0.00 | 1.0 |
+| Memory 1 | 3.35% | 0.00% | 2.5e-05 | 4.1e-05 | +1.00 / 0.00 | 0.11 |
+| Memory 2 | 1.60% | 0.00% | 0.098 | 0.098 | −0.92 / 0.00 | 1.0 |
+| Response | 5.14% | 0.95% | 1.6e-06 | 4.7e-06 | −3.58 / −2.15 | 1.0 |
+
+The all-task recuts of the synapse row trees reached the requested K in
+every network. Mean fraction of row pairs in one cluster, trained /
+untrained:
+
+| K | Same task | Same period | All pairs |
+|---|---:|---:|---:|
+| 4 | 0.94 / 0.97 | 0.32 / 0.52 | 0.33 / 0.47 |
+| 10 | 0.82 / 0.85 | 0.10 / 0.13 | 0.12 / 0.13 |
+| 16 | 0.58 / 0.68 | 0.036 / 0.025 | 0.052 / 0.057 |
+| 20 | 0.48 / 0.54 | 0.026 / 0.005 | 0.039 / 0.035 |
+
+At every K the same-task pairs share a cluster far more often than any two
+rows, in both cohorts. The untrained networks' same-task fraction is the
+higher one from K = 10 on, and their same-period fraction falls below the
+trained networks' from K = 12 on, so at a fine cut training leaves the
+synapse rows with somewhat less task sharing and more period sharing. These
+are cohort means at fixed cuts, not tests.
+
 The following **historical S1-conditioned L21e4 snapshot**, checked on
 2026-11-05 after adding init 5 and 6, predates the trial-time revision. It
 contained 25 trained and seven untrained networks (init 0–6); at that time
 all eight row-cluster PNGs matched in-memory renders of those caches.
-These values and conclusions must be rechecked after the new analysis;
-they are not results of the trial-time estimator or the current one-sided test.
+The current results above replace these values, which are kept for the
+record; they are not results of the trial-time estimator or the current one-sided test.
 The old synapse-only same-period follow-up used two-sided tests as follows:
 
 | Period | Trained mean | Untrained mean | Raw p | BH q |
@@ -1986,8 +2113,10 @@ the mode grows until its synapses clip, which the saturation share counts.
 
 `multiple_task/rule_cue_ablation.py` tests the rule cue's contribution to
 task/period organization. Earlier S1-conditioned analyses suggested period
-grouping for input/hidden and task grouping for modulation; this pattern
-needs confirmation with trial-time features. The persistent rule cue can
+grouping for input/hidden and task grouping for modulation, and the
+trial-time caches of the L2 = 1e-4 cohort show the same pattern (see the
+current results under
+[Sibling-task row-cluster sharing](#sibling-task-row-cluster-sharing)). The persistent rule cue can
 change stimulus responses and accumulated modulation. The script runs one network, trained or untrained
 (`--untrained-init-seed`, `network_loading.build_network`), on the
 clustering's kind of evaluation trials

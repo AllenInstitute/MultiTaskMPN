@@ -443,13 +443,18 @@ class TaskSharingCohortTests(TaskSpecificityFigureTests):
 
     def run_cache(self, aname, hidden_means, modulation_means, p_rule=0.02):
         """A task-specificity cache for run `aname` whose sharing means are
-        (response rule, timing, other) per type; "related" is their mean."""
+        (response rule, timing, other) per type; "related" is the mean of the
+        defined ones. A NaN mean is a relation without a Jaccard overlap,
+        saved with a NaN p as lesion_plot does."""
         cache = self.cache()
         cache["aname"] = aname
         for type_name, means in (("hidden", hidden_means), ("modulation", modulation_means)):
             sharing = self.sharing(["response rule", "timing", "other"], list(means))
             sharing["by_relation"]["response rule"]["p_perm"] = p_rule
-            sharing["by_relation"]["related"]["mean"] = float(np.mean(means[:2]))
+            for name, mean in zip(("response rule", "timing"), means):
+                if np.isnan(mean):
+                    sharing["by_relation"][name]["p_perm"] = np.nan
+            sharing["by_relation"]["related"]["mean"] = float(np.nanmean(means[:2]))
             sharing["by_relation"]["other"]["p_perm"] = np.nan
             cache["types"][type_name]["sharing"] = sharing
         return cache
@@ -504,13 +509,14 @@ class TaskSharingCohortTests(TaskSpecificityFigureTests):
         rule = sorted(offsets[np.isclose(offsets[:, 0], 1, atol=0.3), 1].round(6).tolist())
         self.assertEqual(rule, [0.2, 0.3, 0.4])
         # Filled when the run's saved relation p < 0.05: seeds 11 and 33 for
-        # the response rule.
+        # the response rule. Points are the lesion figures' grey, the others
+        # hollow rings of the same grey.
+        grey = paper_plot.mpl.colors.to_rgb(paper_plot._LESION_POINT_COLOR)
         rule_dots = [c for c in dots if np.isclose(c.get_offsets()[0][0], 1, atol=0.3)]
-        filled = sum(np.allclose(c.get_facecolors()[0][:3],
-                                 paper_plot.mpl.colors.to_rgb(
-                                     paper_plot._TASK_SPECIFICITY_COLORS["hidden"]))
-                     for c in rule_dots)
+        filled = sum(np.allclose(c.get_facecolors()[0][:3], grey) for c in rule_dots)
         self.assertEqual(filled, 2)
+        for dot in dots:
+            np.testing.assert_allclose(dot.get_edgecolors()[0][:3], grey)
         dashes = [c for c in hidden_axis.collections if isinstance(c, collections.LineCollection)]
         np.testing.assert_allclose([c.get_segments()[0][0, 1] for c in dashes],
                                    [np.median([0.35, 0.1, 0.3]), 0.3, 0.3])
@@ -527,6 +533,50 @@ class TaskSharingCohortTests(TaskSpecificityFigureTests):
         self.assertIn("response rule 3/3 > 0, 2 significant", save.call_args.kwargs["extra"])
         self.assertIs(paper_plot.FIGURES_BY_MODE["lesion"]["task_sharing_cohort"],
                       paper_plot.plot_task_sharing_cohort)
+
+    def test_cohort_leaves_out_only_the_undefined_point_of_a_run(self):
+        """A relation without a Jaccard overlap in one run (NaN mean) costs
+        that run this one point: it stays in the other columns and panels,
+        and the column states how many runs it covers."""
+        specs = {11: ((0.6, 0.5, 0.2), (0.7, 0.7, 0.6), 0.02),
+                 22: ((0.5, np.nan, 0.3), (0.8, 0.5, 0.6), 0.30),
+                 33: ((0.4, 0.4, 0.1), (0.9, 0.6, 0.7), 0.01)}
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            root = base / paper_plot.LESION_ANAME
+            root.mkdir()
+            self.write_runs(base, specs)
+            save, output = self.render_cohort(root)
+        save.assert_called_once()
+        figure = save.call_args.args[0]
+        self.addCleanup(paper_plot.plt.close, figure)
+        printed = "\n".join(str(call.args[0]) for call in output.call_args_list if call.args)
+        self.assertNotIn("Skipped", printed)
+        collections = paper_plot.mpl.collections
+
+        def points(axis):
+            dots = [c for c in axis.collections if isinstance(c, collections.PathCollection)]
+            return np.concatenate([c.get_offsets() for c in dots])
+
+        hidden, modulation = figure.axes
+        self.assertEqual(len(points(hidden)), 3 + 3 + 2)      # timing lost run 22 only
+        self.assertEqual(len(points(modulation)), 3 * 3)
+        timing = sorted(points(hidden)[np.isclose(points(hidden)[:, 0], 2, atol=0.3), 1]
+                        .round(6).tolist())
+        self.assertEqual(timing, [0.3, 0.3])
+        # The median dash and the column text cover the two runs with a value.
+        dashes = [c for c in hidden.collections if isinstance(c, collections.LineCollection)]
+        np.testing.assert_allclose([c.get_segments()[0][0, 1] for c in dashes],
+                                   [np.median([0.35, 0.2, 0.3]), 0.3, 0.3])
+        texts = [text.get_text() for text in hidden.texts]
+        self.assertTrue(texts[2].endswith("\nn=2"))
+        self.assertTrue(all("n=" not in text for text in texts[:2]))
+        self.assertTrue(all("n=" not in text.get_text() for text in modulation.texts))
+        extra = save.call_args.kwargs["extra"]
+        self.assertIn("3 runs", extra)
+        self.assertIn("timing 2/2 > 0", extra)
+        self.assertIn("response rule 3/3 > 0", extra)
+        self.assertIn("left out: hidden timing in 1 run(s)", extra)
 
     def test_cohort_needs_two_runs_and_drops_disagreeing_runs(self):
         with tempfile.TemporaryDirectory() as directory:

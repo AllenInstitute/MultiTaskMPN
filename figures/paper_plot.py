@@ -252,19 +252,20 @@ LESION_NORM_ROOT = norm_root(LESION_CONTROL_POOL)
 # The clustering example is an illustration chosen to agree with the
 # MemoryPro / MemoryAnti fixed-point analysis (two_in_multiple mode): in seed
 # 427 the stimulus rows of the two tasks share a row cluster in the input,
-# hidden, modulation and |W|-weighted modulation heatmaps, its modulation
-# cluster holds little besides the two tasks' three periods, and its
-# OM-vs-lesion association is as strong as the previous example's (Spearman
-# rho -0.41 against -0.16 for seed 664, whose modulation cluster is the
-# tightest). In the caches clustered before 2026-11-15, whether those rows
-# share a cluster in the input and hidden heatmaps follows the stimulus
-# modality the clustering's evaluation trials drew for each task, which is
-# one draw per task and pipeline process (the same for seeds 379 to 692,
-# where both tasks drew modality 2); seed 749, the example until 2026-11-14,
-# drew different modalities for the two tasks and separates them.
-# multiple_task_analysis.generate_evaluation_trials now gives every task both
-# modalities, every trial its own timing and every network its own seeded
-# trials, so revisit this choice once the cohort is reclustered.
+# hidden, modulation and |W|-weighted modulation heatmaps, and its
+# OM-vs-lesion association is significant (Spearman rho -0.38, permutation
+# p = 0.008). Both were rechecked on 2026-12-11 on the caches reclustered
+# with multiple_task_analysis.generate_evaluation_trials (every task both
+# stimulus modalities, every trial its own timing, every network its own
+# seeded trials). On those caches the two tasks' stimulus rows share an input
+# and a hidden row cluster in all 25 runs of the cohort, so only the
+# modulation heatmaps set runs apart (19 of 25 share there), and seed 427's
+# modulation cluster is no longer a tight one: it holds 14 rows, the two
+# tasks' six beside four Delay and React rows and four Integration rows. In
+# the caches clustered before 2026-11-15 the input and hidden sharing
+# followed the stimulus modality the evaluation trials drew for each task
+# (one draw per task and pipeline process), which is why seed 749, the
+# example until 2026-11-14, separated the two tasks.
 # EXCEPTION: the OM-vs-lesion scatter is a lesion figure drawn from the
 # clustering example (seed 427), not the lesion example (seed 921), so that it
 # shares a network with the OM example panels; see _om_scatter_run.
@@ -496,7 +497,7 @@ def _read_twotask_n_stim(default=8):
     try:
         p = TWOTASKS_DIR / TWOTASK_ANAME / f"param_{TWOTASK_ANAME}_param.json"
         if p.exists():
-            cfg = json.load(open(p))
+            cfg = json.loads(p.read_text())
             return int(cfg.get("task_params", {}).get("n_eachring", default))
     except Exception:
         pass
@@ -510,7 +511,7 @@ def _read_twotask_dt(default=40):
     try:
         p = TWOTASKS_DIR / TWOTASK_ANAME / f"param_{TWOTASK_ANAME}_param.json"
         if p.exists():
-            cfg = json.load(open(p))
+            cfg = json.loads(p.read_text())
             return int(cfg.get("task_params", {}).get("dt", default))
     except Exception:
         pass
@@ -550,7 +551,7 @@ def _read_onetask_n_stim(default=8):
     try:
         p = ONETASK_DIR / f"param_{ONETASK_ANAME}_param.json"
         if p.exists():
-            cfg = json.load(open(p))
+            cfg = json.loads(p.read_text())
             return int(cfg.get("task_params", {}).get("n_eachring", default))
     except Exception:
         pass
@@ -567,7 +568,7 @@ def _read_onetask_dt(default=40):
     try:
         p = ONETASK_DIR / f"param_{ONETASK_ANAME}_param.json"
         if p.exists():
-            cfg = json.load(open(p))
+            cfg = json.loads(p.read_text())
             return int(cfg.get("task_params", {}).get("dt", default))
     except Exception:
         pass
@@ -872,9 +873,10 @@ _SCATTER_POINT_COLOR = c_vals[1]          # "#3182ce"
 _TREND_LINE_COLOR = "tomato"
 # The lesion-mode scatters (cluster tuning vs lesion, OM vs lesion, causal vs
 # activity, state space vs lesion, plasticity share) and their `_seeds` and
-# cohort plots, and the task-specificity `_seeds`, threshold `_seeds` and
-# size plots, draw their points in grey instead, significant and not alike
-# (filled vs hollow grey ring), so the red overlay is their only color.
+# cohort plots, the task-specificity `_seeds`, threshold `_seeds` and size
+# plots, and the task-sharing cohort plot draw their points in grey instead,
+# significant and not alike (filled vs hollow grey ring), so the red overlay
+# is their only color.
 _LESION_POINT_COLOR = "0.45"
 # The dots have no outline: a black edge only darkens dense clouds.
 _SCATTER_POINT_STYLE = dict(color=_SCATTER_POINT_COLOR, edgecolors="none", linewidths=0,
@@ -6306,8 +6308,11 @@ def _load_task_sharing(directory, aname):
     [...], "mean": {relation: mean Jaccard}, "p_perm": {relation: p}}},
     where the means and one-sided task-label permutation p cover every
     relation, the pooled "related" pairs and the reference "other" pairs
-    (whose p is undefined). None, silently, when the run has no cache; None
-    with a note when the cache is incompatible."""
+    (whose p is undefined). A mean is NaN, with its p, when no task pair of
+    the relation has an impaired cluster in either task, so that none has a
+    Jaccard overlap (lesion_plot._jaccard_matrix); the entry is kept and the
+    cohort figure leaves out that one point. None, silently, when the run has
+    no cache; None with a note when the cache is incompatible."""
     path = resolve_lesion_cache_path(Path(directory) / f"task_specificity_{aname}.pkl")
     if not path.exists():
         return None
@@ -6330,8 +6335,8 @@ def _load_task_sharing(directory, aname):
                 rel = sharing["by_relation"][name]
                 means[name] = float(rel["mean"])
                 p_values[name] = float(rel["p_perm"])
-            if not all(np.isfinite(value) for value in means.values()):
-                raise ValueError(f"{type_name}: non-finite mean sharing")
+            if any(np.isinf(value) for value in means.values()):
+                raise ValueError(f"{type_name}: infinite mean sharing")
             types[type_name] = {"relations": relations, "mean": means, "p_perm": p_values}
         if not types:
             raise ValueError("no cluster types saved")
@@ -6376,12 +6381,19 @@ def plot_task_sharing_cohort():
     ("other") pairs, so zero means related pairs share no more than unrelated
     ones and the panels are comparable although synapse clusters are shared
     far more than neuron clusters. A point is filled when the run's saved
-    one-sided task-label permutation p for that relation is below 0.05. The
-    dash is the median over runs, and the small text above each column is the
-    cohort-level test, a one-sided Wilcoxon signed-rank p of the runs' excess
-    sharing being above zero (computed here from the saved per-run means, as
-    in the other cohort figures). The dotted line separates the pooled
-    column from the relations. Skipped below two runs.
+    one-sided task-label permutation p for that relation is below 0.05; the
+    points are the lesion figures' grey (_LESION_POINT_COLOR), the panel
+    titles name the cluster type. The dash is the median over runs, and the
+    small text above each column is the cohort-level test, a one-sided
+    Wilcoxon signed-rank p of the runs' excess sharing being above zero
+    (computed here from the saved per-run means, as in the other cohort
+    figures). The dotted line separates the pooled column from the relations.
+
+    A run has no excess for a relation whose saved mean (or the reference
+    mean) is NaN: no task pair of the relation has an impaired cluster in
+    either task. Only that point is left out; the run stays in every other
+    column, the column's median and test cover the runs that have a value,
+    and its text adds their number (n) below the p. Skipped below two runs.
     """
     _ensure_out_dir()
     runs = _task_sharing_runs()
@@ -6395,9 +6407,8 @@ def plot_task_sharing_cohort():
                             sharex=True, sharey=True)
     axs = np.atleast_1d(axs)
     offsets = _run_offsets(len(runs), 0.06, 0.3)
-    summaries = []
+    summaries, undefined = [], []
     for ax, type_name in zip(axs, type_names):
-        color = _TASK_SPECIFICITY_COLORS[type_name]
         ax.axhline(0.0, color="0.6", linewidth=0.6, zorder=1)
         ax.axvline(0.5, color="0.3", linewidth=0.8, linestyle=":", zorder=1)
         parts = []
@@ -6405,18 +6416,26 @@ def plot_task_sharing_cohort():
             excess = np.array([types[type_name]["mean"][name] - types[type_name]["mean"]["other"]
                                for types in runs.values()])
             p_values = np.array([types[type_name]["p_perm"][name] for types in runs.values()])
-            for offset, value, p_value in zip(offsets, excess, p_values):
-                significant = p_value < 0.05
-                ax.scatter([position + offset], [value], s=18, zorder=3,
-                           color=color if significant else "white",
-                           edgecolors=color if significant else "k", linewidths=0.6)
-            ax.hlines(np.median(excess), position - 0.3, position + 0.3,
-                      color=_TREND_LINE_COLOR, linewidth=1.8, zorder=4)
+            # A NaN excess is a run without a Jaccard overlap for this
+            # relation (_load_task_sharing): the column covers the others.
+            defined = np.isfinite(excess)
+            n_defined = int(defined.sum())
+            excess, p_values = excess[defined], p_values[defined]
+            for offset, value, p_value in zip(offsets[defined], excess, p_values):
+                _significance_marker(ax, position + offset, value, p_value < 0.05, size=18,
+                                     color=_LESION_POINT_COLOR, hollow_edge=_LESION_POINT_COLOR)
+            if n_defined:
+                ax.hlines(np.median(excess), position - 0.3, position + 0.3,
+                          color=_TREND_LINE_COLOR, linewidth=1.8, zorder=4)
             p_cohort, _ = _wilcoxon_vs_zero(excess, alternative="greater")
-            ax.text(position, 0.98, _short_p(p_cohort), ha="center", va="top", fontsize=5,
+            column_text = _short_p(p_cohort)
+            if n_defined < len(runs):
+                column_text += f"\nn={n_defined}"
+                undefined.append(f"{type_name} {name} in {len(runs) - n_defined} run(s)")
+            ax.text(position, 0.98, column_text, ha="center", va="top", fontsize=5,
                     color="0.3", transform=mpl.transforms.blended_transform_factory(
                         ax.transData, ax.transAxes))
-            parts.append(f"{name} {int(np.sum(excess > 0))}/{len(runs)} > 0, "
+            parts.append(f"{name} {int(np.sum(excess > 0))}/{n_defined} > 0, "
                          f"{int(np.sum(p_values < 0.05))} significant, "
                          f"Wilcoxon p = {p_cohort:.3f}")
         summaries.append(f"{type_name}: " + "; ".join(parts))
@@ -6432,17 +6451,16 @@ def plot_task_sharing_cohort():
     axs[0].set_ylim(min(low, -0.05), high + 0.18 * (high - low))
     axs[len(axs) // 2].set_ylabel("Excess shared impaired clusters\n(Jaccard, related - other pairs)",
                                   fontsize=8)
-    filled = mpl.lines.Line2D([], [], marker="o", linestyle="none", color="0.3", markersize=5,
-                              label="run, permutation p < 0.05")
-    hollow = mpl.lines.Line2D([], [], marker="o", linestyle="none", markerfacecolor="white",
-                              markeredgecolor="k", markersize=5, label=r"p $\geq$ 0.05")
+    filled, hollow = _significance_legend_handles(_LESION_POINT_COLOR, _LESION_POINT_COLOR)
+    filled.set_label("run, permutation p < 0.05")
     median = mpl.lines.Line2D([], [], color=_TREND_LINE_COLOR, linewidth=1.8,
                               label="median over runs")
     # One legend across the top of the stacked panels (shared with the
     # state-space PCA figures, which lay out the same way).
     _state_space_figure_legend(fig, [filled, hollow, median], ncol=3, top=0.95)
+    left_out = f"; no overlap defined, left out: {', '.join(undefined)}" if undefined else ""
     _save_fig(fig, _multitask_out("task_sharing_cohort.png"),
-              extra=f"  {len(runs)} runs; " + " | ".join(summaries))
+              extra=f"  {len(runs)} runs; " + " | ".join(summaries) + left_out)
 
 
 # ─── Figure: Context-end task geometry vs causal dependence ──────────────────
@@ -6659,6 +6677,15 @@ def _state_space_vs_lesion_entry(combined, aname):
         print(f"  Skipped: {aname} has no state-space-vs-lesion results. "
               f"{_STATE_SPACE_VS_LESION_HINT}")
         return None
+    # state_space_vs_lesion.py reads the lesion caches of one pool (all; its
+    # command line takes no other) and records it. A render of another pool
+    # must not show these numbers as that pool's, and rerunning the script
+    # would read the same pool again, so this message names no command.
+    if isinstance(entry, dict) and entry.get("control_pool", "all") != LESION_CONTROL_POOL:
+        print(f"  Skipped: the state-space-vs-lesion results of {aname} were computed from the "
+              f"{entry.get('control_pool', 'all')} control pool; these figures are drawn in "
+              f"that pool's render only, not for {LESION_CONTROL_POOL}.")
+        return None
     try:
         require_aligned(entry, "state-space-vs-lesion result")
         # Schema 5 adds each family's own test to the within-family
@@ -6668,12 +6695,6 @@ def _state_space_vs_lesion_entry(combined, aname):
         require_current_variance_result(entry, aname)
         if entry["schema_version"] != 5 or entry["aname"] != aname:
             raise ValueError("schema or run does not match")
-        # state_space_vs_lesion.py reads the lesion caches of one pool (all,
-        # unless it is pointed elsewhere) and records it; a render of another
-        # pool must not show these numbers as that pool's.
-        if entry.get("control_pool", "all") != LESION_CONTROL_POOL:
-            raise ValueError(f"computed from the {entry.get('control_pool', 'all')} control "
-                             f"pool, not {LESION_CONTROL_POOL}")
         if entry["similarity_definitions"]["synapse"] != _SSL_SYNAPSE_DEFINITION:
             raise ValueError("synapse lesion similarity of another lesion mode (rerun the script)")
         if entry["profile_distance_definitions"]["synapse"] != _SSL_SYNAPSE_DISTANCE_DEFINITION:
@@ -6944,6 +6965,12 @@ def plot_input_weight_correlation():
 # period, and these figures ask whether the row clusters group the rows by
 # period or by task.
 MULTITASK_DIAGNOSIS_ROOT = Path("multiple_tasks_diagnosis")
+# The documented untrained controls (README quick start): ten initializations
+# of seed 749's config. Their weights depend on the architecture and the init
+# seed only, so this one set serves both L2 cohorts these figures can read.
+_UNTRAINED_CLUSTERING_COMMAND = (
+    "python multiple_task/untrained_clustering.py --feature L21e4 --seed 749 "
+    "--init-seed 0 1 2 3 4 5 6 7 8 9 --skip-completed")
 _ROW_SHARING_RESULT_VERSION = 6
 _ROW_SHARING_REPRESENTATIONS = (("input", "Input\nneurons"), ("hidden", "Hidden\nneurons"),
                                 ("modulation", "Synapses"))
@@ -7019,13 +7046,10 @@ def _load_untrained_row_sharing():
     path = _row_sharing_path(untrained=True)
     if path.exists():
         return _load_row_cluster_sharing(untrained=True)
-    feature = multitask_feature()
-    seed = MULTITASK_DESIGNATED_SEEDS.get(MULTITASK_L2, {}).get("multiple_tasks") or "<seed>"
     print(f"  No untrained control ({path.name}); drawing the trained runs only. "
           f"Run {_row_sharing_commands(untrained=True)}. "
           "Only if the untrained cluster caches are missing, first run "
-          f"python multiple_task/untrained_clustering.py --feature {feature} "
-          f"--seed {seed} --init-seed 0 1 2 3 4 --skip-completed.")
+          f"{_UNTRAINED_CLUSTERING_COMMAND}.")
     return None
 
 
