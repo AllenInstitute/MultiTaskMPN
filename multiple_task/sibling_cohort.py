@@ -10,8 +10,9 @@ space, from the settled endpoint and rule-cue sweep caches that
 ``two_in_multiples/<aname>/`` (nothing is re-simulated; a cohort takes a few
 minutes, most of it reading the W * M sweeps). Per run, family (DelayDM:
 delaydm1 / delaydm2; DMC: dmcgo / dmcnogo; both settled in the memory delay;
-and, when its caches exist, MemoryPro / MemoryAnti: delaygo / delayanti,
-settled in the stimulus period) and representation (the hidden state and
+and, when their caches exist, MemoryPro / MemoryAnti: delaygo / delayanti,
+settled in the stimulus period, and DelayPro / DelayAnti: fdgo / fdanti,
+settled in the response period) and representation (the hidden state and
 W * M at the settled endpoint, ``REPRESENTATIONS``):
 
 DelayDM, whose two rules present the stimulus on different modalities:
@@ -62,9 +63,13 @@ respond to:
   ``category_nearest_centroid_accuracy_<rule>`` the leave-one-out
   nearest-centroid accuracy of the category (0.5 chance, 1 perfect).
 
-MemoryPro / MemoryAnti (``OPTIONAL_FAMILIES``), whose two rules see the same
-stimulus and answer with it or with its opposite; their endpoints are
-averaged per stimulus direction (eight per rule):
+The pro / anti families (``OPTIONAL_FAMILIES``), whose two rules see the same
+stimulus and answer with it or with its opposite: MemoryPro / MemoryAnti,
+settled while the stimulus is on, before their memory delay, and DelayPro /
+DelayAnti, settled in the response period, where their stimulus is still on.
+Both get the same statistics (``pro_anti_statistics``), written below for
+MemoryPro / MemoryAnti; their endpoints are averaged per stimulus direction
+(eight per rule):
 - ``ring_cosine_same``: with each rule's mean removed, the cosine between
   the two rules' eight-point configurations matched by stimulus direction
   (1: one direction is held at the same place under both rules, apart from
@@ -88,10 +93,26 @@ averaged per stimulus direction (eight per rule):
   stimulus held, against the shared vector and the MemoryAnti endpoint of
   the same stimulus (a trained input, as for DMC).
 
+DelayPro / DelayAnti answer while the stimulus is still on, and the hidden
+state is an instantaneous function of the input, so a ring cosine near +1 is
+what the input drive alone gives. Its endpoint caches therefore also hold the
+network's readout and the hidden response to the same input through the
+unmodulated weights, and its hidden-state statistics gain three references
+(``readout_statistics``; a cache without those fields gets none):
+- ``ring_cosine_unmodulated``: ``ring_cosine_same`` of that unmodulated
+  response, the value before any plasticity.
+- ``ring_cosine_readout``: ``ring_cosine_same`` of the settled endpoints
+  within the readout plane, the hidden directions the response outputs read
+  (the row space of their readout weights); -1 when the two rules give
+  opposite answers.
+- ``readout_share``: the fraction of the direction-specific variance of the
+  settled endpoints (the squared radii of both rules' rings) that lies in
+  that plane.
+
 A run enters when the DelayDM and DMC endpoint and sweep caches exist and
 every point met the fixed-point criterion (``is_fixed``); other runs are
-listed with the reason. The MemoryPro / MemoryAnti statistics are added to a
-run that has those caches too, and the reason is kept under
+listed with the reason. The statistics of a pro / anti family are added to a
+run that has that family's caches too, and the reason is kept under
 ``optional_missing`` when it has not. Output: ``two_in_multiples/sibling_cohort_results.pkl``
 (the feature, the definitions above, ``runs`` keyed by run name with every
 statistic per family and representation, and ``skipped``), which
@@ -99,7 +120,8 @@ statistic per family and representation, and ``skipped``), which
 (``sibling_cohort_translation``, ``sibling_cohort_alignment``,
 ``sibling_cohort_cue_transfer``, ``sibling_cohort_category_axis``,
 ``sibling_cohort_category_memory``, and ``sibling_cohort_ring_cosine`` for
-MemoryPro / MemoryAnti). Rerun it after
+MemoryPro / MemoryAnti with ``sibling_cohort_ring_cosine_delaypro`` for
+DelayPro / DelayAnti). Rerun it after
 ``sibling_fixed_point_analysis.py`` rewrites any run's caches.
 
     python multiple_task/sibling_cohort.py --feature L21e4
@@ -127,16 +149,20 @@ RUN_PATTERN = re.compile(
 # settled states in the endpoint and sweep caches.
 REPRESENTATIONS = {"hidden": "fixed_hidden", "e_modulation": "fixed_WM"}
 FAMILIES = {"delaydm1": ("delaydm1", "delaydm2"), "dmcgo": ("dmcgo", "dmcnogo"),
-            "delaygo": ("delaygo", "delayanti")}
+            "delaygo": ("delaygo", "delayanti"), "fdgo": ("fdgo", "fdanti")}
 # Families a run needs to enter the cohort, and the ones analyzed when their
-# caches exist (added later, so older runs may not have them).
+# caches exist (added later, so older runs may not have them): the pro / anti
+# families, MemoryPro / MemoryAnti and DelayPro / DelayAnti.
 REQUIRED_FAMILIES = ("delaydm1", "dmcgo")
-OPTIONAL_FAMILIES = ("delaygo",)
+OPTIONAL_FAMILIES = ("delaygo", "fdgo")
 # Token of each family's settled-endpoint caches, after the period its trials
 # settle on (sibling_fixed_point_analysis.settled_endpoint_tag; not imported,
 # so this script stays free of the training stack).
 ENDPOINT_TAGS = {"delaydm1": "long_delay_endpoint", "dmcgo": "long_delay_endpoint",
-                 "delaygo": "long_stimulus_endpoint"}
+                 "delaygo": "long_stimulus_endpoint", "fdgo": "long_response_endpoint"}
+# Name and period of each pro / anti family in the per-run progress line.
+PRO_ANTI_LABELS = {"delaygo": ("MemoryPro/Anti", "stimulus"),
+                   "fdgo": ("DelayPro/Anti", "response")}
 # The task generator's stimulus directions; DMC category 1 is the lower half
 # (sibling_fixed_point_analysis._dmc_category_labels).
 N_STIM = 8
@@ -165,15 +191,28 @@ DEFINITIONS = {
                               "split",
     "category_nearest_centroid_accuracy": "leave-one-out nearest-centroid accuracy of the "
                                           "category within one rule",
-    "ring_cosine_same": "cosine between the MemoryPro and MemoryAnti stimulus-period "
-                        "endpoints of the eight directions, rule means removed, matched by "
-                        "stimulus direction (1 same place, -1 the opposite direction's place, "
-                        "0 orthogonal codes)",
-    "ring_cosine_opposite": "the same with MemoryAnti's directions shifted by pi (matched by "
-                            "response direction)",
-    "translation_to_ring": "length of the MemoryPro-to-MemoryAnti mean shift over the root "
-                           "mean square radius of the two rules' direction rings",
+    "ring_cosine_same": "cosine between the pro and the anti rule's settled endpoints of the "
+                        "eight directions (MemoryPro / MemoryAnti in the stimulus period, "
+                        "DelayPro / DelayAnti in the response period), rule means removed, "
+                        "matched by stimulus direction (1 same place, -1 the opposite "
+                        "direction's place, 0 orthogonal codes)",
+    "ring_cosine_opposite": "the same with the anti rule's directions shifted by pi (matched "
+                            "by response direction)",
+    "translation_to_ring": "length of the pro-to-anti mean shift over the root mean square "
+                           "radius of the two rules' direction rings",
+    "ring_cosine_unmodulated": "ring_cosine_same of the hidden response to the response-period "
+                               "input through the unmodulated weights (DelayPro / DelayAnti): "
+                               "what the input drive gives before any plasticity",
+    "ring_cosine_readout": "ring_cosine_same of the settled hidden endpoints within the readout "
+                           "plane, the hidden directions the response outputs read (-1 opposite "
+                           "answers)",
+    "readout_share": "fraction of the direction-specific variance of the settled hidden "
+                     "endpoints that lies in the readout plane",
 }
+# What a response-period endpoint cache holds beside its states
+# (sibling_fixed_point_analysis._readout_reference_fields) for the hidden-state
+# references above.
+READOUT_FIELDS = ("unmodulated_hidden", "readout_weight", "readout_response_outputs")
 
 
 def endpoint_path(run_dir, family, aname):
@@ -436,10 +475,42 @@ def _configuration_cosine(first, second):
     return float(np.sum(first * second) / norm) if norm > 0 else np.nan
 
 
+def readout_statistics(endpoint, pro_ring, anti_ring, context):
+    """The references of a pro / anti family settled in the response period
+    (module docstring) for its hidden-state rings `pro_ring` and `anti_ring`
+    ((n_stim, hidden), each rule's mean removed), from the readout and the
+    unmodulated response its endpoint cache saved; {} for a cache without
+    them (a family settled before the response)."""
+    if any(field not in endpoint for field in READOUT_FIELDS):
+        return {}
+    weight = np.asarray(endpoint["readout_weight"], dtype=float)
+    weight = weight[list(endpoint["readout_response_outputs"])]
+    if weight.shape[-1] != pro_ring.shape[1]:
+        raise ValueError(f"{context}: a readout of {weight.shape[-1]} units for a hidden "
+                         f"state of {pro_ring.shape[1]}")
+    # Orthonormal basis of the readout plane: the outputs' weight rows need
+    # not be orthogonal or of one length.
+    _, singular, basis = np.linalg.svd(weight, full_matrices=False)
+    basis = basis[singular > 1e-10 * singular.max()]
+    in_plane = [ring @ basis.T for ring in (pro_ring, anti_ring)]
+    total = np.sum(pro_ring ** 2) + np.sum(anti_ring ** 2)
+    unmodulated = np.asarray(endpoint["unmodulated_hidden"], dtype=float)
+    pro_drive, anti_drive = direction_means(
+        endpoint, unmodulated.reshape(unmodulated.shape[0], -1), f"{context} unmodulated")
+    return {
+        "ring_cosine_unmodulated": _configuration_cosine(
+            pro_drive - pro_drive.mean(axis=0), anti_drive - anti_drive.mean(axis=0)),
+        "ring_cosine_readout": _configuration_cosine(*in_plane),
+        "readout_share": float(sum(np.sum(part ** 2) for part in in_plane) / total),
+    }
+
+
 def pro_anti_statistics(endpoint, sweep_cache, rules, rep_key):
-    """The MemoryPro / MemoryAnti statistics of one representation (module
-    docstring): is a stimulus direction held at the same place under the two
-    rules, or at the place of the opposite direction?"""
+    """The statistics of one representation of a pro / anti family,
+    MemoryPro / MemoryAnti or DelayPro / DelayAnti (module docstring): is a
+    stimulus direction held at the same place under the two rules, or at the
+    place of the opposite direction? The hidden state of a family settled in
+    the response period also gets its `readout_statistics`."""
     context = f"{rules[0]} {rep_key}"
     _settled(endpoint.get("is_fixed"), f"{context} endpoints")
     points = _states(endpoint, rep_key, context)
@@ -488,6 +559,9 @@ def pro_anti_statistics(endpoint, sweep_cache, rules, rep_key):
         nearer.extend(to_sibling < to_own)
     if not traversed:
         raise ValueError(f"{context}: no rule-cue sweep")
+    # The readout reads the hidden state, so only that representation has them.
+    references = (readout_statistics(endpoint, pro_ring, anti_ring, context)
+                  if rep_key == REPRESENTATIONS["hidden"] else {})
     return {
         "ring_cosine_same": _configuration_cosine(pro_ring, anti_ring),
         "ring_cosine_opposite": _configuration_cosine(pro_ring, anti_ring[opposite]),
@@ -507,11 +581,12 @@ def pro_anti_statistics(endpoint, sweep_cache, rules, rep_key):
         "n_conditions": N_STIM,
         "n_endpoints": int(points.shape[0]),
         "n_sweep_trials": len(traversed),
+        **references,
     }
 
 
-STATISTICS = {"delaydm1": delaydm_statistics, "dmcgo": dmc_statistics,
-              "delaygo": pro_anti_statistics}
+STATISTICS ={"delaydm1": delaydm_statistics, "dmcgo": dmc_statistics,
+              "delaygo": pro_anti_statistics, "fdgo": pro_anti_statistics}
 
 
 def analyze_family(run_dir, aname, family):
@@ -551,10 +626,10 @@ def cohort_run_dirs(sibling_dir, feature):
     return sorted(runs, key=lambda item: item[1])
 
 
-def _iqr_text(values):
+def _iqr_text(values, decimals=2):
     values = np.asarray(values, dtype=float)
-    return (f"{np.median(values):.2f} [{np.percentile(values, 25):.2f}, "
-            f"{np.percentile(values, 75):.2f}]")
+    return (f"{np.median(values):.{decimals}f} [{np.percentile(values, 25):.{decimals}f}, "
+            f"{np.percentile(values, 75):.{decimals}f}]")
 
 
 def print_summary(results):
@@ -575,8 +650,10 @@ def print_summary(results):
         for name in REPRESENTATIONS:
             entries = [entry["families"][family][name] for entry in with_family]
             print(f"  {name}:")
-            for key in entries[0]:
-                values = np.array([entry[key] for entry in entries], dtype=float)
+            # Every statistic any run has: the readout references exist only
+            # for caches that saved the readout.
+            for key in dict.fromkeys(key for entry in entries for key in entry):
+                values = np.array([entry[key] for entry in entries if key in entry], dtype=float)
                 if key.startswith("n_"):
                     continue
                 if key.startswith("category_is_best_split"):
@@ -587,7 +664,13 @@ def print_summary(results):
                     note = f"; {int(np.sum(values > 1))}/{values.size} runs above 1"
                 elif key in ("category_axis_cosine", "ring_cosine_same"):
                     note = f"; {int(np.sum(values < 0))}/{values.size} runs below 0"
-                print(f"    {key:44s} {_iqr_text(values)}{note}")
+                elif key == "ring_cosine_readout":
+                    note = f"; {int(np.sum(values > 0))}/{values.size} runs above 0"
+                if values.size < len(entries):
+                    note += f" ({values.size} of {len(entries)} runs have it)"
+                # The readout plane holds a few percent of the variance.
+                decimals = 3 if key == "readout_share" else 2
+                print(f"    {key:44s} {_iqr_text(values, decimals)}{note}")
 
 
 def run_all(sibling_dir=SIBLING_DIR, feature=DEFAULT_FEATURE, out_dir=None):
@@ -616,12 +699,15 @@ def run_all(sibling_dir=SIBLING_DIR, feature=DEFAULT_FEATURE, out_dir=None):
                                   "optional_missing": optional_missing}
         delaydm = families["delaydm1"]["e_modulation"]
         dmc = families["dmcgo"]["e_modulation"]
-        memory = families.get("delaygo", {}).get("e_modulation")
+        pro_anti = ""
+        for family, (label, period) in PRO_ANTI_LABELS.items():
+            statistics = families.get(family, {}).get("e_modulation")
+            pro_anti += (f"; {label}: no {period}-period caches" if statistics is None else
+                         f"; {label} ring cosine {statistics['ring_cosine_same']:+.2f}")
         print(f"{aname}: W*M translation explained {delaydm['translation_explained']:.2f}, "
               f"cue traversed {delaydm['cue_traversed']:.2f}; DMC category-axis cosine "
               f"{dmc['category_axis_cosine']:+.2f}, cue end residual {dmc['cue_end_residual']:.2f}"
-              + ("; MemoryPro/Anti: no stimulus-period caches" if memory is None else
-                 f"; MemoryPro/Anti ring cosine {memory['ring_cosine_same']:+.2f}"))
+              + pro_anti)
     if not results["runs"]:
         raise FileNotFoundError(f"No {feature} run under {sibling_dir}/ has settled endpoint and "
                                 "rule-cue sweep caches of the DelayDM and DMC families.")

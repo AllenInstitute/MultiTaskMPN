@@ -106,8 +106,10 @@ def _dmc_caches(rng, code="orthogonal", end="sibling", noise=0.02):
     return endpoint, {"kind": "cue_interp", "alphas": alphas, "sweeps": sweeps}
 
 
-def _memory_caches(rng, code="same", end="sibling", repeats=2, noise=0.0, fixed=True):
-    """Endpoint and sweep caches of one MemoryPro / MemoryAnti run, eight
+def _memory_caches(rng, code="same", end="sibling", repeats=2, noise=0.0, fixed=True,
+                   rules=("delaygo", "delayanti")):
+    """Endpoint and sweep caches of one run of a pro / anti family (`rules`:
+    MemoryPro / MemoryAnti by default, or DelayPro / DelayAnti), eight
     stimulus directions `repeats` times per task. MemoryPro holds direction k
     on a unit ring in the first two dimensions. MemoryAnti holds it three
     units away along the fourth, on the same ring (`code` "same"), on the
@@ -136,11 +138,36 @@ def _memory_caches(rng, code="same", end="sibling", repeats=2, noise=0.0, fixed=
     target = anti if end == "sibling" else pro
     alphas = np.linspace(0.0, 1.0, N_ALPHA)
     path = pro[None] + alphas[:, None, None] * (target - pro)[None]
-    sweeps = {"delaygo": {"target_rule": "delayanti", "stim_idx": stim,
-                          "stimulus_magnitude": np.ones(stim.size),
-                          "is_fixed": np.ones((N_ALPHA, stim.size), dtype=bool),
-                          "representations": _as_cache_states(path)}}
+    sweeps = {rules[0]: {"target_rule": rules[1], "stim_idx": stim,
+                         "stimulus_magnitude": np.ones(stim.size),
+                         "is_fixed": np.ones((N_ALPHA, stim.size), dtype=bool),
+                         "representations": _as_cache_states(path)}}
     return endpoint, {"kind": "cue_interp", "alphas": alphas, "sweeps": sweeps}
+
+
+READOUT_RADIUS = 0.5
+
+
+def _add_readout(caches, radius=READOUT_RADIUS):
+    """Give the endpoint cache of `_memory_caches` what a response-period
+    cache carries. The answer is added on a ring of `radius` in the last two
+    dimensions, opposite between the two rules; the two response outputs read
+    those dimensions through rows that are neither orthogonal nor of one
+    length, and the fixation output (the first) reads the first dimension,
+    where the stimulus ring lies; the unmodulated response is the state
+    without the answer. Returns the caches."""
+    endpoint = caches[0]
+    points = endpoint["representations"]["fixed_hidden"].copy()
+    angles = 2 * np.pi * endpoint["stim_idx"] / 8
+    sign = np.where(endpoint["task_idx"] == 0, 1.0, -1.0)
+    endpoint["unmodulated_hidden"] = points.copy()
+    points[:, 4] += sign * radius * np.cos(angles)
+    points[:, 5] += sign * radius * np.sin(angles)
+    endpoint["representations"] = _as_cache_states(points)
+    endpoint["readout_weight"] = np.stack([_unit(0), 2.0 * _unit(4), _unit(4) + _unit(5)])
+    endpoint["readout_bias"] = np.zeros(3)
+    endpoint["readout_response_outputs"] = [1, 2]
+    return caches
 
 
 def _write(path, value):
@@ -149,14 +176,16 @@ def _write(path, value):
         pickle.dump(value, stream)
 
 
-def _write_run(root, aname, delaydm=None, dmc=None, memory=None):
+def _write_run(root, aname, delaydm=None, dmc=None, memory=None, delaypro=None):
     run_dir = root / aname
     run_dir.mkdir(parents=True, exist_ok=True)
-    if memory is not None:
-        endpoint, sweep = memory
-        _write(cohort.endpoint_path(run_dir, "delaygo", aname), endpoint)
+    for family, caches in (("delaygo", memory), ("fdgo", delaypro)):
+        if caches is None:
+            continue
+        endpoint, sweep = caches
+        _write(cohort.endpoint_path(run_dir, family, aname), endpoint)
         if sweep is not None:
-            _write(cohort.sweep_path(run_dir, "delaygo", aname), sweep)
+            _write(cohort.sweep_path(run_dir, family, aname), sweep)
     if delaydm is not None:
         endpoint, sweep = delaydm
         _write(cohort.endpoint_path(run_dir, "delaydm1", aname), endpoint)
@@ -411,45 +440,156 @@ class ProAntiStatisticsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "no rule-cue sweep"):
             cohort.pro_anti_statistics(endpoint, {"sweeps": {}}, self.RULES, "fixed_hidden")
 
+    def test_delaypro_family_is_read_by_the_same_statistics(self):
+        """DelayPro / DelayAnti, settled in the response period, is the same
+        question on other caches: its statistics are the same function."""
+        rules = cohort.FAMILIES["fdgo"]
+        self.assertEqual(rules, ("fdgo", "fdanti"))
+        self.assertIs(cohort.STATISTICS["fdgo"], cohort.pro_anti_statistics)
+        self.assertIs(cohort.STATISTICS["delaygo"], cohort.pro_anti_statistics)
+        for code, same in (("same", 1.0), ("opposite", -1.0)):
+            caches = _memory_caches(self.rng, code=code, rules=rules)
+            stats = cohort.pro_anti_statistics(*caches, rules, "fixed_WM")
+            self.assertAlmostEqual(stats["ring_cosine_same"], same, places=9)
+            self.assertAlmostEqual(stats["cue_end_residual"], 0.0)
+        # A sweep from a rule outside the family is refused.
+        endpoint, sweep = _memory_caches(self.rng)                  # a MemoryPro sweep
+        with self.assertRaises(ValueError):
+            cohort.pro_anti_statistics(endpoint, sweep, rules, "fixed_hidden")
+
+    def test_response_period_caches_add_the_readout_references_to_the_hidden_state(self):
+        """A cache that saved the readout and the unmodulated response: the
+        stimulus ring is shared by the rules (+1 before any plasticity), the
+        answer is opposite inside the readout plane, and the whole state lies
+        in between."""
+        rules = cohort.FAMILIES["fdgo"]
+        radius = READOUT_RADIUS
+        caches = _add_readout(_memory_caches(self.rng, code="same", rules=rules))
+        hidden = cohort.pro_anti_statistics(*caches, rules, "fixed_hidden")
+        self.assertAlmostEqual(hidden["ring_cosine_unmodulated"], 1.0)
+        self.assertAlmostEqual(hidden["ring_cosine_readout"], -1.0)
+        self.assertAlmostEqual(hidden["ring_cosine_same"], (1 - radius ** 2) / (1 + radius ** 2))
+        # The fixation output's row reads the stimulus ring; it is not part
+        # of the plane, or the share would be more than half.
+        self.assertAlmostEqual(hidden["readout_share"], radius ** 2 / (1 + radius ** 2))
+        self.assertEqual(set(cohort.READOUT_FIELDS) - set(caches[0]), set())
+        # The readout reads the hidden state: W * M gets no reference.
+        modulation = cohort.pro_anti_statistics(*caches, rules, "fixed_WM")
+        self.assertEqual(set(hidden) - set(modulation),
+                         {"ring_cosine_unmodulated", "ring_cosine_readout", "readout_share"})
+        # The plane is the row space of the response outputs' weights, not
+        # the rows themselves.
+        caches[0]["readout_weight"] = np.stack([_unit(0), _unit(5), _unit(4)])
+        again = cohort.pro_anti_statistics(*caches, rules, "fixed_hidden")
+        for key in ("ring_cosine_readout", "readout_share", "ring_cosine_unmodulated"):
+            self.assertAlmostEqual(again[key], hidden[key])
+        # A response code already in the input drive would show in the first
+        # reference.
+        turned = _add_readout(_memory_caches(self.rng, code="opposite", rules=rules))
+        self.assertAlmostEqual(cohort.pro_anti_statistics(
+            *turned, rules, "fixed_hidden")["ring_cosine_unmodulated"], -1.0)
+
+    def test_caches_without_the_readout_get_no_reference(self):
+        # MemoryPro / MemoryAnti, settled before the response, saves none.
+        plain = self.statistics()
+        self.assertFalse({"ring_cosine_unmodulated", "ring_cosine_readout",
+                          "readout_share"} & set(plain))
+        # Nor does a cache that holds only some of the fields.
+        caches = _add_readout(_memory_caches(self.rng))
+        del caches[0]["unmodulated_hidden"]
+        self.assertEqual(set(cohort.pro_anti_statistics(*caches, self.RULES, "fixed_hidden")),
+                         set(plain))
+        # A readout of another width than the hidden state is an error.
+        caches = _add_readout(_memory_caches(self.rng))
+        caches[0]["readout_weight"] = np.ones((3, DIM + 1))
+        with self.assertRaisesRegex(ValueError, "readout of 7 units for a hidden state of 6"):
+            cohort.pro_anti_statistics(*caches, self.RULES, "fixed_hidden")
+
 
 class ScriptTests(unittest.TestCase):
     def test_optional_family_enters_only_the_runs_that_have_its_caches(self):
         rng = np.random.default_rng(5)
         translation = 2.0 * _unit(3)
+        delaypro_rules = cohort.FAMILIES["fdgo"]
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "two_in_multiples"
+            # The DelayPro / DelayAnti caches of this run saved the readout.
             _write_run(root, _aname(1), _delaydm_caches(rng, translation),
-                       _dmc_caches(rng, "orthogonal"), _memory_caches(rng, "opposite"))
+                       _dmc_caches(rng, "orthogonal"), _memory_caches(rng, "opposite"),
+                       _add_readout(_memory_caches(rng, "same", rules=delaypro_rules)))
             _write_run(root, _aname(2), _delaydm_caches(rng, translation),
                        _dmc_caches(rng, "orthogonal"))                       # not run yet
             _write_run(root, _aname(3), _delaydm_caches(rng, translation),
                        _dmc_caches(rng, "orthogonal"), _memory_caches(rng, fixed=False))
+            # Only the DelayPro / DelayAnti family of the two optional ones.
+            _write_run(root, _aname(4), _delaydm_caches(rng, translation),
+                       _dmc_caches(rng, "orthogonal"),
+                       delaypro=_memory_caches(rng, "opposite", rules=delaypro_rules))
             with patch("builtins.print") as output:
                 results = cohort.run_all(root, FEATURE, out_dir=root / "out")
             printed = "\n".join(str(call.args[0]) for call in output.call_args_list if call.args)
         # Every run keeps its DelayDM and DMC statistics; none is skipped.
-        self.assertEqual(list(results["runs"]), [_aname(1), _aname(2), _aname(3)])
+        self.assertEqual(list(results["runs"]),
+                         [_aname(1), _aname(2), _aname(3), _aname(4)])
         self.assertEqual(results["skipped"], [])
         self.assertEqual(cohort.REQUIRED_FAMILIES + cohort.OPTIONAL_FAMILIES,
                          tuple(cohort.FAMILIES))
-        with_memory = results["runs"][_aname(1)]
-        self.assertEqual(set(with_memory["families"]), set(cohort.FAMILIES))
-        self.assertEqual(with_memory["optional_missing"], {})
+        self.assertEqual(cohort.OPTIONAL_FAMILIES, ("delaygo", "fdgo"))
+        self.assertEqual(set(cohort.PRO_ANTI_LABELS), set(cohort.OPTIONAL_FAMILIES))
+        with_both = results["runs"][_aname(1)]
+        self.assertEqual(set(with_both["families"]), set(cohort.FAMILIES))
+        self.assertEqual(with_both["optional_missing"], {})
         self.assertAlmostEqual(
-            with_memory["families"]["delaygo"]["e_modulation"]["ring_cosine_same"], -1.0)
+            with_both["families"]["delaygo"]["e_modulation"]["ring_cosine_same"], -1.0)
+        share = READOUT_RADIUS ** 2 / (1 + READOUT_RADIUS ** 2)
+        self.assertAlmostEqual(
+            with_both["families"]["fdgo"]["e_modulation"]["ring_cosine_same"], 1 - 2 * share)
+        # Its hidden state carries the readout references; W * M and the
+        # caches without a saved readout (seed 4, MemoryPro / MemoryAnti) none.
+        references = {"ring_cosine_unmodulated": 1.0, "ring_cosine_readout": -1.0,
+                      "readout_share": share}
+        for key, value in references.items():
+            self.assertAlmostEqual(with_both["families"]["fdgo"]["hidden"][key], value)
+        for statistics in (with_both["families"]["fdgo"]["e_modulation"],
+                           with_both["families"]["delaygo"]["hidden"],
+                           results["runs"][_aname(4)]["families"]["fdgo"]["hidden"]):
+            self.assertFalse(set(references) & set(statistics))
+        self.assertIn("(1 of 2 runs have it)", printed)
+        self.assertRegex(printed, r"ring_cosine_readout\s+-1\.00 \[-1\.00, -1\.00\]; 0/1 runs "
+                                  r"above 0 \(1 of 2 runs have it\)")
+        self.assertRegex(printed, r"readout_share\s+0\.200 \[0\.200, 0\.200\]")
         for seed, reason in ((2, "no delaygo_long_stimulus_endpoints"),
                              (3, "fixed-point criterion")):
             run = results["runs"][_aname(seed)]
             self.assertEqual(set(run["families"]), set(cohort.REQUIRED_FAMILIES))
             self.assertIn(reason, run["optional_missing"]["delaygo"])
-        self.assertIn("delaygo / delayanti (1 of 3 runs have its caches)", printed)
+            self.assertIn("no fdgo_long_response_endpoints", run["optional_missing"]["fdgo"])
+        # Each optional family enters on its own caches.
+        only_delaypro = results["runs"][_aname(4)]
+        self.assertEqual(set(only_delaypro["families"]),
+                         set(cohort.REQUIRED_FAMILIES) | {"fdgo"})
+        self.assertEqual(set(only_delaypro["optional_missing"]), {"delaygo"})
+        self.assertAlmostEqual(
+            only_delaypro["families"]["fdgo"]["hidden"]["ring_cosine_same"], -1.0)
+        self.assertIn("delaygo / delayanti (1 of 4 runs have its caches)", printed)
+        self.assertIn("fdgo / fdanti (2 of 4 runs have its caches)", printed)
         self.assertIn("ring_cosine_same", printed)
         self.assertIn("1/1 runs below 0", printed)
+        self.assertIn("1/2 runs below 0", printed)
         self.assertIn("MemoryPro/Anti: no stimulus-period caches", printed)
         self.assertIn("MemoryPro/Anti ring cosine -1.00", printed)
+        self.assertIn("DelayPro/Anti: no response-period caches", printed)
+        self.assertIn("MemoryPro/Anti ring cosine -1.00; DelayPro/Anti ring cosine +0.60",
+                      printed)
         self.assertEqual(
             cohort.endpoint_path(Path("d"), "delaygo", "run").name,
             "delaygo_long_stimulus_endpoints_run.pkl")
+        self.assertEqual(
+            cohort.endpoint_path(Path("d"), "fdgo", "run").name,
+            "fdgo_long_response_endpoints_run.pkl")
+        self.assertEqual(
+            cohort.sweep_path(Path("d"), "fdgo", "run").name,
+            "fdgo_cue_interp_long_response_endpoints_run.pkl")
         self.assertEqual(
             cohort.sweep_path(Path("d"), "dmcgo", "run").name,
             "dmcgo_cue_interp_long_delay_endpoints_run.pkl")
@@ -501,7 +641,8 @@ class ScriptTests(unittest.TestCase):
             "translation_explained", "alignment_gain", "cue_traversed", "cue_end_residual",
             "category_axis_cosine", "category_separation", "category_best_other_split",
             "category_is_best_split", "category_nearest_centroid_accuracy",
-            "ring_cosine_same", "ring_cosine_opposite", "translation_to_ring"})
+            "ring_cosine_same", "ring_cosine_opposite", "translation_to_ring",
+            "ring_cosine_unmodulated", "ring_cosine_readout", "readout_share"})
         self.assertIn("category_is_best_split_dmcnogo", printed)
         self.assertIn(f"{_aname(4)}: skipped", printed)
         self.assertIn("2 runs, 2 skipped", printed)
@@ -512,10 +653,12 @@ class ScriptTests(unittest.TestCase):
 
 class FigureTests(unittest.TestCase):
     def results(self, seeds, feature=FEATURE, schema=cohort.SCHEMA_VERSION, code="orthogonal",
-                memory=()):
+                memory=(), delaypro=(), readout=()):
         """Saved cohort results of `seeds`; the seeds of `memory` also carry
         the optional MemoryPro / MemoryAnti statistics (response-coded for
-        the odd ones)."""
+        the odd ones), those of `delaypro` the DelayPro / DelayAnti ones
+        (response-coded for the even ones), from caches that saved the
+        readout (`_add_readout`) for the seeds of `readout`."""
         rng = np.random.default_rng(3)
         runs = {}
         for seed in seeds:
@@ -533,6 +676,14 @@ class FigureTests(unittest.TestCase):
                 caches = _memory_caches(rng, "opposite" if seed % 2 else "same")
                 families["delaygo"] = {
                     name: cohort.pro_anti_statistics(*caches, cohort.FAMILIES["delaygo"], rep_key)
+                    for name, rep_key in cohort.REPRESENTATIONS.items()}
+            if seed in delaypro:
+                rules = cohort.FAMILIES["fdgo"]
+                caches = _memory_caches(rng, "same" if seed % 2 else "opposite", rules=rules)
+                if seed in readout:
+                    _add_readout(caches)
+                families["fdgo"] = {
+                    name: cohort.pro_anti_statistics(*caches, rules, rep_key)
                     for name, rep_key in cohort.REPRESENTATIONS.items()}
             runs[_aname(seed, feature)] = {"aname": _aname(seed, feature), "seed": seed,
                                            "families": families}
@@ -601,13 +752,13 @@ class FigureTests(unittest.TestCase):
 
     def test_translation_figure_draws_the_explained_fractions(self):
         _, axis, _ = self._check(paper_plot.plot_sibling_cohort_translation,
-                                 "multitask_sibling_cohort_translation.png",
+                                 "2inm_sibling_cohort_translation.png",
                                  [("delaydm1", "translation_explained")])
         self.assertEqual(axis.get_ylim(), (0.0, 1.08))
 
     def test_alignment_figure_is_on_a_log_axis_with_one_marked(self):
         _, axis, _ = self._check(paper_plot.plot_sibling_cohort_alignment,
-                                 "multitask_sibling_cohort_alignment.png",
+                                 "2inm_sibling_cohort_alignment.png",
                                  [("delaydm1", "alignment_gain")])
         self.assertEqual(axis.get_yscale(), "log")
         self.assertIn(1.0, [line.get_ydata()[0] for line in axis.lines if len(line.get_xdata()) == 2
@@ -615,7 +766,7 @@ class FigureTests(unittest.TestCase):
 
     def test_cue_transfer_figure_holds_both_families(self):
         _, axis, _ = self._check(paper_plot.plot_sibling_cohort_cue_transfer,
-                                 "multitask_sibling_cohort_cue_transfer.png",
+                                 "2inm_sibling_cohort_cue_transfer.png",
                                  [("delaydm1", "cue_end_residual"), ("dmcgo", "cue_end_residual")])
         self.assertEqual([text.get_text() for text in axis.texts], ["DelayDM", "DMC"])
         # Room below 0, so points at 0 are not cut by the axis.
@@ -624,7 +775,7 @@ class FigureTests(unittest.TestCase):
 
     def test_category_axis_figure_marks_the_three_codes(self):
         figure, axis, _ = self._check(paper_plot.plot_sibling_cohort_category_axis,
-                                      "multitask_sibling_cohort_category_axis.png",
+                                      "2inm_sibling_cohort_category_axis.png",
                                       [("dmcgo", "category_axis_cosine")])
         self.assertEqual(axis.get_ylim(), (-1.15, 1.15))
         levels = sorted(line.get_ydata()[0] for line in axis.lines if len(line.get_xdata()) == 2
@@ -639,7 +790,7 @@ class FigureTests(unittest.TestCase):
 
     def test_category_memory_figure_holds_both_rules_on_a_log_axis(self):
         _, axis, _ = self._check(paper_plot.plot_sibling_cohort_category_memory,
-                                 "multitask_sibling_cohort_category_memory.png",
+                                 "2inm_sibling_cohort_category_memory.png",
                                  [("dmcgo", "category_separation_dmcgo"),
                                   ("dmcgo", "category_separation_dmcnogo")])
         self.assertEqual(axis.get_yscale(), "log")
@@ -686,7 +837,7 @@ class FigureTests(unittest.TestCase):
         save, _ = self.render(paper_plot.plot_sibling_cohort_ring_cosine, results)
         save.assert_called_once()
         figure, path = save.call_args.args[:2]
-        self.assertEqual(path.name, "multitask_sibling_cohort_ring_cosine.png")
+        self.assertEqual(path.name, "2inm_sibling_cohort_ring_cosine.png")
         axis = figure.axes[0]
         # Three of the four runs have the family; by seed: 3 and 5 hold a
         # direction at the opposite one's place (-1), 8 at the same place (+1).
@@ -715,14 +866,112 @@ class FigureTests(unittest.TestCase):
                                    self.results((5, 3, 8), memory=(5,)))
         save.assert_not_called()
         printed = "\n".join(str(call.args[0]) for call in output.call_args_list if call.args)
-        self.assertIn("1 of 3 cohort runs have MemoryPro / MemoryAnti", printed)
+        self.assertIn("1 of 3 cohort runs have MemoryPro / MemoryAnti stimulus-period "
+                      "statistics", printed)
         self.assertIn("--families delaygo --method settled_endpoint", printed)
 
-    @staticmethod
-    def _memory_projection(aname, rule_gap=0.1, settled=True):
-        """A stimulus-period projection cache: two repeats of eight directions
-        per rule on a ring in PC3 and PC1, MemoryAnti shifted by `rule_gap`
-        within that plane."""
+    def test_delaypro_ring_cosine_figure_draws_its_own_family(self):
+        # Seeds 5, 3 and 8 carry MemoryPro / MemoryAnti, 3, 8 and 6 DelayPro /
+        # DelayAnti, coded the other way round: 3 at the same place (+1), 6
+        # and 8 at the opposite direction's (-1).
+        results = self.results((5, 3, 8, 6), memory=(5, 3, 8), delaypro=(3, 8, 6))
+        save, _ = self.render(paper_plot.plot_sibling_cohort_ring_cosine_delaypro, results)
+        save.assert_called_once()
+        figure, path = save.call_args.args[:2]
+        self.assertEqual(path.name, "2inm_sibling_cohort_ring_cosine_delaypro.png")
+        axis = figure.axes[0]
+        points = self._points(axis)
+        self.assertEqual(len(points), 2)
+        for column in points:
+            np.testing.assert_allclose(column.get_offsets()[:, 1], [1.0, -1.0, -1.0], atol=1e-9)
+        self.assertEqual(axis.get_ylim(), (-1.15, 1.15))
+        self.assertEqual([label.get_text() for label in axis.child_axes[0].get_yticklabels()],
+                         ["opposite direction", "orthogonal", "same direction"])
+        self.assertEqual(axis.get_legend().get_title().get_text(), "3 runs")
+        extra = save.call_args.kwargs["extra"]
+        self.assertIn("3 runs; DelayPro/Anti ring_cosine_same: hidden -1.000", extra)
+        self.assertIn("DelayPro/Anti cue_end_residual", extra)
+        self.assertNotIn("MemoryPro", extra)
+        # The MemoryPro / MemoryAnti figure of the same results keeps its
+        # own runs and name.
+        save, _ = self.render(paper_plot.plot_sibling_cohort_ring_cosine, results)
+        self.assertEqual(save.call_args.args[1].name, "2inm_sibling_cohort_ring_cosine.png")
+        for column in self._points(save.call_args.args[0].axes[0]):
+            np.testing.assert_allclose(column.get_offsets()[:, 1], [-1.0, -1.0, 1.0], atol=1e-9)
+        # Results written before the family existed: skipped, with its commands.
+        save, output = self.render(paper_plot.plot_sibling_cohort_ring_cosine_delaypro,
+                                   self.results((5, 3, 8), memory=(5, 3, 8)))
+        save.assert_not_called()
+        printed = "\n".join(str(call.args[0]) for call in output.call_args_list if call.args)
+        self.assertIn("0 of 3 cohort runs have DelayPro / DelayAnti response-period "
+                      "statistics", printed)
+        self.assertIn("--families fdgo --method settled_endpoint", printed)
+        self.assertIn("sibling_cohort.py --feature L21e4", printed)
+
+    def test_delaypro_ring_cosine_figure_draws_the_hidden_state_between_its_references(self):
+        seeds = (3, 8, 6)
+        results = self.results((5, 3, 8, 6), memory=(5, 3, 8), delaypro=seeds, readout=seeds)
+        save, _ = self.render(paper_plot.plot_sibling_cohort_ring_cosine_delaypro, results)
+        save.assert_called_once()
+        figure, path = save.call_args.args[:2]
+        self.assertEqual(path.name, "2inm_sibling_cohort_ring_cosine_delaypro.png")
+        axis = figure.axes[0]
+        # Unmodulated, the whole hidden state and its readout plane side by
+        # side, W * M one column apart behind the divider.
+        self.assertEqual([label.get_text() for label in axis.get_xticklabels()],
+                         ["Hidden\n(M = 0)", "Hidden", "Hidden\n(readout)", r"W $\odot$ M"])
+        np.testing.assert_array_equal(axis.get_xticks(), [0, 1, 2, 4])
+        np.testing.assert_allclose(figure.get_size_inches(),
+                                   paper_plot._SIBLING_COHORT_WIDE_FIGSIZE)
+        # By seed: 3 holds a direction at the same place (the ring cosine of
+        # `_add_readout`), 6 and 8 at the opposite one's; the answer is
+        # opposite in the readout plane of every run.
+        hidden = (1 - READOUT_RADIUS ** 2) / (1 + READOUT_RADIUS ** 2)
+        expected = [[1.0, -1.0, -1.0], [hidden, -1.0, -1.0], [-1.0, -1.0, -1.0],
+                    [hidden, -1.0, -1.0]]
+        points = self._points(axis)
+        self.assertEqual(len(points), 4)
+        for column, x, values in zip(points, (0, 1, 2, 4), expected):
+            np.testing.assert_allclose(column.get_offsets()[:, 0], x, atol=0.3)
+            np.testing.assert_allclose(column.get_offsets()[:, 1], values, atol=1e-9)
+        np.testing.assert_allclose(self._medians(axis), [-1.0] * 4, atol=1e-9)
+        self.assertEqual([label.get_text() for label in axis.child_axes[0].get_yticklabels()],
+                         ["opposite direction", "orthogonal", "same direction"])
+        self.assertEqual(axis.get_legend().get_title().get_text(), "3 runs")
+        extra = save.call_args.kwargs["extra"]
+        self.assertIn("3 runs; DelayPro/Anti ring_cosine_same: hidden -1.000", extra)
+        self.assertIn("DelayPro/Anti hidden ring_cosine_unmodulated -1.000, "
+                      "ring_cosine_readout -1.000, readout_share 0.200", extra)
+        self.assertEqual([key for key, _ in paper_plot._PRO_ANTI_REFERENCE_COLUMNS],
+                         ["ring_cosine_unmodulated", "ring_cosine_same", "ring_cosine_readout"])
+        self.assertTrue(set(paper_plot._PRO_ANTI_REFERENCE_NOTE_KEYS) <= set(cohort.DEFINITIONS))
+        # A cohort in which one run's caches predate the saved readout keeps
+        # the two plain columns for every run.
+        save, _ = self.render(
+            paper_plot.plot_sibling_cohort_ring_cosine_delaypro,
+            self.results((5, 3, 8, 6), delaypro=seeds, readout=(3, 8)))
+        axis = save.call_args.args[0].axes[0]
+        self.assertEqual([label.get_text() for label in axis.get_xticklabels()],
+                         ["Hidden", r"W $\odot$ M"])
+        np.testing.assert_allclose(save.call_args.args[0].get_size_inches(),
+                                   paper_plot._SIBLING_COHORT_FIGSIZE)
+        self.assertNotIn("ring_cosine_readout", save.call_args.kwargs["extra"])
+        # MemoryPro / MemoryAnti, settled before the response, has none.
+        save, _ = self.render(paper_plot.plot_sibling_cohort_ring_cosine, results)
+        self.assertEqual(len(self._points(save.call_args.args[0].axes[0])), 2)
+
+    # The two pro / anti families' caches: (rules, token of the settled
+    # endpoints) by family.
+    PRO_ANTI = {"delaygo": (["delaygo", "delayanti"], "long_stimulus_endpoint"),
+                "fdgo": (["fdgo", "fdanti"], "long_response_endpoint")}
+
+    @classmethod
+    def _memory_projection(cls, aname, rule_gap=0.1, settled=True, family="delaygo"):
+        """An endpoint projection cache of a pro / anti family (the
+        stimulus-period one of MemoryPro / MemoryAnti by default): two
+        repeats of eight directions per rule on a ring in PC3 and PC1, the
+        anti rule shifted by `rule_gap` within that plane."""
+        rules, tag = cls.PRO_ANTI[family]
         stim = np.tile(np.arange(8), 2)
         angles = 2 * np.pi * stim / 8
         base = np.zeros((stim.size, 6))
@@ -734,16 +983,18 @@ class FigureTests(unittest.TestCase):
         is_fixed[0] = settled
         entry = {"proj": proj, "trajectory_proj": path,
                  "task_idx": np.repeat([0, 1], stim.size), "stim_idx": np.tile(stim, 2),
-                 "task_names": ["delaygo", "delayanti"], "is_fixed": is_fixed,
+                 "task_names": list(rules), "is_fixed": is_fixed,
                  "explained_variance_ratio": np.array([0.3, 0.1, 0.4, 0.05, 0.05, 0.05])}
-        return {"aname": aname, "family": "delaygo", "method": "long_stimulus_endpoint",
+        return {"aname": aname, "family": family, "method": tag,
                 "representations": {"hidden": entry, "e_modulation": entry}}
 
-    @staticmethod
-    def _memory_sweep(aname, jump=0.0):
-        """A rule-cue sweep projection cache: the eight directions spread
-        along PC3 (and less along PC1) and every trial moves along PC6; the
-        first trial also hops by `jump` along PC6 halfway through."""
+    @classmethod
+    def _memory_sweep(cls, aname, jump=0.0, family="delaygo"):
+        """A rule-cue sweep projection cache of a pro / anti family: the
+        eight directions spread along PC3 (and less along PC1) and every
+        trial moves along PC6; the first trial also hops by `jump` along PC6
+        halfway through."""
+        rules, tag = cls.PRO_ANTI[family]
         stim = np.tile(np.arange(8), 2)
         angles = 2 * np.pi * stim / 8
         base = np.zeros((stim.size, 6))
@@ -752,30 +1003,31 @@ class FigureTests(unittest.TestCase):
         alphas = np.linspace(0.0, 1.0, 11)
         proj = base[None] + 5.0 * alphas[:, None, None] * _unit(5)[None, None, :6]
         proj[5:, 0, 5] += jump
-        sweep = {"target_rule": "delayanti", "proj": proj, "stim_idx": stim,
+        sweep = {"target_rule": rules[1], "proj": proj, "stim_idx": stim,
                  "stimulus_magnitude": np.ones(stim.size),
                  "is_fixed": np.ones(proj.shape[:2], dtype=bool)}
-        entry = {"sweeps": {"delaygo": sweep}}
-        return {"kind": "cue_interp", "aname": aname, "family": "delaygo",
-                "method": "long_stimulus_endpoint", "alphas": alphas,
-                "task_names": ["delaygo", "delayanti"],
+        entry = {"sweeps": {rules[0]: sweep}}
+        return {"kind": "cue_interp", "aname": aname, "family": family,
+                "method": tag, "alphas": alphas, "task_names": list(rules),
                 "representations": {"hidden": entry, "e_modulation": entry}}
 
-    def _render_memory(self, function, caches):
-        """Run a MemoryPro / MemoryAnti illustration on the cached runs of
-        `caches`, {seed: (endpoint rule gap, sweep jump, endpoints settled)}."""
+    def _render_memory(self, function, caches, family="delaygo"):
+        """Run an illustration of a pro / anti family (MemoryPro / MemoryAnti
+        by default) on the cached runs of `caches`, {seed: (endpoint rule
+        gap, sweep jump, endpoints settled)}, written as `family`'s caches."""
+        _, tag = self.PRO_ANTI[family]
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)
             for seed, (rule_gap, jump, settled) in caches.items():
                 aname = _aname(seed)
-                _write(base / aname / f"delaygo_long_stimulus_endpoint_pc_projections_{aname}.pkl",
-                       self._memory_projection(aname, rule_gap, settled))
-                _write(base / aname / ("delaygo_cue_interp_long_stimulus_endpoint_pc_projections_"
-                                       f"{aname}.pkl"), self._memory_sweep(aname, jump))
+                _write(base / aname / f"{family}_{tag}_pc_projections_{aname}.pkl",
+                       self._memory_projection(aname, rule_gap, settled, family))
+                _write(base / aname / f"{family}_cue_interp_{tag}_pc_projections_{aname}.pkl",
+                       self._memory_sweep(aname, jump, family))
             # A run of another cohort is never a candidate.
             other = _aname(1, "L21e3")
-            _write(base / other / f"delaygo_long_stimulus_endpoint_pc_projections_{other}.pkl",
-                   self._memory_projection(other, 0.001))
+            _write(base / other / f"{family}_{tag}_pc_projections_{other}.pkl",
+                   self._memory_projection(other, 0.001, family=family))
             with patch.object(paper_plot, "TWO_IN_MULTIPLES_DIR", base), \
                     patch.object(paper_plot, "SIBLING_L2", "1e4"), \
                     patch.object(paper_plot, "SHOW_LEGEND", True), \
@@ -798,13 +1050,13 @@ class FigureTests(unittest.TestCase):
         # Neighboring directions of the (3 cos, 2 sin) ring are at least
         # 1.665 apart; the two rules' points of a stimulus `rule_gap` apart.
         self.assertAlmostEqual(
-            paper_plot._memory_endpoint_legibility(self._memory_projection("run", 0.1)),
+            paper_plot._pro_anti_endpoint_legibility(self._memory_projection("run", 0.1)),
             16.65, places=2)
         save, printed = self._render_memory(
             paper_plot.plot_multitask_memory_stimulus_endpoints, self.MEMORY_CACHES)
         save.assert_called_once()
         figure, path = save.call_args.args[:2]
-        self.assertEqual(path.name, "multitask_memory_stimulus_endpoints.png")
+        self.assertEqual(path.name, "2inm_memory_stimulus_endpoints.png")
         self.assertEqual([ax.get_title() for ax in figure.axes],
                          ["Hidden state", r"W $\odot$ M"])
         for ax in figure.axes:
@@ -833,17 +1085,18 @@ class FigureTests(unittest.TestCase):
     def test_memory_cue_sweep_figures_draw_the_smoothest_run(self):
         cache = self._memory_sweep("run")
         sweep = cache["representations"]["hidden"]["sweeps"]["delaygo"]
-        self.assertEqual(paper_plot._memory_sweep_pc_pair(sweep), (3, 6))
-        self.assertAlmostEqual(paper_plot._memory_sweep_legibility(cache, "hidden"), 0.0)
+        self.assertEqual(paper_plot._pro_anti_sweep_pc_pair(sweep), (3, 6))
+        self.assertAlmostEqual(
+            paper_plot._pro_anti_sweep_legibility(cache, "hidden", "delaygo"), 0.0)
         # A hop of 1 beyond the drawn trials' common (median) step, on a
         # rule PC that then spans 6.
-        self.assertAlmostEqual(paper_plot._memory_sweep_legibility(
-            self._memory_sweep("run", jump=1.0), "hidden"), -1.0 / 6.0)
+        self.assertAlmostEqual(paper_plot._pro_anti_sweep_legibility(
+            self._memory_sweep("run", jump=1.0), "hidden", "delaygo"), -1.0 / 6.0)
         save, _ = self._render_memory(paper_plot.plot_multitask_memory_cue_interp,
                                       self.MEMORY_CACHES)
         self.assertEqual(
             [call.args[1].name for call in save.call_args_list],
-            [f"multitask_memory_cue_interp_long_stimulus_endpoint_{name}_{view}.png"
+            [f"2inm_memory_cue_interp_long_stimulus_endpoint_{name}_{view}.png"
              for name in ("emodulation", "hidden") for view in ("2d", "3d")])
         figure = save.call_args_list[0].args[0]                 # the 2d view
         stimulus, rule = figure.axes
@@ -875,7 +1128,7 @@ class FigureTests(unittest.TestCase):
         save.assert_called_once()
         figure, path = save.call_args.args[:2]
         self.assertEqual(
-            path.name, "multitask_memory_cue_interp_long_stimulus_endpoint_stacked_2d.png")
+            path.name, "2inm_memory_cue_interp_long_stimulus_endpoint_stacked_2d.png")
         top, bottom = figure.axes
         # The hidden state above W * M, each on the stimulus PC of its plane.
         self.assertEqual(top.get_ylabel(), "Hidden\nStimulus PC3")
@@ -895,7 +1148,8 @@ class FigureTests(unittest.TestCase):
         # Together the two panels take one panel of the `2d` figure: its
         # width each, its height between the bottom of one and the top of
         # the other, shared equally less the gap.
-        side, gap = paper_plot._MEMORY_CUE_STACK_BOX_IN, paper_plot._MEMORY_CUE_STACK_GAP_IN
+        side, gap = (paper_plot._PRO_ANTI_CUE_STACK_BOX_IN,
+                     paper_plot._PRO_ANTI_CUE_STACK_GAP_IN)
         (top_x, top_y, top_w, top_h), (low_x, low_y, low_w, low_h) = box(top), box(bottom)
         np.testing.assert_allclose((top_w, low_w), side, atol=1e-6)
         np.testing.assert_allclose(top_x, low_x, atol=1e-6)
@@ -920,6 +1174,73 @@ class FigureTests(unittest.TestCase):
             self.assertIn("no scorable MemoryPro / MemoryAnti", printed)
             self.assertIn("--families delaygo --method settled_endpoint", printed)
 
+    def test_delaypro_figures_draw_the_response_family_under_their_own_names(self):
+        """The DelayPro / DelayAnti figures are the MemoryPro / MemoryAnti
+        ones on the response-period caches: the same runs are chosen and the
+        same things drawn, with the family's file names, rule names and
+        period."""
+        caches = self.MEMORY_CACHES
+        save, printed = self._render_memory(
+            paper_plot.plot_multitask_delaypro_response_endpoints, caches, family="fdgo")
+        save.assert_called_once()
+        figure, path = save.call_args.args[:2]
+        self.assertEqual(path.name, "2inm_delaypro_response_endpoints.png")
+        for ax in figure.axes:
+            self.assertEqual(len(self._points(ax)), 16)
+            self.assertEqual(ax.get_xlabel(), "Joint Response PC3 (40.0%)")
+            self.assertEqual(ax.get_ylabel(), "Joint Response PC1 (30.0%)")
+        self.assertEqual([text.get_text() for text in figure.legends[0].get_texts()],
+                         ["DelayPro", "DelayAnti", "same stimulus"])
+        self.assertIn(f"{_aname(5)}: most legible of 3 cached runs", save.call_args.kwargs["extra"])
+        self.assertIn(f"Skipped {_aname(2)}", printed)
+
+        save, _ = self._render_memory(
+            paper_plot.plot_multitask_delaypro_cue_interp, caches, family="fdgo")
+        self.assertEqual(
+            [call.args[1].name for call in save.call_args_list],
+            [f"2inm_delaypro_cue_interp_long_response_endpoint_{name}_{view}.png"
+             for name in ("emodulation", "hidden") for view in ("2d", "3d")])
+        stimulus, rule = save.call_args_list[0].args[0].axes         # the 2d view
+        self.assertEqual(stimulus.get_ylabel(), "Joint Response PC3")
+        self.assertEqual(rule.get_ylabel(), "Joint Response PC6")
+        self.assertEqual(stimulus.get_title(), "DelayPro stimulus\n→ DelayAnti cue")
+        self.assertEqual(len(stimulus.lines), 8)
+        for call in save.call_args_list:
+            self.assertIn("Joint Response PC3-PC6, stimulus PC and rule PC", call.kwargs["extra"])
+            self.assertIn(f"{_aname(8)}, most legible of 4 cached runs", call.kwargs["extra"])
+
+        save, _ = self._render_memory(
+            paper_plot.plot_multitask_delaypro_cue_interp_stacked, caches, family="fdgo")
+        save.assert_called_once()
+        figure, path = save.call_args.args[:2]
+        self.assertEqual(
+            path.name, "2inm_delaypro_cue_interp_long_response_endpoint_stacked_2d.png")
+        top, bottom = figure.axes
+        self.assertEqual(top.get_ylabel(), "Hidden\nResponse PC3")
+        self.assertEqual(bottom.get_ylabel(), "W $\\odot$ M\nResponse PC3")
+        self.assertEqual(top.get_title(), "DelayPro stimulus\n→ DelayAnti cue")
+        self.assertIn("hidden: Joint Response PC3 (stimulus PC)", save.call_args.kwargs["extra"])
+
+    def test_each_pro_anti_family_reads_only_its_own_caches(self):
+        figures = {
+            "delaygo": (paper_plot.plot_multitask_memory_stimulus_endpoints,
+                        paper_plot.plot_multitask_memory_cue_interp,
+                        paper_plot.plot_multitask_memory_cue_interp_stacked),
+            "fdgo": (paper_plot.plot_multitask_delaypro_response_endpoints,
+                     paper_plot.plot_multitask_delaypro_cue_interp,
+                     paper_plot.plot_multitask_delaypro_cue_interp_stacked)}
+        names = {"delaygo": "MemoryPro / MemoryAnti", "fdgo": "DelayPro / DelayAnti"}
+        for family, other in (("delaygo", "fdgo"), ("fdgo", "delaygo")):
+            for function in figures[family]:
+                with self.subTest(family=family, function=function.__name__):
+                    # Only the other family is cached: nothing to draw.
+                    save, printed = self._render_memory(function, self.MEMORY_CACHES,
+                                                        family=other)
+                    save.assert_not_called()
+                    self.assertIn(f"no scorable {names[family]}", printed)
+                    self.assertIn(f"--families {family} --method settled_endpoint", printed)
+                    self.assertNotIn(names[other], printed)
+
     def test_no_legend_leaves_the_axes_bare(self):
         save, _ = self.render(paper_plot.plot_sibling_cohort_translation, self.results((1, 2)),
                               show_legend=False)
@@ -938,8 +1259,8 @@ class FigureTests(unittest.TestCase):
                       paper_plot.plot_sibling_cohort_category_memory)
         self.assertEqual(paper_plot.SIBLING_COHORT_RESULT_NAME, cohort.RESULT_NAME)
         self.assertEqual(paper_plot._SIBLING_COHORT_SCHEMA_VERSION, cohort.SCHEMA_VERSION)
-        # The delay-family figures draw the two required families; the
-        # optional stimulus-period family has its own two figures.
+        # The delay-family figures draw the two required families; each
+        # optional pro / anti family has its own four figures.
         self.assertEqual(dict(paper_plot._MULTITASK_SIBLING_FAMILIES),
                          {family: cohort.FAMILIES[family]
                           for family in cohort.REQUIRED_FAMILIES})
@@ -949,8 +1270,20 @@ class FigureTests(unittest.TestCase):
                          set(cohort.REQUIRED_FAMILIES))
         self.assertEqual(set(paper_plot._SIBLING_COHORT_OPTIONAL_FAMILY_LABELS),
                          set(cohort.OPTIONAL_FAMILIES))
-        self.assertEqual(paper_plot._MEMORY_ENDPOINT_TAG,
-                         cohort.ENDPOINT_TAGS[paper_plot._MEMORY_FAMILY])
+        self.assertEqual(tuple(paper_plot._PRO_ANTI_FAMILIES), cohort.OPTIONAL_FAMILIES)
+        self.assertEqual((paper_plot._MEMORY_FAMILY, paper_plot._DELAYPRO_FAMILY),
+                         cohort.OPTIONAL_FAMILIES)
+        self.assertEqual(
+            {family: spec["endpoint_tag"] for family, spec in paper_plot._PRO_ANTI_FAMILIES.items()},
+            {family: cohort.ENDPOINT_TAGS[family] for family in cohort.OPTIONAL_FAMILIES})
+        self.assertEqual(
+            {family: (spec["label"], spec["period"].lower())
+             for family, spec in paper_plot._PRO_ANTI_FAMILIES.items()},
+            cohort.PRO_ANTI_LABELS)
+        # No two figures of the two families share a file name.
+        figure_names = [spec[key] for spec in paper_plot._PRO_ANTI_FAMILIES.values()
+                        for key in ("cohort_figure", "endpoint_figure", "sweep_stem")]
+        self.assertEqual(len(set(figure_names)), len(figure_names))
         self.assertIs(mode["sibling_cohort_ring_cosine"],
                       paper_plot.plot_sibling_cohort_ring_cosine)
         self.assertIs(mode["memory_stimulus_endpoints"],
@@ -958,6 +1291,13 @@ class FigureTests(unittest.TestCase):
         self.assertIs(mode["memory_cue_interp"], paper_plot.plot_multitask_memory_cue_interp)
         self.assertIs(mode["memory_cue_interp_stacked"],
                       paper_plot.plot_multitask_memory_cue_interp_stacked)
+        self.assertIs(mode["sibling_cohort_ring_cosine_delaypro"],
+                      paper_plot.plot_sibling_cohort_ring_cosine_delaypro)
+        self.assertIs(mode["delaypro_response_endpoints"],
+                      paper_plot.plot_multitask_delaypro_response_endpoints)
+        self.assertIs(mode["delaypro_cue_interp"], paper_plot.plot_multitask_delaypro_cue_interp)
+        self.assertIs(mode["delaypro_cue_interp_stacked"],
+                      paper_plot.plot_multitask_delaypro_cue_interp_stacked)
 
 
 if __name__ == "__main__":

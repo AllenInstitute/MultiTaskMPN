@@ -681,6 +681,19 @@ def _multitask_out(name):
     return OUT_DIR / f"{MULTITASK_PREFIX}_{name}"
 
 
+# The figures of the `two_in_multiple` mode (the sibling-task geometry inside
+# the multi-task network) carry their own prefix, so a listing of paper_plot/
+# sets them apart from the `multitask_` figures of the other multi-task modes
+# (they shared that prefix until 2026-12-12). Every figure of the mode is
+# named through `_two_in_multiple_out`; change the prefix here and they follow.
+TWO_IN_MULTIPLE_PREFIX = "2inm"
+
+
+def _two_in_multiple_out(name):
+    """OUT_DIR path for a figure of the `two_in_multiple` mode, with the shared `2inm_` prefix."""
+    return OUT_DIR / f"{TWO_IN_MULTIPLE_PREFIX}_{name}"
+
+
 # The same for the PRETRAINING figures: every figure of the `pretraining` mode
 # is named through `_pretraining_out`. The registry keys (`--only
 # learning_trajectory`) carry no prefix, like the multi-task ones.
@@ -14200,7 +14213,7 @@ def _plot_multitask_sibling_fixed_point_geometry_representation(
     fig.tight_layout(w_pad=1.5)
     _save_fig(
         fig,
-        _multitask_out(
+        _two_in_multiple_out(
             f"{_MULTITASK_SIBLING_OUTPUT_NAMES[family]}_fixed_point_geometry_"
             f"{output_suffix}.png"),
         extra=(f"  ({pc_label} PC{pc_x}-PC{pc_y}; "
@@ -14539,7 +14552,7 @@ def _plot_multitask_long_delay_endpoint_representation(
                           fontsize=8, handletextpad=0.5)
         _save_fig(
             legend_fig,
-            _multitask_out(
+            _two_in_multiple_out(
                 f"{_MULTITASK_SIBLING_OUTPUT_NAMES[family]}_long_delay_endpoint_"
                 f"legend{name_suffix}.png"))
     fig.tight_layout(w_pad=1.5)
@@ -14554,7 +14567,7 @@ def _plot_multitask_long_delay_endpoint_representation(
                       f"; {unsettled} endpoints above the fixed-point criterion")
     _save_fig(
         fig,
-        _multitask_out(
+        _two_in_multiple_out(
             f"{_MULTITASK_SIBLING_OUTPUT_NAMES[family]}_long_delay_endpoint_"
             f"{output_suffix}{name_suffix}.png"),
         extra=(f"  (default PC1-PC2; best PC{best_pc_x}-PC{best_pc_y}"
@@ -15179,8 +15192,8 @@ def plot_multitask_sibling_cue_interp():
     """
     Figures: the rule cue interpolated between the two sibling rules of each
     family, for both sibling methods, in the family's joint delay basis:
-      multitask_{delaydm,dmcgo}_cue_interp_{gradient,long_delay_endpoint}_{emodulation,hidden}_{2d,3d}.png
-      multitask_{delaydm,dmcgo}_cue_interp_{gradient,long_delay_endpoint}_legend.png
+      2inm_{delaydm,dmcgo}_cue_interp_{gradient,long_delay_endpoint}_{emodulation,hidden}_{2d,3d}.png
+      2inm_{delaydm,dmcgo}_cue_interp_{gradient,long_delay_endpoint}_legend.png
     `2d` draws one line per trial against alpha for each PC of the plane and
     `3d` the trial lines in the plane against alpha, both colored by the
     trial's group (stimulus direction for DelayDM, memory cluster for DMC).
@@ -15241,10 +15254,10 @@ def plot_multitask_sibling_cue_interp():
                         f"{method}_{output_suffix}")
                 _render_multitask_cue_interp_2d(
                     entry, alphas, family, method, pair,
-                    _multitask_out(f"{stem}_2d.png"), plane_note)
+                    _two_in_multiple_out(f"{stem}_2d.png"), plane_note)
                 _render_multitask_cue_interp_3d(
                     entry, alphas, family, method, pair,
-                    _multitask_out(f"{stem}_3d.png"), plane_note)
+                    _two_in_multiple_out(f"{stem}_3d.png"), plane_note)
                 for handle in _cue_interp_legend_handles(family, rules, method, entry):
                     legend_handles.setdefault(handle.get_label(), handle)
             # One legend per family and method, shared by both
@@ -15254,31 +15267,69 @@ def plot_multitask_sibling_cue_interp():
             if legend_handles:
                 _save_cue_interp_legend(
                     list(legend_handles.values()),
-                    _multitask_out(
+                    _two_in_multiple_out(
                         f"{_MULTITASK_SIBLING_OUTPUT_NAMES[family]}_cue_interp_"
                         f"{method}_legend.png"))
 
 
 # ─── Figures: sibling-task cohort statistics ─────────────────────────────────
 # multiple_task/sibling_cohort.py reads every cached SIBLING_L2 run's settled
-# endpoints (long delay; long stimulus for MemoryPro / MemoryAnti) and
+# endpoints (long delay; long stimulus for MemoryPro / MemoryAnti; long
+# response for DelayPro / DelayAnti) and
 # rule-cue sweeps in the full state space, with no PC pair and no run chosen,
 # and saves one value per run, family and representation. The
 # plot_sibling_cohort_* figures below draw those values, one statistic per
 # figure, so the sibling illustrations, which show the best plane of the best
 # run, have the whole cohort behind them. The names and the schema must agree
-# with the script (test_sibling_cohort checks). The MemoryPro / MemoryAnti
-# illustrations (endpoints, rule-cue sweep) follow their cohort figure at the
-# end of this section; they read the per-run caches, not the cohort summary.
+# with the script (test_sibling_cohort checks). The illustrations of the
+# pro / anti families (endpoints, rule-cue sweep) follow their cohort figure
+# at the end of this section; they read the per-run caches, not the cohort
+# summary.
 SIBLING_COHORT_RESULT_NAME = "sibling_cohort_results.pkl"
 _SIBLING_COHORT_SCHEMA_VERSION = 2
 _SIBLING_COHORT_REPRESENTATIONS = (("hidden", "Hidden"), ("e_modulation", r"W $\odot$ M"))
 _SIBLING_COHORT_FAMILY_LABELS = {"delaydm1": "DelayDM", "dmcgo": "DMC"}
-# The family sibling_cohort.py analyzes only where its caches exist
-# (OPTIONAL_FAMILIES): MemoryPro / MemoryAnti, settled in the stimulus period.
-_SIBLING_COHORT_OPTIONAL_FAMILY_LABELS = {"delaygo": "MemoryPro/Anti"}
+# The pro / anti families: two rules that see one stimulus and answer with its
+# direction or with the opposite one, each read and settled in one period.
+# MemoryPro / MemoryAnti are read in the stimulus period, before their memory
+# delay; DelayPro / DelayAnti, whose stimulus stays on to the end of the
+# trial, in the response period. sibling_cohort.py analyzes them only where
+# their caches exist (OPTIONAL_FAMILIES). One set of figure functions draws
+# both (`_plot_pro_anti_*`); per family: the token of its settled-endpoint
+# caches (sibling_fixed_point_analysis.settled_endpoint_tag), the period as
+# the axes name it, its name in the saved messages (`label`) and in the skip
+# messages (`name`), and the names of its figures (the cohort statistic, the
+# endpoints, and the stem of the rule-cue sweep figures).
 _MEMORY_FAMILY = "delaygo"
-_MEMORY_ENDPOINT_TAG = "long_stimulus_endpoint"
+_DELAYPRO_FAMILY = "fdgo"
+_PRO_ANTI_FAMILIES = {
+    _MEMORY_FAMILY: {
+        "endpoint_tag": "long_stimulus_endpoint", "period": "Stimulus",
+        "label": "MemoryPro/Anti", "name": "MemoryPro / MemoryAnti",
+        "cohort_figure": "sibling_cohort_ring_cosine",
+        "endpoint_figure": "memory_stimulus_endpoints",
+        "sweep_stem": "memory_cue_interp"},
+    _DELAYPRO_FAMILY: {
+        "endpoint_tag": "long_response_endpoint", "period": "Response",
+        "label": "DelayPro/Anti", "name": "DelayPro / DelayAnti",
+        "cohort_figure": "sibling_cohort_ring_cosine_delaypro",
+        "endpoint_figure": "delaypro_response_endpoints",
+        "sweep_stem": "delaypro_cue_interp"},
+}
+_SIBLING_COHORT_OPTIONAL_FAMILY_LABELS = {
+    family: spec["label"] for family, spec in _PRO_ANTI_FAMILIES.items()}
+# A family settled in the response period answers while its stimulus is on,
+# so a ring cosine near +1 is what the input drive alone gives. Its hidden
+# state is therefore drawn between two references that sibling_cohort.py
+# saves for it (`readout_statistics`): the response to the same input through
+# the unmodulated weights, and the settled endpoints within the readout plane
+# (the hidden directions the response outputs read). (statistic, column
+# label), in drawing order; the figure adds them when every run has them.
+_PRO_ANTI_REFERENCE_COLUMNS = (("ring_cosine_unmodulated", "Hidden\n(M = 0)"),
+                               ("ring_cosine_same", "Hidden"),
+                               ("ring_cosine_readout", "Hidden\n(readout)"))
+_PRO_ANTI_REFERENCE_NOTE_KEYS = ("ring_cosine_unmodulated", "ring_cosine_readout",
+                                 "readout_share")
 _SIBLING_COHORT_POINT_SIZE = 20
 _SIBLING_COHORT_HALF_WIDTH = 0.27
 _SIBLING_COHORT_FIGSIZE = (2.5, 2.5)
@@ -15402,7 +15453,7 @@ def _sibling_cohort_figure(groups, n_runs, ylabel, figsize=_SIBLING_COHORT_FIGSI
 
 def plot_sibling_cohort_translation():
     """
-    Figure: multitask_sibling_cohort_translation.png — for every cached run
+    Figure: 2inm_sibling_cohort_translation.png — for every cached run
     of the SIBLING_L2 cohort, how far the two DelayDM rules store the same
     stimulus at places that differ by one translation: the fraction of the
     mean squared displacement between the two tasks' matched settled
@@ -15423,7 +15474,7 @@ def plot_sibling_cohort_translation():
         [columns], len(runs), "Cross-task displacement\nexplained by one translation")
     ax.axhline(1.0, color="0.6", linewidth=0.6, linestyle="--", zorder=1)
     ax.set_ylim(0.0, 1.08)
-    _save_fig(fig, _multitask_out("sibling_cohort_translation.png"),
+    _save_fig(fig, _two_in_multiple_out("sibling_cohort_translation.png"),
               extra=f"  {len(runs)} runs; "
                     f"{_sibling_cohort_note(runs, 'delaydm1', 'translation_explained')}; "
                     f"{_sibling_cohort_note(runs, 'delaydm1', 'geometry_r')}")
@@ -15431,7 +15482,7 @@ def plot_sibling_cohort_translation():
 
 def plot_sibling_cohort_alignment():
     """
-    Figure: multitask_sibling_cohort_alignment.png — whether the same
+    Figure: 2inm_sibling_cohort_alignment.png — whether the same
     stimulus direction clusters across the two DelayDM rules once that
     translation is removed: per run and representation, the separation of
     the pooled settled endpoints by stimulus direction
@@ -15456,14 +15507,14 @@ def plot_sibling_cohort_alignment():
     counts = "; ".join(f"{representation} {int(np.sum(values > 1))}/{values.size} runs above 1"
                        for (representation, _), (_, values)
                        in zip(_SIBLING_COHORT_REPRESENTATIONS, columns))
-    _save_fig(fig, _multitask_out("sibling_cohort_alignment.png"),
+    _save_fig(fig, _two_in_multiple_out("sibling_cohort_alignment.png"),
               extra=f"  {len(runs)} runs; "
                     f"{_sibling_cohort_note(runs, 'delaydm1', 'alignment_gain')}; {counts}")
 
 
 def plot_sibling_cohort_cue_transfer():
     """
-    Figure: multitask_sibling_cohort_cue_transfer.png — whether the rule cue
+    Figure: 2inm_sibling_cohort_cue_transfer.png — whether the rule cue
     alone carries the delay state to the sibling task's endpoint. Per run,
     family and representation, the distance of each sweep trial's settled
     endpoint at alpha = 1 (the base rule's stimulus under the sibling's cue)
@@ -15496,7 +15547,7 @@ def plot_sibling_cohort_cue_transfer():
         ax.text(first + (len(_SIBLING_COHORT_REPRESENTATIONS) - 1) / 2, -0.2,
                 _SIBLING_COHORT_FAMILY_LABELS[family], transform=below_ticks,
                 ha="center", va="top", fontsize=7)
-    _save_fig(fig, _multitask_out("sibling_cohort_cue_transfer.png"),
+    _save_fig(fig, _two_in_multiple_out("sibling_cohort_cue_transfer.png"),
               extra=f"  {len(runs)} runs; " + "; ".join(
                   _sibling_cohort_note(runs, family, "cue_end_residual") for family in families)
               + f"; {_sibling_cohort_note(runs, 'delaydm1', 'cue_traversed')}; "
@@ -15505,7 +15556,7 @@ def plot_sibling_cohort_cue_transfer():
 
 def plot_sibling_cohort_category_axis():
     """
-    Figure: multitask_sibling_cohort_category_axis.png — how the two DMC
+    Figure: 2inm_sibling_cohort_category_axis.png — how the two DMC
     rules code the stimulus category at the settled delay endpoint: per run
     and representation the cosine between the two tasks' category axes
     (within each task, the centroid of the category-1 endpoints minus the
@@ -15537,14 +15588,14 @@ def plot_sibling_cohort_category_axis():
     counts = "; ".join(f"{representation} {int(np.sum(values < 0))}/{values.size} runs below 0"
                        for (representation, _), (_, values)
                        in zip(_SIBLING_COHORT_REPRESENTATIONS, columns))
-    _save_fig(fig, _multitask_out("sibling_cohort_category_axis.png"),
+    _save_fig(fig, _two_in_multiple_out("sibling_cohort_category_axis.png"),
               extra=f"  {len(runs)} runs; "
                     f"{_sibling_cohort_note(runs, 'dmcgo', 'category_axis_cosine')}; {counts}")
 
 
 def plot_sibling_cohort_category_memory():
     """
-    Figure: multitask_sibling_cohort_category_memory.png — whether each DMC
+    Figure: 2inm_sibling_cohort_category_memory.png — whether each DMC
     rule holds the category of the first stimulus at the settled delay
     endpoint: per run, rule (DMCGo, DMCNoGo) and representation, the
     separation of that rule's own endpoints by stimulus category
@@ -15593,60 +15644,64 @@ def plot_sibling_cohort_category_memory():
         notes.append(f"{rule} category split best of all balanced splits: {', '.join(best)}")
         notes.append(_sibling_cohort_note(runs, "dmcgo",
                                           f"category_nearest_centroid_accuracy_{rule}"))
-    _save_fig(fig, _multitask_out("sibling_cohort_category_memory.png"),
+    _save_fig(fig, _two_in_multiple_out("sibling_cohort_category_memory.png"),
               extra=f"  {len(runs)} runs; " + "; ".join(notes))
 
 
-def _memory_family_command(cohort=False):
-    """The upstream command of the MemoryPro / MemoryAnti figures: the
-    per-run analysis the illustrations read and, with `cohort`, the cohort
-    summary the ring-cosine figure reads."""
+def _pro_anti_command(family, cohort=False):
+    """The upstream command of a pro / anti family's figures: the per-run
+    analysis the illustrations read and, with `cohort`, the cohort summary
+    the ring-cosine figure reads."""
     feature = multitask_feature(SIBLING_L2)
     command = ("Run python multiple_task/sibling_fixed_point_analysis.py --seed <seed> "
-               f"--feature {feature} --families {_MEMORY_FAMILY} --method settled_endpoint "
+               f"--feature {feature} --families {family} --method settled_endpoint "
                "for each run")
     if cohort:
         command += f", then python multiple_task/sibling_cohort.py --feature {feature}"
     return command + "."
 
 
-def _memory_cohort_runs():
-    """The SIBLING_L2 cohort runs that carry the optional MemoryPro /
-    MemoryAnti stimulus-period statistics, by seed, or None with the commands
-    to run when fewer than two do."""
+def _pro_anti_cohort_runs(family):
+    """The SIBLING_L2 cohort runs that carry the optional statistics of the
+    pro / anti `family`, by seed, or None with the commands to run when fewer
+    than two do."""
     runs = _load_sibling_cohort()
     if runs is None:
         return None
-    with_family = [entry for entry in runs if entry["families"].get(_MEMORY_FAMILY)]
+    spec = _PRO_ANTI_FAMILIES[family]
+    with_family = [entry for entry in runs if entry["families"].get(family)]
     if len(with_family) < 2:
-        print(f"  Skipped: {len(with_family)} of {len(runs)} cohort runs have MemoryPro / "
-              f"MemoryAnti stimulus-period statistics; need >= 2. "
-              f"{_memory_family_command(cohort=True)}")
+        print(f"  Skipped: {len(with_family)} of {len(runs)} cohort runs have {spec['name']} "
+              f"{spec['period'].lower()}-period statistics; need >= 2. "
+              f"{_pro_anti_command(family, cohort=True)}")
         return None
     return with_family
 
 
-def plot_sibling_cohort_ring_cosine():
-    """
-    Figure: multitask_sibling_cohort_ring_cosine.png — where MemoryPro and
-    MemoryAnti hold a stimulus direction while it is on. Per run and
-    representation, the cosine between the two rules' settled stimulus-period
-    endpoints of the eight directions, each rule's mean removed, matched by
-    stimulus direction (`ring_cosine_same` of multiple_task/sibling_cohort.py,
-    full space). +1: a direction is held at the same place under both rules
-    apart from a shift, a code for the stimulus; -1: at the place of the
-    opposite direction, the one MemoryAnti answers with, a code for the
-    response; 0: the two rules code direction along orthogonal axes. Drawn
-    like the other cohort figures, from the runs that have this optional
-    family's caches; nothing is recomputed here.
-    """
+def _plot_pro_anti_ring_cosine(family):
+    """The ring-cosine cohort figure of one pro / anti family (see
+    plot_sibling_cohort_ring_cosine), saved under its `cohort_figure` name;
+    with the hidden state's two references when every run's results carry
+    them (see plot_sibling_cohort_ring_cosine_delaypro)."""
     _ensure_out_dir()
-    runs = _memory_cohort_runs()
+    runs = _pro_anti_cohort_runs(family)
     if runs is None:
         return
-    columns = _sibling_cohort_columns(runs, _MEMORY_FAMILY, "ring_cosine_same")
+    columns = _sibling_cohort_columns(runs, family, "ring_cosine_same")
+    hidden = [entry["families"][family]["hidden"] for entry in runs]
+    references = all(key in statistics for statistics in hidden
+                     for key in _PRO_ANTI_REFERENCE_NOTE_KEYS)
+    groups, reference_note = [columns], ""
+    if references:
+        # The hidden state between its two references, W ⊙ M behind the divider.
+        groups = [[(label, np.array([statistics[key] for statistics in hidden], dtype=float))
+                   for key, label in _PRO_ANTI_REFERENCE_COLUMNS], columns[1:]]
+        reference_note = f"; {_PRO_ANTI_FAMILIES[family]['label']} hidden " + ", ".join(
+            f"{key} {np.median([statistics[key] for statistics in hidden]):.3f}"
+            for key in _PRO_ANTI_REFERENCE_NOTE_KEYS)
     fig, ax, _ = _sibling_cohort_figure(
-        [columns], len(runs), "Cosine of the two rules'\ndirection rings")
+        groups, len(runs), "Cosine of the two rules'\ndirection rings",
+        figsize=_SIBLING_COHORT_WIDE_FIGSIZE if references else _SIBLING_COHORT_FIGSIZE)
     ax.set_ylim(-1.15, 1.15)
     # The three reference levels, named on the right as in the DMC
     # category-axis figure.
@@ -15661,17 +15716,59 @@ def plot_sibling_cohort_ring_cosine():
     counts = "; ".join(f"{representation} {int(np.sum(values < 0))}/{values.size} runs below 0"
                        for (representation, _), (_, values)
                        in zip(_SIBLING_COHORT_REPRESENTATIONS, columns))
-    _save_fig(fig, _multitask_out("sibling_cohort_ring_cosine.png"),
+    _save_fig(fig, _two_in_multiple_out(f"{_PRO_ANTI_FAMILIES[family]['cohort_figure']}.png"),
               extra=f"  {len(runs)} runs; " + "; ".join(
-                  _sibling_cohort_note(runs, _MEMORY_FAMILY, key)
+                  _sibling_cohort_note(runs, family, key)
                   for key in ("ring_cosine_same", "ring_cosine_opposite", "translation_to_ring",
-                              "cue_end_residual")) + f"; {counts}")
+                              "cue_end_residual")) + f"; {counts}{reference_note}")
 
 
-def _memory_best_run(cache_name, score, metric):
-    """(aname, cache, note) of the cached SIBLING_L2 run a MemoryPro /
-    MemoryAnti illustration draws: the one whose
-    `delaygo_{cache_name}_{aname}.pkl` scores highest under `score(cache)`
+def plot_sibling_cohort_ring_cosine():
+    """
+    Figure: 2inm_sibling_cohort_ring_cosine.png — where MemoryPro and
+    MemoryAnti hold a stimulus direction while it is on. Per run and
+    representation, the cosine between the two rules' settled stimulus-period
+    endpoints of the eight directions, each rule's mean removed, matched by
+    stimulus direction (`ring_cosine_same` of multiple_task/sibling_cohort.py,
+    full space). +1: a direction is held at the same place under both rules
+    apart from a shift, a code for the stimulus; -1: at the place of the
+    opposite direction, the one MemoryAnti answers with, a code for the
+    response; 0: the two rules code direction along orthogonal axes. Drawn
+    like the other cohort figures, from the runs that have this optional
+    family's caches; nothing is recomputed here.
+    """
+    _plot_pro_anti_ring_cosine(_MEMORY_FAMILY)
+
+
+def plot_sibling_cohort_ring_cosine_delaypro():
+    """
+    Figure: 2inm_sibling_cohort_ring_cosine_delaypro.png — where DelayPro and
+    DelayAnti hold a stimulus direction while they answer. The DelayPro /
+    DelayAnti counterpart of plot_sibling_cohort_ring_cosine, drawn the same
+    way from the same statistic (`ring_cosine_same`), here of the two rules'
+    settled response-period endpoints: fixation is off, the stimulus is still
+    on, and DelayAnti answers with the opposite direction. +1: a direction is
+    held at the same place under both rules, a code for the stimulus; -1: at
+    the place of the opposite direction, a code for the response.
+
+    Because the stimulus is on, +1 is also what the input drive alone gives,
+    so the hidden state is drawn between two references
+    (`_PRO_ANTI_REFERENCE_COLUMNS`, the `readout_statistics` of the script):
+    on its left the hidden response to the same input through the unmodulated
+    weights (M = 0), on its right the settled endpoints within the readout
+    plane, the hidden directions the response outputs read; W ⊙ M follows
+    behind the divider. The saved message adds the medians of the two
+    references and of `readout_share`, the fraction of the endpoints'
+    direction variance in that plane. Results without the references (caches
+    written before they were saved) draw the two plain columns.
+    """
+    _plot_pro_anti_ring_cosine(_DELAYPRO_FAMILY)
+
+
+def _pro_anti_best_run(family, cache_name, score, metric):
+    """(aname, cache, note) of the cached SIBLING_L2 run an illustration of
+    the pro / anti `family` draws: the one whose
+    `{family}_{cache_name}_{aname}.pkl` scores highest under `score(cache)`
     (ties to the lowest seed). These figures are illustrations, so the most
     legible run is shown, as for the DelayDM and DMC figures
     (`_select_sibling_runs`); the cohort figure puts every run behind them.
@@ -15687,7 +15784,7 @@ def _memory_best_run(cache_name, score, metric):
     directories = sorted(TWO_IN_MULTIPLES_DIR.iterdir()) if TWO_IN_MULTIPLES_DIR.is_dir() else []
     for directory in directories:
         match = pattern.fullmatch(directory.name)
-        cache_path = directory / f"{_MEMORY_FAMILY}_{cache_name}_{directory.name}.pkl"
+        cache_path = directory / f"{family}_{cache_name}_{directory.name}.pkl"
         if match is None or not cache_path.exists():
             continue
         try:
@@ -15704,14 +15801,14 @@ def _memory_best_run(cache_name, score, metric):
         if best is None or key < best[0]:
             best = (key, directory.name, cache)
     if best is None:
-        print(f"  Skipped: no scorable MemoryPro / MemoryAnti {cache_name} cache of the "
-              f"{feature} cohort. {_memory_family_command()}")
+        print(f"  Skipped: no scorable {_PRO_ANTI_FAMILIES[family]['name']} {cache_name} "
+              f"cache of the {feature} cohort. {_pro_anti_command(family)}")
         return None
     return best[1], best[2], (f"most legible of {n_scored} cached runs: "
                               + metric.format(f"{abs(best[0][0]):.2f}"))
 
 
-def _memory_direction_means(entry):
+def _pro_anti_direction_means(entry):
     """(directions, {task: (n_directions, n_pc) mean endpoint per stimulus
     direction}) of one representation of the endpoint projection cache."""
     projection = np.asarray(entry["proj"], dtype=float)
@@ -15723,7 +15820,7 @@ def _memory_direction_means(entry):
                         for stim in directions]) for task in (0, 1)}
 
 
-def _memory_endpoint_legibility(cache):
+def _pro_anti_endpoint_legibility(cache):
     """How clearly the endpoint figure of one run reads, the smaller of its
     two panels: in the drawn plane (`_endpoint_spread_pc_pair`), the smallest
     distance between two stimulus directions (each at the midpoint of its two
@@ -15733,7 +15830,7 @@ def _memory_endpoint_legibility(cache):
     for plot_name in _SIBLING_REPRESENTATIONS:
         entry = cache["representations"][plot_name]
         _require_sibling_converged(entry.get("is_fixed"), f"{plot_name} endpoints")
-        _, means = _memory_direction_means(entry)
+        _, means = _pro_anti_direction_means(entry)
         plane = list(_endpoint_spread_pc_pair(np.concatenate([means[0], means[1]])))
         pro, anti = means[0][:, plane], means[1][:, plane]
         centers = (pro + anti) / 2.0
@@ -15751,32 +15848,14 @@ def _endpoint_spread_pc_pair(means):
     return int(order[0]), int(order[1])
 
 
-def plot_multitask_memory_stimulus_endpoints():
-    """
-    Figure: multitask_memory_stimulus_endpoints.png — the settled
-    stimulus-period endpoints of MemoryPro and MemoryAnti in one run, the
-    illustration behind plot_sibling_cohort_ring_cosine.
-
-    One panel per representation (hidden state, W * M). Each rule's trials
-    of one direction settle on one point (the trials are identical), so a
-    panel holds eight points per rule: colored by stimulus direction (the
-    stimulus rainbow, keyed by the stimulus colorwheel), squares for
-    MemoryPro and triangles for MemoryAnti, the two rules' points of one
-    stimulus joined by a grey line, and behind them the faint path from
-    stimulus onset to the settled endpoint. The plane is the pair of the
-    six joint stimulus PCs along which those sixteen points vary most
-    (`_endpoint_spread_pc_pair`), so it is chosen for the spread of the
-    endpoints, not for how the two rules compare. Short grey lines mean a
-    direction is held at nearly the same place under both rules; lines
-    crossing the ring would mean it is held at the opposite direction's
-    place. The run is the most legible of the cached ones
-    (`_memory_best_run` with `_memory_endpoint_legibility`): an
-    illustration, behind which the cohort figure gives the full-space
-    statistic over every run.
-    """
+def _plot_pro_anti_endpoints(family):
+    """The settled-endpoint figure of one pro / anti family (see
+    plot_multitask_memory_stimulus_endpoints), saved under its
+    `endpoint_figure` name; the axes name the family's period."""
     _ensure_out_dir()
-    selected = _memory_best_run(
-        f"{_MEMORY_ENDPOINT_TAG}_pc_projections", _memory_endpoint_legibility,
+    spec = _PRO_ANTI_FAMILIES[family]
+    selected = _pro_anti_best_run(
+        family, f"{spec['endpoint_tag']}_pc_projections", _pro_anti_endpoint_legibility,
         "smallest direction gap over largest rule gap {}")
     if selected is None:
         return
@@ -15790,7 +15869,7 @@ def plot_multitask_memory_stimulus_endpoints():
         task_idx = np.asarray(entry["task_idx"], dtype=int)
         stim_idx = np.asarray(entry["stim_idx"], dtype=int)
         task_names = list(entry["task_names"])
-        directions, means = _memory_direction_means(entry)
+        directions, means = _pro_anti_direction_means(entry)
         bx, by = _endpoint_spread_pc_pair(np.concatenate([means[0], means[1]]))
         trajectories = entry.get("trajectory_proj")
         for task in (0, 1):
@@ -15808,9 +15887,9 @@ def plot_multitask_memory_stimulus_endpoints():
             ax.plot([means[0][row, bx], means[1][row, bx]], [means[0][row, by], means[1][row, by]],
                     color="0.45", linewidth=0.7, zorder=2)
         evr = np.asarray(entry.get("explained_variance_ratio", []), dtype=float)
-        ax.set_xlabel(f"Joint Stimulus PC{bx + 1}"
+        ax.set_xlabel(f"Joint {spec['period']} PC{bx + 1}"
                       + (f" ({100 * evr[bx]:.1f}%)" if evr.size > bx else ""), fontsize=8)
-        ax.set_ylabel(f"Joint Stimulus PC{by + 1}"
+        ax.set_ylabel(f"Joint {spec['period']} PC{by + 1}"
                       + (f" ({100 * evr[by]:.1f}%)" if evr.size > by else ""), fontsize=8)
         ax.set_title(title, fontsize=9, pad=4)
         xlim, ylim = _adaptive_pc_limits(np.concatenate([means[0], means[1]]), bx, by,
@@ -15829,12 +15908,59 @@ def plot_multitask_memory_stimulus_endpoints():
                for task, rule in enumerate(task_names)]
     handles.append(mpl.lines.Line2D([], [], color="0.45", linewidth=0.7, label="same stimulus"))
     _state_space_figure_legend(fig, handles, top=0.9)
-    _save_fig(fig, _multitask_out("memory_stimulus_endpoints.png"),
+    _save_fig(fig, _two_in_multiple_out(f"{spec['endpoint_figure']}.png"),
               extra=f"  {aname}: {run_note}; " + ", ".join(notes))
 
 
-def _memory_sweep_pc_pair(sweep):
-    """1-based (stimulus PC, rule PC) the MemoryPro -> MemoryAnti cue sweep is
+def plot_multitask_memory_stimulus_endpoints():
+    """
+    Figure: 2inm_memory_stimulus_endpoints.png — the settled
+    stimulus-period endpoints of MemoryPro and MemoryAnti in one run, the
+    illustration behind plot_sibling_cohort_ring_cosine.
+
+    One panel per representation (hidden state, W * M). Each rule's trials
+    of one direction settle on one point (the trials are identical), so a
+    panel holds eight points per rule: colored by stimulus direction (the
+    stimulus rainbow, keyed by the stimulus colorwheel), squares for
+    MemoryPro and triangles for MemoryAnti, the two rules' points of one
+    stimulus joined by a grey line, and behind them the faint path from
+    stimulus onset to the settled endpoint. The plane is the pair of the
+    six joint stimulus PCs along which those sixteen points vary most
+    (`_endpoint_spread_pc_pair`), so it is chosen for the spread of the
+    endpoints, not for how the two rules compare. Short grey lines mean a
+    direction is held at nearly the same place under both rules; lines
+    crossing the ring would mean it is held at the opposite direction's
+    place. The run is the most legible of the cached ones
+    (`_pro_anti_best_run` with `_pro_anti_endpoint_legibility`): an
+    illustration, behind which the cohort figure gives the full-space
+    statistic over every run.
+    """
+    _plot_pro_anti_endpoints(_MEMORY_FAMILY)
+
+
+def plot_multitask_delaypro_response_endpoints():
+    """
+    Figure: 2inm_delaypro_response_endpoints.png — the settled
+    response-period endpoints of DelayPro and DelayAnti in one run, the
+    illustration behind plot_sibling_cohort_ring_cosine_delaypro.
+
+    The DelayPro / DelayAnti counterpart of
+    plot_multitask_memory_stimulus_endpoints, drawn the same way: eight
+    points per rule and panel, colored by stimulus direction, squares for
+    DelayPro and triangles for DelayAnti, the two rules' points of one
+    stimulus joined by a grey line, behind them the faint path from the
+    onset of the response to the settled endpoint, in the pair of the six
+    joint response PCs along which the sixteen points vary most. The
+    endpoint is the fixed point of the response period's input (fixation
+    off, stimulus and rule cue on); a trial's own response lasts 300 to
+    700 ms, so the paths show where the answering network is heading, not
+    where a trial ends.
+    """
+    _plot_pro_anti_endpoints(_DELAYPRO_FAMILY)
+
+
+def _pro_anti_sweep_pc_pair(sweep):
+    """1-based (stimulus PC, rule PC) the pro -> anti cue sweep is
     drawn in: the rule PC is the saved PC along which the trials' common
     displacement from alpha = 0 to alpha = 1 is largest, the stimulus PC the
     other PC along which the alpha = 0 direction means vary most. The two
@@ -15849,7 +15975,7 @@ def _memory_sweep_pc_pair(sweep):
     return int(np.argmax(spread)) + 1, rule_pc + 1
 
 
-def _memory_sweep_legibility(cache, plot_name):
+def _pro_anti_sweep_legibility(cache, plot_name, family):
     """How clearly one representation's sweep figure of a run reads: minus
     the largest departure of a drawn trial from the common motion of the
     drawn trials between two alphas, as a fraction of its panel's range
@@ -15862,28 +15988,48 @@ def _memory_sweep_legibility(cache, plot_name):
         raise ValueError(f"no {plot_name} rule-cue sweep")
     sweep = next(iter(sweeps.values()))
     _require_sibling_converged(sweep.get("is_fixed"), f"{plot_name} sweep points")
-    plane = [pc - 1 for pc in _memory_sweep_pc_pair(sweep)]
-    drawn = np.asarray(_cue_interp_sweep_view(sweep, _MEMORY_FAMILY)["proj"], dtype=float)
+    plane = [pc - 1 for pc in _pro_anti_sweep_pc_pair(sweep)]
+    drawn = np.asarray(_cue_interp_sweep_view(sweep, family)["proj"], dtype=float)
     return -float(_cue_interp_attractor_switch_scores(drawn[:, :, plane]).max())
 
 
-def _memory_sweep_selection(plot_name):
+def _pro_anti_sweep_selection(family, plot_name):
     """(aname, cache, run note, sweeps entry, 1-based (stimulus PC, rule PC))
-    of the run that representation `plot_name`'s MemoryPro -> MemoryAnti
-    sweep figures draw: the cached run whose drawn lines follow the cue most
-    smoothly (`_memory_best_run` with `_memory_sweep_legibility`), in the
-    plane of `_memory_sweep_pc_pair`. None, after the skip message, when no
+    of the run that representation `plot_name`'s pro -> anti sweep figures of
+    `family` draw: the cached run whose drawn lines follow the cue most
+    smoothly (`_pro_anti_best_run` with `_pro_anti_sweep_legibility`), in the
+    plane of `_pro_anti_sweep_pc_pair`. None, after the skip message, when no
     run can be scored."""
-    selected = _memory_best_run(
-        f"cue_interp_{_MEMORY_ENDPOINT_TAG}_pc_projections",
-        lambda cache: _memory_sweep_legibility(cache, plot_name),
+    selected = _pro_anti_best_run(
+        family, f"cue_interp_{_PRO_ANTI_FAMILIES[family]['endpoint_tag']}_pc_projections",
+        lambda cache: _pro_anti_sweep_legibility(cache, plot_name, family),
         "largest drawn departure from the common motion {} of a panel")
     if selected is None:
         return None
     aname, data, run_note = selected
     entry = data["representations"][plot_name]
-    return aname, data, run_note, entry, _memory_sweep_pc_pair(
+    return aname, data, run_note, entry, _pro_anti_sweep_pc_pair(
         next(iter(entry["sweeps"].values())))
+
+
+def _plot_pro_anti_cue_interp(family):
+    """The rule-cue sweep figures of one pro / anti family (see
+    plot_multitask_memory_cue_interp), named by its `sweep_stem` and the
+    token of its settled-endpoint caches."""
+    _ensure_out_dir()
+    spec = _PRO_ANTI_FAMILIES[family]
+    for plot_name, output_suffix in (("e_modulation", "emodulation"), ("hidden", "hidden")):
+        selected = _pro_anti_sweep_selection(family, plot_name)
+        if selected is None:
+            return
+        aname, data, run_note, entry, pair = selected
+        stem = f"{spec['sweep_stem']}_{spec['endpoint_tag']}_{output_suffix}"
+        for render, view in ((_render_multitask_cue_interp_2d, "2d"),
+                             (_render_multitask_cue_interp_3d, "3d")):
+            render(entry, np.asarray(data["alphas"], dtype=float), family,
+                   spec["endpoint_tag"], pair, _two_in_multiple_out(f"{stem}_{view}.png"),
+                   f"stimulus PC and rule PC; {aname}, {run_note}",
+                   rules=tuple(data["task_names"]), period_name=spec["period"])
 
 
 def plot_multitask_memory_cue_interp():
@@ -15891,78 +16037,66 @@ def plot_multitask_memory_cue_interp():
     Figures: the rule cue interpolated from MemoryPro's (alpha = 0) to
     MemoryAnti's (alpha = 1) with a MemoryPro stimulus held, each trial
     settled in the stimulus period:
-      multitask_memory_cue_interp_long_stimulus_endpoint_{emodulation,hidden}_{2d,3d}.png
+      2inm_memory_cue_interp_long_stimulus_endpoint_{emodulation,hidden}_{2d,3d}.png
     The MemoryPro / MemoryAnti counterpart of plot_multitask_sibling_cue_interp,
     drawn by the same renderers (one trial per stimulus direction, lines in
     the stimulus rainbow, markers on the alpha ramp). The plane is one
     stimulus PC and the rule PC of the joint stimulus basis
-    (`_memory_sweep_pc_pair`), so the `2d` rows show the stimulus staying
+    (`_pro_anti_sweep_pc_pair`), so the `2d` rows show the stimulus staying
     where it is and every trial moving together along the rule PC. Each
     representation draws the cached run whose drawn lines follow the cue
-    most smoothly (`_memory_best_run` with `_memory_sweep_legibility`), so
+    most smoothly (`_pro_anti_best_run` with `_pro_anti_sweep_legibility`), so
     the two representations, and the endpoint figure, can come from
     different networks. Every drawn point met the fixed-point criterion
     (other runs are not candidates), so there is no legend figure.
     """
-    _ensure_out_dir()
-    for plot_name, output_suffix in (("e_modulation", "emodulation"), ("hidden", "hidden")):
-        selected = _memory_sweep_selection(plot_name)
-        if selected is None:
-            return
-        aname, data, run_note, entry, pair = selected
-        stem = f"memory_cue_interp_{_MEMORY_ENDPOINT_TAG}_{output_suffix}"
-        for render, view in ((_render_multitask_cue_interp_2d, "2d"),
-                             (_render_multitask_cue_interp_3d, "3d")):
-            render(entry, np.asarray(data["alphas"], dtype=float), _MEMORY_FAMILY,
-                   _MEMORY_ENDPOINT_TAG, pair, _multitask_out(f"{stem}_{view}.png"),
-                   f"stimulus PC and rule PC; {aname}, {run_note}",
-                   rules=tuple(data["task_names"]), period_name="Stimulus")
+    _plot_pro_anti_cue_interp(_MEMORY_FAMILY)
 
 
-# Stacked view of the MemoryPro -> MemoryAnti sweep: one panel of the `2d`
+def plot_multitask_delaypro_cue_interp():
+    """
+    Figures: the rule cue interpolated from DelayPro's (alpha = 0) to
+    DelayAnti's (alpha = 1) with a DelayPro stimulus held, each trial settled
+    in the response period:
+      2inm_delaypro_cue_interp_long_response_endpoint_{emodulation,hidden}_{2d,3d}.png
+    The DelayPro / DelayAnti counterpart of plot_multitask_memory_cue_interp,
+    with the same renderers, plane rule (one stimulus PC and the rule PC, here
+    of the joint response basis) and run selection.
+    """
+    _plot_pro_anti_cue_interp(_DELAYPRO_FAMILY)
+
+
+# Stacked view of a pro -> anti sweep: one panel of the `2d`
 # figures from each representation, one under the other, in the footprint of
 # ONE panel of those figures. (representation, row label, which PC of its
 # sweep plane: 0 the stimulus PC, the top panel of its `2d` figure, 1 the
 # rule PC, the bottom one.)
-_MEMORY_CUE_STACK_PANELS = (("hidden", "Hidden", 0), ("e_modulation", r"W $\odot$ M", 0))
+_PRO_ANTI_CUE_STACK_PANELS = (("hidden", "Hidden", 0), ("e_modulation", r"W $\odot$ M", 0))
 # Side of the square axes box of one `2d` panel, in inches (constrained layout
 # of a _MULTITASK_CUE_INTERP_PANEL_IN wide column with a one-line y label);
 # test_sibling_cohort checks it against that figure. The stacked panels are
 # as wide and share its height, less the gap between them.
-_MEMORY_CUE_STACK_BOX_IN = 1.586
-_MEMORY_CUE_STACK_GAP_IN = 0.12
+_PRO_ANTI_CUE_STACK_BOX_IN = 1.586
+_PRO_ANTI_CUE_STACK_GAP_IN = 0.12
 # Room around the stacked panels for the two-line y labels, the title and the
 # alpha axis; the saved image is cropped to its content.
-_MEMORY_CUE_STACK_MARGINS_IN = dict(left=0.42, right=0.06, bottom=0.34, top=0.34)
+_PRO_ANTI_CUE_STACK_MARGINS_IN = dict(left=0.42, right=0.06, bottom=0.34, top=0.34)
 
 
-def plot_multitask_memory_cue_interp_stacked():
-    """
-    Figure: multitask_memory_cue_interp_long_stimulus_endpoint_stacked_2d.png —
-    the hidden-state and the W * M view of the MemoryPro -> MemoryAnti rule-cue
-    sweep in one compact figure.
-
-    Two panels, one under the other, each a panel of the `2d` figures of
-    plot_multitask_memory_cue_interp drawn the same way (alpha on x, one line
-    per stimulus direction in the stimulus rainbow, markers on the alpha
-    ramp): the top one is the hidden state's panel and the bottom one W * M's
-    (_MEMORY_CUE_STACK_PANELS; by default each representation's stimulus PC,
-    the top panel of its `2d` figure). The two panels together take the
-    footprint of ONE `2d` panel: the same width, about half the height each.
-    Each representation draws the run and the plane of its own `2d` figure
-    (`_memory_sweep_selection`), so the two panels can come from different
-    networks; the saved message names them. The y label names the
-    representation and the joint stimulus PC drawn.
-    """
+def _plot_pro_anti_cue_interp_stacked(family):
+    """The stacked rule-cue sweep figure of one pro / anti family (see
+    plot_multitask_memory_cue_interp_stacked); the y labels name the family's
+    period."""
     _ensure_out_dir()
+    spec = _PRO_ANTI_FAMILIES[family]
     panels = []
-    for plot_name, label, row in _MEMORY_CUE_STACK_PANELS:
-        selected = _memory_sweep_selection(plot_name)
+    for plot_name, label, row in _PRO_ANTI_CUE_STACK_PANELS:
+        selected = _pro_anti_sweep_selection(family, plot_name)
         if selected is None:
             return
         panels.append((plot_name, label, row, *selected))
-    box, gap, margins = (_MEMORY_CUE_STACK_BOX_IN, _MEMORY_CUE_STACK_GAP_IN,
-                         _MEMORY_CUE_STACK_MARGINS_IN)
+    box, gap, margins = (_PRO_ANTI_CUE_STACK_BOX_IN, _PRO_ANTI_CUE_STACK_GAP_IN,
+                         _PRO_ANTI_CUE_STACK_MARGINS_IN)
     panel_height = (box - gap * (len(panels) - 1)) / len(panels)
     width = margins["left"] + box + margins["right"]
     height = margins["bottom"] + box + margins["top"]
@@ -15975,15 +16109,15 @@ def plot_multitask_memory_cue_interp_stacked():
                            box / width, panel_height / height])
         alphas = np.asarray(data["alphas"], dtype=float)
         rules = tuple(data["task_names"])
-        base_rule, sweep = next(iter(_cue_interp_sweeps(entry, _MEMORY_FAMILY).items()))
+        base_rule, sweep = next(iter(_cue_interp_sweeps(entry, family).items()))
         proj, good = _cue_interp_sweep_arrays(
-            sweep, f"{_MEMORY_FAMILY}/cue-interp/{plot_name}/{base_rule}")
+            sweep, f"{family}/cue-interp/{plot_name}/{base_rule}")
         pc = pair[row]
         drawn = proj[:, :, pc - 1]
         _draw_cue_interp_sweep(
             ax, alphas, drawn, good,
             line_colors=_cue_interp_line_colors(
-                _cue_interp_sweep_groups(_MEMORY_FAMILY, rules, base_rule, sweep), sweep))
+                _cue_interp_sweep_groups(family, rules, base_rule, sweep), sweep))
         xpad = 0.1 * max(alphas.max() - alphas.min(), 1e-9)
         ax.set_xlim(alphas.min() - xpad, alphas.max() + xpad)
         ax.set_ylim(*_cue_interp_panel_ylim(drawn))
@@ -15993,16 +16127,49 @@ def plot_multitask_memory_cue_interp_stacked():
         ax.tick_params(axis="x", labelsize=7, labelbottom=below == 0)
         ax.tick_params(axis="y", labelleft=False)
         ax.spines[["top", "right"]].set_visible(False)
-        ax.set_ylabel(f"{label}\nStimulus PC{pc}", fontsize=6.5)
+        ax.set_ylabel(f"{label}\n{spec['period']} PC{pc}", fontsize=6.5)
         if index == 0:
             ax.set_title(_cue_interp_column_title(base_rule, sweep["target_rule"]), fontsize=6.5)
         if below == 0:
             ax.set_xlabel(r"Rule cue $\alpha$", fontsize=8, labelpad=-2)
-        notes.append(f"{plot_name}: Joint Stimulus PC{pc} "
+        notes.append(f"{plot_name}: Joint {spec['period']} PC{pc} "
                      f"({'stimulus' if row == 0 else 'rule'} PC), {aname}, {run_note}")
-    _save_fig(fig, _multitask_out(
-        f"memory_cue_interp_{_MEMORY_ENDPOINT_TAG}_stacked_2d.png"),
+    _save_fig(fig, _two_in_multiple_out(
+        f"{spec['sweep_stem']}_{spec['endpoint_tag']}_stacked_2d.png"),
         extra="  (" + "; ".join(notes) + ")")
+
+
+def plot_multitask_memory_cue_interp_stacked():
+    """
+    Figure: 2inm_memory_cue_interp_long_stimulus_endpoint_stacked_2d.png —
+    the hidden-state and the W * M view of the MemoryPro -> MemoryAnti rule-cue
+    sweep in one compact figure.
+
+    Two panels, one under the other, each a panel of the `2d` figures of
+    plot_multitask_memory_cue_interp drawn the same way (alpha on x, one line
+    per stimulus direction in the stimulus rainbow, markers on the alpha
+    ramp): the top one is the hidden state's panel and the bottom one W * M's
+    (_PRO_ANTI_CUE_STACK_PANELS; by default each representation's stimulus PC,
+    the top panel of its `2d` figure). The two panels together take the
+    footprint of ONE `2d` panel: the same width, about half the height each.
+    Each representation draws the run and the plane of its own `2d` figure
+    (`_pro_anti_sweep_selection`), so the two panels can come from different
+    networks; the saved message names them. The y label names the
+    representation and the joint stimulus PC drawn.
+    """
+    _plot_pro_anti_cue_interp_stacked(_MEMORY_FAMILY)
+
+
+def plot_multitask_delaypro_cue_interp_stacked():
+    """
+    Figure: 2inm_delaypro_cue_interp_long_response_endpoint_stacked_2d.png —
+    the hidden-state and the W * M view of the DelayPro -> DelayAnti rule-cue
+    sweep in one compact figure, the DelayPro / DelayAnti counterpart of
+    plot_multitask_memory_cue_interp_stacked: the same two panels, each on
+    the stimulus PC of its representation's `2d` figure, here a PC of the
+    joint response basis, which the y label names.
+    """
+    _plot_pro_anti_cue_interp_stacked(_DELAYPRO_FAMILY)
 
 
 def plot_two_task_interp_fixed_points(period="longdelay"):
@@ -17337,6 +17504,12 @@ FIGURES_BY_MODE = {
         "memory_cue_interp": plot_multitask_memory_cue_interp,
         "memory_cue_interp_stacked": plot_multitask_memory_cue_interp_stacked,
         "sibling_cohort_ring_cosine": plot_sibling_cohort_ring_cosine,
+        # DelayPro / DelayAnti settled in the response period: the same four
+        # figures for the second pro / anti family.
+        "delaypro_response_endpoints": plot_multitask_delaypro_response_endpoints,
+        "delaypro_cue_interp": plot_multitask_delaypro_cue_interp,
+        "delaypro_cue_interp_stacked": plot_multitask_delaypro_cue_interp_stacked,
+        "sibling_cohort_ring_cosine_delaypro": plot_sibling_cohort_ring_cosine_delaypro,
     },
     "pretraining": {
         "backbone_probe": plot_backbone_probe,

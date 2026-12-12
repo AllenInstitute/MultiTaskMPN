@@ -174,7 +174,13 @@ class CueInterpArtifactTests(unittest.TestCase):
                 [path.name for path in stimulus_paths],
                 ["delaygo_cue_interp_long_stimulus_endpoints_run.pkl",
                  "delaygo_cue_interp_long_stimulus_endpoint_pc_projections_run.pkl"])
-            for path in (endpoint_sweep, endpoint_proj) + stimulus_paths:
+            response_paths = sibling.cue_interp_artifact_paths(
+                root, "run", "fdgo", "settled_endpoint")
+            self.assertEqual(
+                [path.name for path in response_paths],
+                ["fdgo_cue_interp_long_response_endpoints_run.pkl",
+                 "fdgo_cue_interp_long_response_endpoint_pc_projections_run.pkl"])
+            for path in (endpoint_sweep, endpoint_proj) + stimulus_paths + response_paths:
                 self.assertEqual(
                     sibling._artifact_method(path), "settled_endpoint")
             for path in (gradient_sweep, gradient_proj):
@@ -672,21 +678,21 @@ class CueInterpPaperFigureTests(unittest.TestCase):
                 for suffix in ("emodulation", "hidden"):
                     for view in ("2d", "3d"):
                         expected.append(
-                            f"multitask_{family_name}_cue_interp_{method}_"
+                            f"2inm_{family_name}_cue_interp_{method}_"
                             f"{suffix}_{view}.png")
                 if family_name == "dmcgo" or method == "gradient":
                     expected.append(
-                        f"multitask_{family_name}_cue_interp_{method}_legend.png")
+                        f"2inm_{family_name}_cue_interp_{method}_legend.png")
         self.assertEqual(saved, expected)
         legends = {Path(call.args[1]).name: call.args[0]
                    for call in save.call_args_list
                    if Path(call.args[1]).stem.endswith("_legend")}
-        dmc_legend = legends["multitask_dmcgo_cue_interp_long_delay_endpoint_legend.png"]
+        dmc_legend = legends["2inm_dmcgo_cue_interp_long_delay_endpoint_legend.png"]
         self.assertEqual(
             [text.get_text() for text in dmc_legend.legends[0].get_texts()],
             [r"Respond to category 1 ($\alpha$ = 0)",
              r"Respond to category 2 ($\alpha$ = 0)"])
-        gradient_legend = legends["multitask_delaydm_cue_interp_gradient_legend.png"]
+        gradient_legend = legends["2inm_delaydm_cue_interp_gradient_legend.png"]
         self.assertEqual(
             [text.get_text() for text in gradient_legend.legends[0].get_texts()],
             ["Converged", "Not converged"])
@@ -795,12 +801,12 @@ class CueInterpPaperFigureTests(unittest.TestCase):
         # The overlaid copy and its legend carry the `_cue_interp` suffix, so
         # the plain figure names are untouched.
         self.assertEqual(set(figures), {
-            "multitask_delaydm_long_delay_endpoint_legend_cue_interp.png",
-            "multitask_delaydm_long_delay_endpoint_emodulation_cue_interp.png",
-            "multitask_delaydm_long_delay_endpoint_hidden.png"})
+            "2inm_delaydm_long_delay_endpoint_legend_cue_interp.png",
+            "2inm_delaydm_long_delay_endpoint_emodulation_cue_interp.png",
+            "2inm_delaydm_long_delay_endpoint_hidden.png"})
         overlaid = figures[
-            "multitask_delaydm_long_delay_endpoint_emodulation_cue_interp.png"]
-        plain = figures["multitask_delaydm_long_delay_endpoint_hidden.png"]
+            "2inm_delaydm_long_delay_endpoint_emodulation_cue_interp.png"]
+        plain = figures["2inm_delaydm_long_delay_endpoint_hidden.png"]
         for fig in (overlaid, plain):
             self.addCleanup(paper_plot.plt.close, fig)
         for ax in overlaid.axes:
@@ -819,7 +825,7 @@ class CueInterpPaperFigureTests(unittest.TestCase):
             self.assertFalse(
                 [line for line in ax.lines if line.get_linestyle() == ":"])
         legend = figures[
-            "multitask_delaydm_long_delay_endpoint_legend_cue_interp.png"]
+            "2inm_delaydm_long_delay_endpoint_legend_cue_interp.png"]
         self.addCleanup(paper_plot.plt.close, legend)
         labels = [text.get_text() for text in legend.legends[0].get_texts()]
         self.assertEqual(len(labels), 4)

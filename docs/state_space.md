@@ -25,6 +25,10 @@ python multiple_task/sibling_fixed_point_analysis.py \
 # (about two minutes per run on CPU; settled endpoints only)
 python multiple_task/sibling_fixed_point_analysis.py \
   --seed 921 --feature L21e4 --families delaygo --method settled_endpoint
+# DelayPro / DelayAnti (fdgo / fdanti), settled in the response period
+# (settled endpoints only)
+python multiple_task/sibling_fixed_point_analysis.py \
+  --seed 921 --feature L21e4 --families fdgo --method settled_endpoint
 python figures/paper_plot.py --only sibling_cue_interp
 # the same geometry over every cached run of the cohort, in the full state
 # space, one statistic per figure
@@ -40,6 +44,12 @@ python figures/paper_plot.py --only sibling_cohort_ring_cosine
 python figures/paper_plot.py --only memory_stimulus_endpoints
 python figures/paper_plot.py --only memory_cue_interp
 python figures/paper_plot.py --only memory_cue_interp_stacked
+# DelayPro / DelayAnti (after the fdgo family above and a rerun of
+# sibling_cohort.py): the same four figures for the response period
+python figures/paper_plot.py --only sibling_cohort_ring_cosine_delaypro
+python figures/paper_plot.py --only delaypro_response_endpoints
+python figures/paper_plot.py --only delaypro_cue_interp
+python figures/paper_plot.py --only delaypro_cue_interp_stacked
 
 # every state-space analysis below end to end, each in its own process: shift
 # with the 5-step timecourse, the untrained controls, structure, the lesion
@@ -560,12 +570,17 @@ example L2 cohort, and uses one source so init seeds are not counted twice;
 it does not require the natural-trajectory PCA ranking or caches. The
 matched-stimulus figures above stay as the correlational counterpart.
 
+Every figure of the `two_in_multiple` mode (the sibling-task figures of this
+file) is saved with the prefix `2inm_` (`TWO_IN_MULTIPLE_PREFIX` in
+`paper_plot.py`), which sets them apart from the `multitask_` figures of the
+other multi-task modes; they carried `multitask_` until 2026-12-12.
+
 `python figures/paper_plot.py --only sibling_cue_interp` draws the multi-task analog
-of the two-task pro/anti interpolation for the two sibling families (each
+of the two-task pro/anti interpolation for the DelayDM and DMC families (each
 figure's run chosen automatically unless `DELAYDM_ANAME` / `DMCGO_ANAME` pin
 one; see the end of this file):
-`multitask_{delaydm,dmcgo}_cue_interp_{gradient,long_delay_endpoint}_{emodulation,hidden}_{2d,3d}.png`
-and `multitask_{delaydm,dmcgo}_cue_interp_{gradient,long_delay_endpoint}_legend.png`.
+`2inm_{delaydm,dmcgo}_cue_interp_{gradient,long_delay_endpoint}_{emodulation,hidden}_{2d,3d}.png`
+and `2inm_{delaydm,dmcgo}_cue_interp_{gradient,long_delay_endpoint}_legend.png`.
 `2d` draws one line per sweep trial against alpha for each PC of the plane
 (square panels, alpha ticks on every panel, y limits hugging each panel's own
 lines with 8% padding below and 25% above, so columns are not on a shared
@@ -676,13 +691,13 @@ derived from the stimulus for caches written before them, so the swap of the
 two clusters under the sibling's cue is visible; DelayDM lines are colored by
 their stimulus direction (the plain figure's clusters, SCHEME family 1), so
 each direction's trials can be followed across alpha. The long-delay
-endpoint figures (`multitask_{delaydm,dmcgo}_long_delay_endpoint_{emodulation,hidden}`)
+endpoint figures (`2inm_{delaydm,dmcgo}_long_delay_endpoint_{emodulation,hidden}`)
 use the same colors for their endpoints and trajectories, the stimulus
 direction for DelayDM and the response category for DMC (blue "respond to
 category 1", green "respond to category 2", listed in the DMC endpoint
 legend), with marker shape and trajectory line style giving the task; the
 gradient-method geometry figures
-(`multitask_{delaydm,dmcgo}_fixed_point_geometry_{emodulation,hidden}`) color
+(`2inm_{delaydm,dmcgo}_fixed_point_geometry_{emodulation,hidden}`) color
 their fixed points the same way, the DMC categories in their in-panel legend.
 When the endpoint sweep is cached, the base endpoint figure is saved unchanged
 and a second copy with the `_cue_interp` suffix
@@ -950,7 +965,7 @@ representation, from the eight per-direction mean endpoints of each rule:
 Four paper figures of the `two_in_multiple` mode draw this family; each
 skips with the commands to run until its caches exist.
 
-- `multitask_sibling_cohort_ring_cosine`: `ring_cosine_same` of every cohort
+- `2inm_sibling_cohort_ring_cosine`: `ring_cosine_same` of every cohort
   run that has the family, one column per representation (hidden, W ⊙ M), on
   an axis from -1 ("opposite direction", a response code) through 0
   ("orthogonal") to +1 ("same direction", a stimulus code). The saved
@@ -958,7 +973,7 @@ skips with the commands to run until its caches exist.
   `cue_end_residual` and the number of runs below 0. It needs at least two
   runs with the family in `sibling_cohort_results.pkl`, so rerun
   `sibling_cohort.py` after the family's batch.
-- `multitask_memory_stimulus_endpoints`: the settled endpoints of one run,
+- `2inm_memory_stimulus_endpoints`: the settled endpoints of one run,
   one panel per representation. Each rule has one point per direction (the
   mean of that direction's identical trials), colored by stimulus direction,
   squares for MemoryPro and triangles for MemoryAnti, with a grey line
@@ -970,10 +985,10 @@ skips with the commands to run until its caches exist.
   DelayDM and DMC figures do: the run with the largest ratio, in the drawn
   plane and for the less clear of its two panels, of the smallest distance
   between two stimulus directions to the largest distance between the two
-  rules' points of one stimulus (`_memory_endpoint_legibility`; runs with a
+  rules' points of one stimulus (`_pro_anti_endpoint_legibility`; runs with a
   point above the fixed-point criterion are not candidates). The saved
   message names the run, its score and the planes.
-- `multitask_memory_cue_interp_long_stimulus_endpoint_{emodulation,hidden}_{2d,3d}`
+- `2inm_memory_cue_interp_long_stimulus_endpoint_{emodulation,hidden}_{2d,3d}`
   (`memory_cue_interp`): the rule-cue sweep, drawn by the
   renderers of `sibling_cue_interp`: a MemoryPro stimulus held while the cue
   moves from MemoryPro's (alpha = 0) to MemoryAnti's (alpha = 1), one trial
@@ -985,14 +1000,14 @@ skips with the commands to run until its caches exist.
   the cached run whose drawn lines follow the cue most smoothly: the one
   with the smallest largest departure of a drawn trial from the drawn
   trials' common motion between two alphas, as a fraction of its panel
-  (`_memory_sweep_legibility`), so the two representations and the endpoint
+  (`_pro_anti_sweep_legibility`), so the two representations and the endpoint
   figure can come from different networks.
-- `multitask_memory_cue_interp_long_stimulus_endpoint_stacked_2d`
+- `2inm_memory_cue_interp_long_stimulus_endpoint_stacked_2d`
   (`memory_cue_interp_stacked`): a compact view of the same sweep, two panels
   one under the other in the footprint of ONE panel of the `2d` figures (the
   same width, about half the height each): the hidden state's panel above
   W ⊙ M's, each the stimulus PC of that representation's `2d` figure (its top
-  panel; `_MEMORY_CUE_STACK_PANELS` selects the rule PC instead). Runs,
+  panel; `_PRO_ANTI_CUE_STACK_PANELS` selects the rule PC instead). Runs,
   planes and drawing are those of the `2d` figures, so a panel is the same
   data at another aspect; the y label names the representation and the PC.
 
@@ -1023,6 +1038,155 @@ the drawn runs), where the stimulus PC stays flat along alpha and every
 direction moves the same way. In other runs the sweeps are less smooth:
 single directions step between two alphas.
 
+The reservation of the DelayPro / DelayAnti section below applies here too:
+the stimulus is on while these endpoints settle, so the input drive alone
+puts a direction at nearly the same place under both rules, and a ring
+cosine near +1 does not by itself show a stimulus code chosen over a
+response code. This family's caches hold no readout references, so that
+baseline is not measured here.
+
+## DelayPro / DelayAnti in the response period
+
+A fourth family, `fdgo` (DelayPro and DelayAnti, `fdgo` / `fdanti`), is read
+in the response period (`go1`). In these rules the stimulus stays on to the
+end of the trial: at response onset the fixation input turns off (and the
+fixation-off input on) while the stimulus is still shown, and the network
+answers with the stimulus direction (DelayPro) or the opposite one
+(DelayAnti). During the response the two rules therefore receive the same
+input apart from the rule cue and must give opposite outputs. The question
+is the MemoryPro / MemoryAnti one, asked while the answer is given: is a
+direction held at the same place under both rules (a stimulus code), or at
+the place of the opposite direction (a response code)?
+
+```bash
+python multiple_task/sibling_fixed_point_analysis.py \
+  --seed 921 --feature L21e4 --families fdgo --method settled_endpoint
+```
+
+It runs like the MemoryPro / MemoryAnti family with the period changed: the
+PCA bases are fitted on the `go1` trajectories of 100 normal trials per rule
+(a normal response lasts 300 to 700 ms, 7 to 17 steps, one length per
+batch); 32 trials per rule then run with a 5 s response (`long_response`)
+and keep stepping on the response input until the fixed-point criterion, and
+the rule-cue sweep reruns the DelayPro trials at 11 cue levels toward
+DelayAnti's cue. A run takes about two and a half minutes on CPU and its
+caches about 230 MB.
+
+- **Directions.** The eight native directions in turn at unit strength, four
+  trials each, as for MemoryPro / MemoryAnti, but written from stimulus onset
+  to the end of the response, because the stimulus stays on
+  (`_apply_balanced_stimulus_directions` with the family's period). The
+  generated stimulus is checked over that whole window first, so a period in
+  which the stimulus is off raises instead of being overwritten.
+- **Modality.** Ring 1 in every stage (`SIBLING_STIMULUS_MODALITY`). The
+  DelayPro / DelayAnti generator draws its ring like MemoryPro / MemoryAnti's
+  (once per batch, after one random number per trial), so without the pin
+  the PCA stage and the endpoint stage would draw it independently.
+- **Method.** Only settled endpoints; `--method gradient` is refused.
+- **File names.** `fdgo_long_response_endpoints_<run>.pkl`,
+  `fdgo_long_response_endpoint_pc_projections[_fdgo_only]_<run>.pkl`,
+  `fdgo_long_response_endpoint_response_trajectory_pca[_fdgo_only]_<run>.pkl`,
+  `fdgo_cue_interp_long_response_endpoint{s,_pc_projections}_<run>.pkl` and
+  the `fdgo_response_pc_gallery_*` figures. Cleanup is per family, so running
+  this family leaves the other families' caches alone, and the reverse.
+- **What the endpoint is.** The fixed point of the response input. A trained
+  response lasts 300 to 700 ms and tau_M is 4 s, so no trial reaches it: the
+  endpoint shows where the answering dynamics head. The caches keep the path
+  from response onset to it (51 frames in the six joint response PCs), drawn
+  faintly behind each point of the endpoint figure.
+- **Readout references.** The stimulus is still on while the network
+  answers, and the hidden state is an instantaneous function of the input,
+  so a direction lies at the same place under both rules before any
+  plasticity: a ring cosine near +1 is what the input drive alone gives, not
+  evidence for a stimulus code against a response code. The endpoint cache
+  of this family therefore also saves (`_readout_reference_fields`) the
+  hidden response to the same response input through the unmodulated
+  weights (`unmodulated_hidden`: the state is reset, so M is at its start
+  value, zero) and the network's readout (`readout_weight`, `readout_bias`,
+  and `readout_response_outputs`, every output but the first, the fixation
+  output). The other families' caches are not changed.
+
+`sibling_cohort.py` reads the family as a second optional one, with the
+statistics of MemoryPro / MemoryAnti above computed from its caches
+(`pro_anti_statistics`); a run without them records the reason under
+`optional_missing`. From the readout references its hidden-state statistics
+gain three more (`readout_statistics`; W ⊙ M, which the readout does not
+read, and caches without the fields get none):
+
+- `ring_cosine_unmodulated`: `ring_cosine_same` of the unmodulated response,
+  the value before any plasticity.
+- `ring_cosine_readout`: `ring_cosine_same` of the settled endpoints within
+  the readout plane, the hidden directions the response outputs read (the
+  row space of their two readout rows); -1 when the two rules give opposite
+  answers.
+- `readout_share`: the fraction of the endpoints' direction-specific
+  variance (the squared radii of both rules' rings) that lies in that plane.
+
+Rerunning the script after the family's batch rewrites
+`sibling_cohort_results.pkl` with the other families' values unchanged
+(still schema 2).
+
+Four figures of the `two_in_multiple` mode draw it. Each is the
+MemoryPro / MemoryAnti figure of the same kind drawn from this family's
+caches, with the same renderers, plane rules and run selection and the axes
+named after the response period; each skips with the commands to run until
+its caches exist.
+
+- `2inm_sibling_cohort_ring_cosine_delaypro`
+  (`sibling_cohort_ring_cosine_delaypro`): `ring_cosine_same` of every cohort
+  run that has the family, from -1 (a response code) to +1 (a stimulus code).
+  The hidden state stands between its two references: on its left the
+  unmodulated response (`Hidden (M = 0)`), on its right the readout plane
+  (`Hidden (readout)`), a run's three points joined; W ⊙ M follows behind
+  the divider. The saved message adds the medians of the references and of
+  `readout_share`. Results in which a run lacks the references draw the two
+  plain columns of the MemoryPro / MemoryAnti figure.
+- `2inm_delaypro_response_endpoints` (`delaypro_response_endpoints`): the
+  settled endpoints of the most legible run, squares for DelayPro and
+  triangles for DelayAnti, colored by stimulus direction.
+- `2inm_delaypro_cue_interp_long_response_endpoint_{emodulation,hidden}_{2d,3d}`
+  (`delaypro_cue_interp`): a DelayPro stimulus held while the cue moves from
+  DelayPro's (alpha = 0) to DelayAnti's (alpha = 1).
+- `2inm_delaypro_cue_interp_long_response_endpoint_stacked_2d`
+  (`delaypro_cue_interp_stacked`): the compact two-panel view of that sweep.
+
+On the 25 L2 = 1e-4 runs (caches and script run of 2026-12-12; medians with
+quartiles): every endpoint (64 per run) and sweep point (352 per run)
+settled, the endpoints 12 to 32 s after the 5 s response, and trials of
+normal length are answered at 0.89 to 1.00 per rule (1.00 for both rules in
+19 runs). `ring_cosine_same` is 0.85 [0.84, 0.87] for the hidden state and
+0.72 [0.68, 0.76] for W ⊙ M (`ring_cosine_opposite` -0.78 and -0.24), above
+0 in 25/25 runs; the rule shift is 0.32 [0.30, 0.37] and 0.36 [0.31, 0.40]
+of the ring radius; and the cue carries the state to DelayAnti's own
+endpoint in every run (`cue_end_residual` at most 0.001 and 0.011). One
+shared vector accounts for only 0.28 [0.24, 0.30] (hidden) and 0.19 [0.18,
+0.20] (W ⊙ M) of the cross-rule displacement, so most of the difference
+between the rules depends on the direction, and in the sweep figures the
+rule PC is not one common shift: the directions move by different amounts.
+
+The references say how to read the hidden value. Through the unmodulated
+weights the two rules' rings coincide (`ring_cosine_unmodulated` 0.999, at
+least 0.997 in every run), so the 0.85 of the settled state is the input
+drive's default lowered by the plasticity, not a stimulus code the network
+chose over a response code. Within the readout plane the rings are opposite
+(`ring_cosine_readout` -0.94 [-0.96, -0.91], between -0.98 and -0.89), and
+that plane holds 1.5% [1.4%, 1.9%] of the direction-specific variance
+(`readout_share`, 0.9% to 2.9% over the runs). The hidden state keeps a
+direction where the input puts it under both rules, and the opposite
+answers are written in the small part of it that the response outputs read.
+
+A check of the whole state along the response on three of the runs (seeds
+101, 427 and 921; 2026-12-12, scratch results that were not kept) adds what
+the caches do not hold. The unmodulated weights answer wrongly (output
+angle error 55 to 67 degrees for DelayPro and 106 to 110 for DelayAnti);
+240 ms into the response the answer is right (3 to 6 degrees) and it still
+is at the settled endpoint (6 to 11 degrees, the DelayAnti output amplitude
+down to 0.63 to 0.72), so the endpoint is an answering state. The hidden
+ring has its settled shape within a response of normal length (cosine with
+the settled ring 0.97 to 0.99 at 240 ms), the W ⊙ M ring does not (0.68 to
+0.81 at 240 ms, 0.85 to 0.92 at 640 ms): the W ⊙ M endpoint shows where
+the modulation heads, not what a trial of normal length reaches.
+
 ## Sibling-task cohort statistics
 
 `python multiple_task/sibling_cohort.py --feature L21e4` asks what the
@@ -1030,7 +1194,9 @@ sibling illustrations show over every run of a cohort. It reads the settled
 long-delay endpoint and rule-cue sweep caches of every
 `two_in_multiples/everything_seed*_<feature>+hidden300+batch128+angle/` run
 (the DelayDM and DMC families, every point at the fixed-point criterion; a run missing a
-cache or holding an unsettled point is listed with the reason) and
+cache or holding an unsettled point is listed with the reason; the
+MemoryPro / MemoryAnti and DelayPro / DelayAnti caches of the sections above
+are read where a run has them) and
 computes, in the full hidden-state and W ⊙ M spaces with no PC pair and no
 run chosen, the statistics below per run, family and representation
 (`core.sibling_geometry` holds the metrics). Nothing is
@@ -1044,15 +1210,15 @@ interquartile range and the run count in the legend; skipped below two
 runs or when the file belongs to another cohort than `SIBLING_L2`. Rerun
 the script after `sibling_fixed_point_analysis.py` rewrites any run's caches.
 
-- `multitask_sibling_cohort_translation`: the two DelayDM rules' endpoints
+- `2inm_sibling_cohort_translation`: the two DelayDM rules' endpoints
   matched by (direction, magnitude), and the fraction of their mean squared
   cross-task displacement that one shared vector accounts for
   (`core.sibling_geometry.translation_metrics`; 1 is a pure translation).
-- `multitask_sibling_cohort_alignment`: the separation of the pooled
+- `2inm_sibling_cohort_alignment`: the separation of the pooled
   DelayDM endpoints by stimulus direction (`separation_score`) with each
   task's mean removed, over the raw separation, on a log axis with 1
   marked.
-- `multitask_sibling_cohort_cue_transfer`: for DelayDM and DMC, the
+- `2inm_sibling_cohort_cue_transfer`: for DelayDM and DMC, the
   distance of each sweep trial's alpha = 1 endpoint (the base rule's
   stimulus under the sibling's cue) from the sibling task's endpoint of the
   same stimulus, as a fraction of the task distance (DelayDM: the matched
@@ -1062,14 +1228,14 @@ the script after `sibling_fixed_point_analysis.py` rewrites any run's caches.
   endpoint. The script also saves the fraction of the translation the
   DelayDM sweep traverses and the fraction of trials nearer the sibling's
   endpoint than their own.
-- `multitask_sibling_cohort_category_axis`: the cosine between the two DMC
+- `2inm_sibling_cohort_category_axis`: the cosine between the two DMC
   rules' stimulus-category axes (within each task, the category-1 centroid
   minus the category-2 one; `category_axis_cosine`): +1 one shared code,
   -1 a code reversed between the tasks, as "respond to category 1 / 2"
   clusters common to both tasks would give, 0 a direction of its own per
   task. The separations by task, and by response and by stimulus category
   with the task means removed, are saved beside it.
-- `multitask_sibling_cohort_category_memory`: whether each DMC rule holds
+- `2inm_sibling_cohort_category_memory`: whether each DMC rule holds
   the category at all: per rule (DMCGo, DMCNoGo) and representation, the
   separation of that rule's own endpoints by stimulus category
   (`separation_score`, full space), on a log axis from 1/8 to 64 with 1

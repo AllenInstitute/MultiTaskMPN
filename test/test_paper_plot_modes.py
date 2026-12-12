@@ -1379,8 +1379,8 @@ class PaperPlotModeTests(unittest.TestCase):
                     self.assertTrue(axis.get_xlabel().startswith("Joint Delay PC"))
 
         self.assertEqual(legend_names, {
-            "multitask_delaydm_long_delay_endpoint_legend.png",
-            "multitask_dmcgo_long_delay_endpoint_legend.png",
+            "2inm_delaydm_long_delay_endpoint_legend.png",
+            "2inm_dmcgo_long_delay_endpoint_legend.png",
         })
 
     def test_long_delay_endpoint_separate_legends_respect_global_toggle(self):

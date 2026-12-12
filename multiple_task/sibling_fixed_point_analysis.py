@@ -1,12 +1,14 @@
 """Standalone fixed-point geometry analysis for sibling task families.
 
-Three pairs of sibling tasks inside a trained ``everything`` multi-task
+Four pairs of sibling tasks inside a trained ``everything`` multi-task
 network are supported, each read in one trial period (``SIBLING_FAMILY_PERIOD``):
 
   delaydm1   DelayDM1 / DelayDM2          the memory delay (``delay1``)
   dmcgo      DMCGo / DMCNoGo              the memory delay (``delay1``)
   delaygo    MemoryPro / MemoryAnti       the stimulus period (``stim1``)
              (delaygo / delayanti)
+  fdgo       DelayPro / DelayAnti         the response period (``go1``)
+             (fdgo / fdanti)
 
 This module loads the run, generates aligned sibling trials, and fits shared
 PCA bases on the period's trajectories. ``--method`` then selects either
@@ -17,8 +19,8 @@ analysis uses IncrementalPCA, while the settled-endpoint analysis uses one
 conventional PCA fit with randomized SVD at a fixed seed; their
 method-specific bases are stored separately. All outputs are isolated under
 ``two_in_multiples/{aname}/``, and a family's settled-endpoint files carry the
-name of its period (``long_delay_endpoint``, ``long_stimulus_endpoint``;
-`settled_endpoint_tag`).
+name of its period (``long_delay_endpoint``, ``long_stimulus_endpoint``,
+``long_response_endpoint``; `settled_endpoint_tag`).
 
 Run one or more families without rerunning clustering or lesion analysis::
 
@@ -101,19 +103,26 @@ SIBLING_FAMILIES = {
     "dmcgo": ("dmcgo", "dmcnogo"),
     "delaydm1": ("delaydm1", "delaydm2"),
     "delaygo": ("delaygo", "delayanti"),
+    "fdgo": ("fdgo", "fdanti"),
 }
 # The trial period each family's states are read in and settled on. DelayDM and
 # DMC are asked what their memory delay holds. MemoryPro and MemoryAnti
 # (delaygo / delayanti) see one stimulus and differ only in the response it
 # calls for, so they are read while that stimulus is on: is one direction held
 # at the same place under the two rules, or at the place of the opposite
-# direction, the one MemoryAnti will answer with?
-SIBLING_FAMILY_PERIOD = {"dmcgo": "delay1", "delaydm1": "delay1", "delaygo": "stim1"}
+# direction, the one MemoryAnti will answer with? DelayPro and DelayAnti
+# (fdgo / fdanti) are the same pair of rules without the memory delay: their
+# stimulus stays on until the trial ends, and they are asked the same question
+# in the response period (``go1``: fixation off, stimulus and rule cue on),
+# while the network is answering.
+SIBLING_FAMILY_PERIOD = {"dmcgo": "delay1", "delaydm1": "delay1", "delaygo": "stim1",
+                         "fdgo": "go1"}
 # Per period: its name in artifact file names and messages, and the task
 # generator's switch that lengthens it (mpn_tasks: "normal" / "long").
 _PERIOD_SPECS = {
     "delay1": {"name": "delay", "long_key": "long_delay"},
     "stim1": {"name": "stimulus", "long_key": "long_stimulus"},
+    "go1": {"name": "response", "long_key": "long_response"},
 }
 
 # Keep sibling-task analysis independent from the general multi-task clustering
@@ -137,14 +146,16 @@ def normalize_method(method):
 
 
 def _period_name(addtask):
-    """'delay' or 'stimulus': the name of a family's period in file names."""
+    """'delay', 'stimulus' or 'response': the name of a family's period in
+    file names."""
     return _PERIOD_SPECS[SIBLING_FAMILY_PERIOD[addtask]]["name"]
 
 
 def settled_endpoint_tag(addtask):
     """Token of a family's settled-endpoint artifacts, in their file names and
-    their ``method`` field: ``long_delay_endpoint`` or
-    ``long_stimulus_endpoint``, after the period its trials settle on."""
+    their ``method`` field: ``long_delay_endpoint``,
+    ``long_stimulus_endpoint`` or ``long_response_endpoint``, after the period
+    its trials settle on."""
     return f"long_{_period_name(addtask)}_endpoint"
 
 
@@ -175,23 +186,23 @@ SIBLING_NORMAL_GPU_BATCH_SIZE = 200
 # (`_apply_stimulus_magnitudes`). The DMC generator draws its
 # directions at random at magnitude 1, so DMC keeps
 # SIBLING_LONG_PERIOD_TRIALS_PER_RULE unbalanced trials. MemoryPro/MemoryAnti
-# also run that many, but with their randomly drawn continuous directions
-# replaced by the eight native ones in turn at magnitude 1
-# (`_apply_balanced_stimulus_directions`), so every direction has its opposite
-# among the trials. Aligned RNG state makes every local trial a matched
-# cross-task condition.
+# and DelayPro/DelayAnti also run that many, but with their randomly drawn
+# continuous directions replaced by the eight native ones in turn at magnitude
+# 1 (`_apply_balanced_stimulus_directions`), so every direction has its
+# opposite among the trials. Aligned RNG state makes every local trial a
+# matched cross-task condition.
 SIBLING_STIM_MAGNITUDES = {"delaydm1": DELAYDM_FP_STIM_MAGNITUDES}
 SIBLING_LONG_PERIOD_TRIALS_PER_RULE = 32
 # Input ring of the first stimulus in every stage of a family whose rules
-# leave the modality free (DMC and MemoryPro/MemoryAnti; with modality_diff
-# the DMC second stimulus is on the other ring). Each stage generates its own
-# trials from the same generator state (normal trials for the PCA bases, long
-# trials for the endpoints, the rule-cue sweep, the gradient template). The
-# MemoryPro/MemoryAnti generator draws its ring once per batch AFTER one
-# random number per trial, so its 100-trial PCA stage and its 32-trial
-# endpoint stage drew the ring independently: in 14 of the 25 L2 = 1e-4
-# caches of 2026-11-14 the bases were fitted on one ring and the endpoints
-# settled on the other, and the six PCs held 4 to 21% of the W * M
+# leave the modality free (DMC, MemoryPro/MemoryAnti and DelayPro/DelayAnti;
+# with modality_diff the DMC second stimulus is on the other ring). Each stage
+# generates its own trials from the same generator state (normal trials for
+# the PCA bases, long trials for the endpoints, the rule-cue sweep, the
+# gradient template). The MemoryPro/MemoryAnti generator draws its ring once
+# per batch AFTER one random number per trial, so its 100-trial PCA stage and
+# its 32-trial endpoint stage drew the ring independently: in 14 of the 25
+# L2 = 1e-4 caches of 2026-11-14 the bases were fitted on one ring and the
+# endpoints settled on the other, and the six PCs held 4 to 21% of the W * M
 # endpoints' direction variance instead of 55 to 75%. (The endpoint and
 # sweep stages have the same batch size and always agreed, and so did the
 # two rules, so the full-space statistics were not touched.) The DMC
@@ -199,8 +210,11 @@ SIBLING_LONG_PERIOD_TRIALS_PER_RULE = 32
 # that differed from run to run. The pin makes every stage of every run use
 # one ring; it is written into the task parameters (`stimulus_modality`),
 # which reach every stage. DelayDM's rules fix their own ring and ignore it.
+# The DelayPro/DelayAnti generator draws its ring like MemoryPro/MemoryAnti's
+# (once per batch, after one random number per trial), so it needs the pin for
+# the same reason.
 SIBLING_STIMULUS_MODALITY = 1
-SIBLING_FREE_MODALITY_FAMILIES = ("dmcgo", "delaygo")
+SIBLING_FREE_MODALITY_FAMILIES = ("dmcgo", "delaygo", "fdgo")
 
 
 def family_stimulus_modality(addtask):
@@ -209,10 +223,10 @@ def family_stimulus_modality(addtask):
     return SIBLING_STIMULUS_MODALITY if addtask in SIBLING_FREE_MODALITY_FAMILIES else None
 # Families whose long-period trials are given the eight native directions in
 # turn instead of the generator's random continuous ones.
-SIBLING_BALANCED_DIRECTION_FAMILIES = ("delaygo",)
+SIBLING_BALANCED_DIRECTION_FAMILIES = ("delaygo", "fdgo")
 SIBLING_LONG_PERIOD_TRAJECTORY_SAMPLES = 51
 # The trials' own long period (the delay: DelayDM 5 s, DMC 10 s; the stimulus:
-# MemoryPro/Anti 10 s) is too short for the
+# MemoryPro/Anti 10 s; the response: DelayPro/Anti 5 s) is too short for the
 # modulation to settle: tau_M is 4 s at lambda = 0.99, and on seed 921 no
 # endpoint met the fixed-point criterion at the end of the trial (normalized
 # residual 0.24 for DelayDM, 0.04 for DMC). After the trial's delay the network
@@ -250,8 +264,10 @@ SIBLING_CUE_INTERP_N_ALPHA = 10
 SIBLING_CUE_INTERP_BASE_RULES = {
     "delaydm1": ("delaydm1", "delaydm2"),
     "dmcgo": ("dmcgo",),
-    # MemoryPro and MemoryAnti also share one stimulus structure.
+    # MemoryPro and MemoryAnti also share one stimulus structure, and so do
+    # DelayPro and DelayAnti.
     "delaygo": ("delaygo",),
+    "fdgo": ("fdgo",),
 }
 # L-BFGS polishing after the Adam phase of each cue-interpolation solve; the
 # Adam budget is SIBLING_FIXED_POINT_STEPS, as for the per-rule solves.
@@ -656,7 +672,7 @@ def _pca_record(pca, n_samples, method):
 
 def _aligned_period_window(rules, trials, period="delay1"):
     """Return the common scalar window of epoch `period` (``delay1``,
-    ``stim1``) for aligned sibling trials."""
+    ``stim1``, ``go1``) for aligned sibling trials."""
     if len(trials) != len(rules):
         raise ValueError(f"got {len(trials)} trial objects for {len(rules)} rules")
     windows = []
@@ -767,7 +783,7 @@ def stream_normal_period_analysis(
 
     Inputs, labels, and masks remain on CPU. Each configured trial batch is
     moved to the GPU, and only the hidden/M states of epoch `period`
-    (``delay1``, ``stim1``) are copied back.
+    (``delay1``, ``stim1``, ``go1``) are copied back.
     ``incremental`` immediately updates bounded-memory IncrementalPCA models.
     ``randomized`` writes W⊙M to temporary memory-mapped matrices and fits one
     conventional PCA with randomized SVD; this avoids keeping the
@@ -1247,22 +1263,26 @@ def _apply_stimulus_magnitudes(inputs, trials, rules, task_idx,
 
 
 def _apply_balanced_stimulus_directions(inputs, trials, rules, task_idx,
-                                        n_stim=SIBLING_FP_N_STIM):
+                                        n_stim=SIBLING_FP_N_STIM, period="stim1"):
     """Give each rule's long-period trials the native directions in turn.
 
-    The MemoryPro/MemoryAnti generator draws one continuous direction per
-    trial at random. Here trial i of a rule takes direction i mod `n_stim`:
-    during ``stim1`` the two channels of the stimulus ring
+    The MemoryPro/MemoryAnti and DelayPro/DelayAnti generators draw one
+    continuous direction per trial at random. Here trial i of a rule takes
+    direction i mod `n_stim`: from the start of ``stim1`` to the end of epoch
+    `period` (the family's period: ``stim1`` itself for MemoryPro/MemoryAnti;
+    ``go1`` for DelayPro/DelayAnti, whose stimulus stays on through the
+    response) the two channels of the stimulus ring
     (`_stimulus_ring_channels`) are overwritten with (sin θ, cos θ),
     θ = 2π k / n_stim, the unit-strength input the generator writes for that
-    direction (`mpn_tasks.Trial.add`). Each trial's generated ``stim1`` is
-    first checked to be one constant unit vector on that ring whose angle is
-    nearest the direction its metadata names, so a wrong ring or channel
-    order raises instead of being overwritten. Both rules get the same
+    direction (`mpn_tasks.Trial.add`). Each trial's generated stimulus is
+    first checked to be one constant unit vector on that ring over the whole
+    of that window, whose angle is nearest the direction its metadata names,
+    so a wrong ring or channel order, or a `period` in which the stimulus is
+    off, raises instead of being overwritten. Both rules get the same
     directions in the same trial order, so a local trial index is a matched
     cross-task condition, and every direction has its opposite
-    (k + n_stim / 2) among the trials. Later epochs are left as generated; a
-    settled ``stim1`` endpoint never reaches them. ``inputs`` (trials, time,
+    (k + n_stim / 2) among the trials. Later epochs are left as generated; an
+    endpoint settled in `period` never reaches them. ``inputs`` (trials, time,
     channels) is changed in place; returns each trial's direction index.
     """
     task_idx = np.asarray(task_idx, dtype=int)
@@ -1272,28 +1292,33 @@ def _apply_balanced_stimulus_directions(inputs, trials, rules, task_idx,
         if members.size == 0 or members.size % n_stim:
             raise ValueError(f"{rule}: {members.size} long-period trials cannot "
                              f"hold the {n_stim} directions equally often")
+        if period not in trial.epochs:
+            raise KeyError(f"{rule}: trial has no {period} epoch")
         fix_on, fix_off = trial.epochs["fix1"]
         stim_on, stim_off = trial.epochs["stim1"]
-        if any(np.ndim(edge) for edge in (fix_on, fix_off, stim_on, stim_off)):
+        # The stimulus is rewritten up to the end of the family's period.
+        hold_off = trial.epochs[period][1]
+        if any(np.ndim(edge) for edge in (fix_on, fix_off, stim_on, stim_off, hold_off)):
             raise ValueError(f"{rule}: balanced directions need aligned scalar "
-                             "fix1 and stim1 windows")
+                             f"fix1, stim1 and {period} windows")
         fix_on = 0 if fix_on is None else int(fix_on)
-        stim_on, stim_off = int(stim_on), int(stim_off)
+        stim_on, stim_off, hold_off = int(stim_on), int(stim_off), int(hold_off)
         rows = torch.as_tensor(members)
         ring = _stimulus_ring_channels(
             inputs[rows].detach().cpu().numpy(), (fix_on, int(fix_off)),
             (stim_on, stim_off), rule)
 
-        generated = inputs[rows, stim_on:stim_off][:, :, list(ring)].detach().cpu().numpy()
+        generated = inputs[rows, stim_on:hold_off][:, :, list(ring)].detach().cpu().numpy()
         if not (np.allclose(generated, generated[:, :1], atol=1e-5)
                 and np.allclose(np.linalg.norm(generated[:, 0], axis=1), 1.0, atol=1e-5)):
-            raise ValueError(f"{rule}: stim1 channels {ring} do not hold one "
-                             "constant unit-strength (sin, cos) per trial")
+            raise ValueError(f"{rule}: stimulus channels {ring} do not hold one "
+                             "constant unit-strength (sin, cos) per trial from "
+                             f"stim1 to the end of {period}")
         angle = np.arctan2(generated[:, 0, 0], generated[:, 0, 1]) % (2 * np.pi)
         nearest = np.rint(angle / (2 * np.pi / n_stim)).astype(int) % n_stim
         named = np.asarray(trial.meta["stim1"], dtype=int).reshape(-1)
         if not np.array_equal(nearest, named):
-            raise ValueError(f"{rule}: stim1 channels {ring} are not the "
+            raise ValueError(f"{rule}: stimulus channels {ring} are not the "
                              "(sin, cos) of the generated directions")
 
         stim_idx[members] = np.arange(members.size) % n_stim
@@ -1301,8 +1326,8 @@ def _apply_balanced_stimulus_directions(inputs, trials, rules, task_idx,
         values = torch.as_tensor(np.stack([np.sin(angles), np.cos(angles)], axis=1),
                                  dtype=inputs.dtype)
         for column, channel in enumerate(ring):
-            inputs[rows, stim_on:stim_off, channel] = (
-                values[:, column:column + 1].expand(-1, stim_off - stim_on))
+            inputs[rows, stim_on:hold_off, channel] = (
+                values[:, column:column + 1].expand(-1, hold_off - stim_on))
     return stim_idx
 
 
@@ -1367,6 +1392,42 @@ def _endpoint_period_fields(endpoints):
             int(endpoints.get("settle_ms", 0)), int(endpoint_ms))
 
 
+def _readout_reference_fields(model, period_input, layer_index):
+    """What the endpoints of a family settled in the response period are read
+    against, as endpoint-artifact fields (`sibling_cohort.readout_statistics`
+    turns them into statistics).
+
+    In the response period the stimulus is still on and the hidden state is an
+    instantaneous function of the input, so a direction lies at about the same
+    place under the pro and the anti rule before any plasticity; the two
+    references say how much of the settled geometry is that input drive, and
+    where the opposite answers are written:
+
+    - ``unmodulated_hidden`` (trials, hidden): the hidden response to
+      `period_input`, the constant input the endpoints settled on, through the
+      unmodulated weights. The state is reset first, so it is the response of
+      a trial's first step, with the modulation at its start value (zero).
+    - ``readout_weight`` (outputs, hidden) and ``readout_bias``, the network's
+      readout, with ``readout_response_outputs``, the outputs that carry the
+      answer: every output after the first, the fixation output
+      (`mpn_tasks.Trial.add` writes the response to ``y[..., 1:]``). The row
+      space of their weights is the part of the hidden state the answer is
+      read from.
+    """
+    weight = _tracked_numpy(model.W_output).astype(np.float32, copy=True)
+    bias = _tracked_numpy(model.b_output).astype(np.float32, copy=True)
+    model.reset_state(B=period_input.shape[0])
+    with torch.no_grad():
+        _, _, db = model.network_step(period_input, run_mode="track_states", seq_idx=0)
+    hidden = _tracked_numpy(db[f"hidden{layer_index}"]).astype(np.float32, copy=True)
+    return {
+        "unmodulated_hidden": hidden.reshape(hidden.shape[0], -1),
+        "readout_weight": weight,
+        "readout_bias": bias,
+        "readout_response_outputs": list(range(1, weight.shape[0])),
+    }
+
+
 def extract_settled_endpoints(
         aname, save_dir, addtask, rules, model, device,
         converted_task_params, W, layer_index=1, n_trials_per_rule=None):
@@ -1374,9 +1435,9 @@ def extract_settled_endpoints(
 
     This is deliberately a second method, not a replacement for the gradient
     solve: instead of optimizing for M* = F(M*), each trial runs through its
-    family's lengthened period (SIBLING_FAMILY_PERIOD: ``delay1``, or
-    ``stim1`` for MemoryPro/MemoryAnti) and then keeps stepping on that
-    period's constant input until
+    family's lengthened period (SIBLING_FAMILY_PERIOD: ``delay1``, ``stim1``
+    for MemoryPro/MemoryAnti, ``go1`` for DelayPro/DelayAnti) and then keeps
+    stepping on that period's constant input until
     the leak-normalized residual meets the gradient solver's criterion
     (SIBLING_MAX_SETTLE_MS caps it; see that constant). Sibling
     rules are generated with aligned RNG state and equal local trial order, so
@@ -1387,8 +1448,11 @@ def extract_settled_endpoints(
     runs one trial per direction and level (`_long_period_trials_per_rule`,
     `_apply_stimulus_magnitudes`); ``n_trials_per_rule`` None
     takes that count. A family of SIBLING_BALANCED_DIRECTION_FAMILIES
-    (MemoryPro/MemoryAnti) has its trials' directions replaced by the native
-    ones in turn (`_apply_balanced_stimulus_directions`).
+    (MemoryPro/MemoryAnti, DelayPro/DelayAnti) has its trials' directions
+    replaced by the native ones in turn (`_apply_balanced_stimulus_directions`).
+    The family settled in the response period also saves the network's
+    readout and the unmodulated response to the same input
+    (`_readout_reference_fields`).
     """
     rules = list(rules)
     if n_trials_per_rule is None:
@@ -1434,7 +1498,7 @@ def extract_settled_endpoints(
     balanced = addtask == "delaydm1" or addtask in SIBLING_BALANCED_DIRECTION_FAMILIES
     if addtask in SIBLING_BALANCED_DIRECTION_FAMILIES:
         stim_idx = _apply_balanced_stimulus_directions(
-            long_input, trials, rules, task_idx)
+            long_input, trials, rules, task_idx, period=period)
         stimulus_magnitude = np.ones(stim_idx.size, dtype=float)
     direction_counts = (_checked_direction_counts(
         addtask, rules, task_idx, stim_idx, n_trials_per_rule) if balanced else None)
@@ -1471,8 +1535,10 @@ def extract_settled_endpoints(
 
     artifact = {
         # Version 4: DelayDM trials at fixed magnitude levels, one per direction.
-        # The period_* fields (and the MemoryPro/MemoryAnti stimulus family)
-        # were added without changing the delay families' fields.
+        # The period_* fields (and the MemoryPro/MemoryAnti stimulus family
+        # and the DelayPro/DelayAnti response family, with its readout
+        # reference fields below) were added without changing the delay
+        # families' fields.
         "version": 4,
         "method": tag,
         "aname": aname,
@@ -1498,8 +1564,8 @@ def extract_settled_endpoints(
         "condition_idx": condition_idx,
         "stim_idx": stim_idx,
         "stimulus_magnitude": stimulus_magnitude,
-        # None: the generator's own magnitudes (random for DelayDM, 1 for DMC
-        # and MemoryPro/MemoryAnti).
+        # None: the generator's own magnitudes (random for DelayDM, 1 for DMC,
+        # MemoryPro/MemoryAnti and DelayPro/DelayAnti).
         "stimulus_magnitude_levels": (None if magnitude_levels is None
                                       else [float(v) for v in magnitude_levels]),
         "balanced_stimulus_directions": balanced,
@@ -1520,6 +1586,10 @@ def extract_settled_endpoints(
         artifact["direction_counts"] = direction_counts
     if addtask == "dmcgo":
         artifact["group_labels"] = group_labels
+    if period == "go1":
+        # The answer is being given: keep what the endpoints are read against.
+        artifact.update(_readout_reference_fields(
+            model, long_input_device[:, period_stop - 1, :], layer_index))
 
     out_path = Path(save_dir) / f"{addtask}_{tag}s_{aname}.pkl"
     with open(out_path, "wb") as f:
@@ -1703,7 +1773,9 @@ def _save_pc_pair_gallery(save_dir, aname, addtask, artifact_suffix,
     selected-plane metadata. ``paper_plot.py`` uses an explicit plane for the
     gradient method and, for settled endpoints, the pair that best
     separates the fixed points (``core.sibling_geometry``: stimulus directions
-    for DelayDM and MemoryPro/MemoryAnti, response categories for DMC).
+    for DelayDM, response categories for DMC) or, for the pro / anti families
+    (MemoryPro/MemoryAnti, DelayPro/DelayAnti), the pair along which the
+    endpoints spread most.
     """
     proj = np.asarray(entry["proj"], dtype=float)
     if proj.ndim != 2 or proj.shape[1] != 6:
@@ -1989,7 +2061,8 @@ def cue_interp_artifact_paths(save_dir, aname, addtask, method):
 
     The names carry the owning method's token so method-scoped cleanup keeps
     attributing them: the family's `settled_endpoint_tag`
-    (``long_delay_endpoint``, ``long_stimulus_endpoint``) for the settled
+    (``long_delay_endpoint``, ``long_stimulus_endpoint``,
+    ``long_response_endpoint``) for the settled
     endpoints, and the gradient pair ``_cue_interp_fixed_points`` /
     ``_cue_interp_delay_pc_projections``.
     """
@@ -2032,7 +2105,7 @@ def extract_cue_interp_settled_endpoints(
     state, exactly as for the base endpoints (direction-balanced at the
     family's SIBLING_STIM_MAGNITUDES levels for DelayDM, random
     directions for DMC, the native directions in turn for
-    MemoryPro/MemoryAnti; ``n_trials_per_rule`` None takes
+    MemoryPro/MemoryAnti and DelayPro/DelayAnti; ``n_trials_per_rule`` None takes
     `_long_period_trials_per_rule`), so alpha = 0 reruns the base endpoints'
     trials. For each base rule its own trials are rerun at
     every alpha with the cue shifted toward the sibling
@@ -2085,7 +2158,7 @@ def extract_cue_interp_settled_endpoints(
             f"{addtask}: cue-sweep metadata length does not match trial count")
     if addtask in SIBLING_BALANCED_DIRECTION_FAMILIES:
         stim_idx = _apply_balanced_stimulus_directions(
-            long_input, trials, rules, task_idx)
+            long_input, trials, rules, task_idx, period=period)
         stimulus_magnitude = np.ones(stim_idx.size, dtype=float)
     if magnitude_levels is not None:
         stimulus_magnitude = _apply_stimulus_magnitudes(
@@ -2430,8 +2503,8 @@ def build_arg_parser():
 
     parser = argparse.ArgumentParser(
         description=("Analyze the fixed-point geometry of a sibling-task pair "
-                     "(DelayDM, DMC, MemoryPro/MemoryAnti) without running "
-                     "clustering or lesion experiments."))
+                     "(DelayDM, DMC, MemoryPro/MemoryAnti, DelayPro/DelayAnti) "
+                     "without running clustering or lesion experiments."))
     parser.add_argument("--seed", type=int, required=True,
                         help="Seed of the trained everything network (for example 749).")
     parser.add_argument("--feature", required=True,
@@ -2442,6 +2515,7 @@ def build_arg_parser():
         help=("Sibling families to analyze. 'delaydm1' runs DelayDM1 and "
               "DelayDM2 and 'dmcgo' DMCGo and DMCNoGo, both in the memory "
               "delay; 'delaygo' runs MemoryPro and MemoryAnti in the stimulus "
+              "period; 'fdgo' runs DelayPro and DelayAnti in the response "
               "period."))
     parser.add_argument(
         "--method", required=True, choices=SIBLING_METHOD_CHOICES,

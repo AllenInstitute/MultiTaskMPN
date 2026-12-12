@@ -564,7 +564,8 @@ class LongDelayMagnitudeLevelTests(unittest.TestCase):
 
 
 def _memory_config():
-    """A two-ring, noise-free generator configuration for MemoryPro/MemoryAnti."""
+    """A two-ring, noise-free generator configuration for the pro / anti
+    families (MemoryPro/MemoryAnti, DelayPro/DelayAnti)."""
     return {"dt": 40, "rng": np.random.RandomState(5), "n_eachring": 8,
             "in_out_mode": "low_dim", "fixate_off": True, "n_input": 6,
             "n_output": 3, "loss_type": "lsq", "sigma_x": 0.0, "alpha": 0.2,
@@ -595,7 +596,8 @@ class StimulusPeriodFamilyTests(unittest.TestCase):
     def test_family_period_and_artifact_names(self):
         self.assertEqual(sibling.SIBLING_FAMILIES["delaygo"], self.RULES)
         self.assertEqual(sibling.SIBLING_FAMILY_PERIOD,
-                         {"dmcgo": "delay1", "delaydm1": "delay1", "delaygo": "stim1"})
+                         {"dmcgo": "delay1", "delaydm1": "delay1", "delaygo": "stim1",
+                          "fdgo": "go1"})
         self.assertEqual(set(sibling.SIBLING_FAMILY_PERIOD), set(sibling.SIBLING_FAMILIES))
         self.assertEqual(sibling.settled_endpoint_tag("delaygo"), "long_stimulus_endpoint")
         # The delay families keep the names of their saved caches.
@@ -692,7 +694,8 @@ class StimulusPeriodFamilyTests(unittest.TestCase):
             {family: sibling.family_stimulus_modality(family)
              for family in sibling.SIBLING_FAMILIES},
             {"dmcgo": sibling.SIBLING_STIMULUS_MODALITY, "delaydm1": None,
-             "delaygo": sibling.SIBLING_STIMULUS_MODALITY})
+             "delaygo": sibling.SIBLING_STIMULUS_MODALITY,
+             "fdgo": sibling.SIBLING_STIMULUS_MODALITY})
         for key in ("window", "steps", "ms"):
             self.assertEqual(delay[f"delay_{key}"], delay[f"period_{key}"])
         self.assertEqual(delay["delay_epoch"], "delay1")
@@ -773,6 +776,248 @@ class StimulusPeriodFamilyTests(unittest.TestCase):
         swapped[:, :, [ring[0], ring[1]]] = inputs[:, :, [ring[1], ring[0]]]
         with self.assertRaisesRegex(ValueError, "are not the"):
             sibling._apply_balanced_stimulus_directions(swapped, trials, self.RULES, task_idx)
+
+
+def _aligned_delaypro_trials(n_per_rule, long_response="long"):
+    """DelayPro and DelayAnti trials from one generator state, as
+    `generate_trials_wrap(align_periods=True)` draws them: one continuous
+    random direction per trial, on from stimulus onset to the end of the
+    trial, on the modality the generator picks."""
+    config = _memory_config()
+    state = config["rng"].get_state()
+    trials = []
+    for anti_response in (False, True):
+        config["rng"].set_state(state)
+        trials.append(mpn_tasks.fdgo_(
+            config, "random", anti_response, long_response, "normal", "normal", False,
+            batch_size=n_per_rule))
+    inputs = torch.as_tensor(np.concatenate(
+        [trial.x.transpose(1, 0, 2) for trial in trials]))
+    return inputs, trials, np.repeat([0, 1], n_per_rule)
+
+
+class ResponsePeriodFamilyTests(unittest.TestCase):
+    """DelayPro / DelayAnti, read in the response period."""
+    RULES = ("fdgo", "fdanti")
+
+    def test_family_period_and_artifact_names(self):
+        self.assertEqual(sibling.SIBLING_FAMILIES["fdgo"], self.RULES)
+        self.assertEqual(sibling.SIBLING_FAMILY_PERIOD["fdgo"], "go1")
+        self.assertEqual(sibling.settled_endpoint_tag("fdgo"), "long_response_endpoint")
+        root = Path("root")
+        self.assertEqual(
+            [sibling._period_pca_path(root, "run", "fdgo", self.RULES, scope,
+                                      "settled_endpoint").name
+             for scope in sibling.PERIOD_PCA_SCOPES],
+            ["fdgo_long_response_endpoint_response_trajectory_pca_run.pkl",
+             "fdgo_long_response_endpoint_response_trajectory_pca_fdgo_only_run.pkl"])
+        sweep_paths = sibling.cue_interp_artifact_paths(root, "run", "fdgo", "settled_endpoint")
+        self.assertEqual(
+            [path.name for path in sweep_paths],
+            ["fdgo_cue_interp_long_response_endpoints_run.pkl",
+             "fdgo_cue_interp_long_response_endpoint_pc_projections_run.pkl"])
+        for path in sweep_paths:
+            self.assertEqual(sibling._artifact_method(path), "settled_endpoint")
+        # The same trial design as MemoryPro / MemoryAnti: one ring, the eight
+        # native directions in turn, the cue swept from the pro rule.
+        self.assertEqual(sibling.SIBLING_CUE_INTERP_BASE_RULES["fdgo"], ("fdgo",))
+        self.assertIn("fdgo", sibling.SIBLING_BALANCED_DIRECTION_FAMILIES)
+        self.assertIn("fdgo", sibling.SIBLING_FREE_MODALITY_FAMILIES)
+        self.assertEqual(sibling._long_period_trials_per_rule("fdgo"),
+                         sibling.SIBLING_LONG_PERIOD_TRIALS_PER_RULE)
+
+    def test_only_the_settled_endpoint_method_runs_the_family(self):
+        parser = sibling.build_arg_parser()
+        args = parser.parse_args(["--seed", "921", "--feature", "L21e4",
+                                  "--families", "fdgo", "--method", "settled_endpoint"])
+        self.assertEqual(args.families, ["fdgo"])
+        with patch.object(sibling, "_run_sibling_family_base") as base, \
+                self.assertRaisesRegex(ValueError, "delay fixed points only.*response period"):
+            sibling._run_sibling_family(
+                aname="run", save_name="save", save_dir=Path("unused"),
+                family="fdgo", method="gradient", model=None, device=None,
+                task_params={}, train_params={}, net_params={},
+                converted_task_params={}, W_fp=None)
+        base.assert_not_called()
+
+    def test_cleanup_keeps_the_other_families_and_theirs_keeps_this_one(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            response = [root / "fdgo_long_response_endpoints_run.pkl",
+                        root / "fdgo_cue_interp_long_response_endpoints_run.pkl",
+                        root / "fdgo_long_response_endpoint_response_trajectory_pca_run.pkl",
+                        root / "fdgo_run.png"]
+            others = [root / "delaygo_long_stimulus_endpoints_run.pkl",
+                      root / "delaydm1_long_delay_endpoints_run.pkl",
+                      root / "dmcgo_long_delay_endpoint_pc_projections_run.pkl"]
+            for path in response + others:
+                path.write_bytes(b"x")
+            with contextlib.redirect_stdout(io.StringIO()):
+                removed = sibling._clean_stale_sibling_artifacts(
+                    root, ("delaygo", "delaydm1", "dmcgo"), method="settled_endpoint")
+            self.assertEqual(sorted(removed), sorted(others))
+            self.assertTrue(all(path.exists() for path in response))
+            for path in others:
+                path.write_bytes(b"x")
+            with contextlib.redirect_stdout(io.StringIO()):
+                removed = sibling._clean_stale_sibling_artifacts(
+                    root, ("fdgo",), method="settled_endpoint")
+            self.assertEqual(sorted(removed), sorted(response))
+            self.assertTrue(all(path.exists() for path in others))
+
+    def test_period_window_is_the_lengthened_response(self):
+        inputs, trials, _ = _aligned_delaypro_trials(8)
+        start, stop = sibling._aligned_period_window(self.RULES, trials, "go1")
+        self.assertEqual(stop - start, 5000 // 40)           # the long response
+        self.assertEqual(stop, inputs.shape[1])              # which ends the trial
+        self.assertEqual((start, stop), tuple(int(v) for v in trials[0].epochs["go1"]))
+        with self.assertRaisesRegex(KeyError, "no delay1 epoch"):
+            sibling._aligned_period_window(self.RULES, trials)
+        # The response of a normal trial is 300 to 700 ms.
+        _, normal, _ = _aligned_delaypro_trials(8, long_response="normal")
+        start, stop = sibling._aligned_period_window(self.RULES, normal, "go1")
+        self.assertTrue(300 // 40 <= stop - start <= 700 // 40)
+        fields = sibling._period_fields("fdgo", 30, 155, 40)
+        self.assertEqual(fields, {"period": "go1", "long_period_setting": "long",
+                                  "stimulus_modality": sibling.SIBLING_STIMULUS_MODALITY,
+                                  "period_window": (30, 155), "period_steps": 125,
+                                  "period_ms": 5000})
+
+    def test_the_response_input_is_constant_with_fixation_off_and_the_stimulus_on(self):
+        """What the endpoints settle on: during go1 the fixation channel is
+        off, the fixation-off channel on and the stimulus still on its ring,
+        the same input at every step."""
+        inputs, trials, _ = _aligned_delaypro_trials(8)
+        start, stop = (int(v) for v in trials[0].epochs["go1"])
+        stim_on, stim_off = (int(v) for v in trials[0].epochs["stim1"])
+        self.assertEqual(stim_off, start)                    # stim1 runs up to the response
+        response = inputs[:, start:stop].numpy()
+        np.testing.assert_array_equal(response, np.repeat(response[:, :1], stop - start, axis=1))
+        np.testing.assert_array_equal(response[:, 0, 0], 0.0)
+        np.testing.assert_array_equal(response[:, 0, 1], 1.0)
+        ring = sibling._stimulus_ring_channels(
+            inputs[:8].numpy(), (0, stim_on), (stim_on, stim_off), "fdgo")
+        np.testing.assert_allclose(
+            np.linalg.norm(response[:, 0, ring[0]:ring[1] + 1], axis=1), 1.0, atol=1e-6)
+
+    def test_native_directions_hold_from_stimulus_onset_to_the_end_of_the_response(self):
+        inputs, trials, task_idx = _aligned_delaypro_trials(32)
+        generated = inputs.clone()
+        stim_idx = sibling._apply_balanced_stimulus_directions(
+            inputs, trials, self.RULES, task_idx, period="go1")
+        np.testing.assert_array_equal(stim_idx[:32], np.arange(32) % 8)
+        np.testing.assert_array_equal(stim_idx[32:], stim_idx[:32])
+        stim_on, stim_off = (int(v) for v in trials[0].epochs["stim1"])
+        go_off = int(trials[0].epochs["go1"][1])
+        ring = sibling._stimulus_ring_channels(
+            generated[:32].numpy(), (0, stim_on), (stim_on, stim_off), "fdgo")
+        self.assertIn(ring, ((2, 3), (4, 5)))
+        angles = 2 * np.pi * stim_idx / 8
+        expected = np.stack([np.sin(angles), np.cos(angles)], axis=1)
+        np.testing.assert_allclose(
+            inputs[:, stim_on:go_off][:, :, list(ring)].numpy(),
+            np.repeat(expected[:, None, :], go_off - stim_on, axis=1), atol=1e-6)
+        # The two rules see the same stimulus; nothing else was touched.
+        np.testing.assert_array_equal(inputs[:32, :, ring[0]:ring[1] + 1],
+                                      inputs[32:, :, ring[0]:ring[1] + 1])
+        changed = (inputs != generated).numpy()
+        self.assertTrue(changed[:, stim_off:go_off].any())     # the response too
+        changed[:, stim_on:go_off, ring[0]:ring[1] + 1] = False
+        self.assertFalse(changed.any())
+        # With the default period only stim1 is rewritten, which would leave
+        # the response on the generated random directions: the callers must
+        # pass the family's period, and they do.
+        only_stimulus = generated.clone()
+        sibling._apply_balanced_stimulus_directions(only_stimulus, trials, self.RULES, task_idx)
+        np.testing.assert_array_equal(only_stimulus[:, stim_off:], generated[:, stim_off:])
+        import inspect
+        for function in (sibling.extract_settled_endpoints,
+                         sibling.extract_cue_interp_settled_endpoints):
+            self.assertIn("long_input, trials, rules, task_idx, period=period)",
+                          inspect.getsource(function))
+
+    def test_a_period_without_the_stimulus_raises_instead_of_being_overwritten(self):
+        # MemoryPro's stimulus is off in the delay and the response, so asking
+        # for its directions up to the end of go1 is refused.
+        inputs, trials, task_idx = _aligned_memory_trials(32)
+        untouched = inputs.clone()
+        with self.assertRaisesRegex(ValueError, "unit-strength.*end of go1"):
+            sibling._apply_balanced_stimulus_directions(
+                inputs, trials, ("delaygo", "delayanti"), task_idx, period="go1")
+        np.testing.assert_array_equal(inputs, untouched)
+        inputs, trials, task_idx = _aligned_delaypro_trials(32)
+        with self.assertRaisesRegex(KeyError, "no delay1 epoch"):
+            sibling._apply_balanced_stimulus_directions(
+                inputs, trials, self.RULES, task_idx, period="delay1")
+
+    def test_response_endpoints_save_the_readout_and_the_unmodulated_response(self):
+        class FakeModel:
+            """The hidden state is twice the first input channel plus the
+            number of steps since the last reset, standing for the modulation
+            that builds up along a trial."""
+            W_output = torch.arange(12, dtype=torch.float).reshape(3, 4)
+            b_output = torch.tensor([0.5, -1.0, 2.0])
+
+            def reset_state(self, B=1):
+                self.steps = 0
+
+            def network_step(self, current_input, run_mode="minimal", seq_idx=None):
+                hidden = 2 * current_input[:, :1].repeat(1, 4) + self.steps
+                self.steps += 1
+                db = {"hidden1": hidden} if run_mode == "track_states" else None
+                return None, None, db
+
+        model = FakeModel()
+        model.steps = 600                                      # as the settling left it
+        period_input = torch.tensor([[1.0, 9.0], [2.0, 9.0], [3.0, 9.0]])
+        fields = sibling._readout_reference_fields(model, period_input, layer_index=1)
+        self.assertEqual(set(fields), {"unmodulated_hidden", "readout_weight", "readout_bias",
+                                       "readout_response_outputs"})
+        # The response of a trial's first step: the state was reset first.
+        np.testing.assert_array_equal(
+            fields["unmodulated_hidden"], 2 * np.repeat([[1.0], [2.0], [3.0]], 4, axis=1))
+        np.testing.assert_array_equal(fields["readout_weight"], np.arange(12).reshape(3, 4))
+        np.testing.assert_array_equal(fields["readout_bias"], [0.5, -1.0, 2.0])
+        # Every output but the first, the fixation output.
+        self.assertEqual(fields["readout_response_outputs"], [1, 2])
+        # The cohort script reads these fields by name.
+        self.assertTrue(set(sibling_cohort.READOUT_FIELDS) <= set(fields))
+        # Only the family settled in the response period saves them, from the
+        # input its endpoints settled on.
+        import inspect
+        source = inspect.getsource(sibling.extract_settled_endpoints)
+        self.assertIn('if period == "go1":', source)
+        self.assertIn("model, long_input_device[:, period_stop - 1, :], layer_index)", source)
+        self.assertEqual([family for family, period in sibling.SIBLING_FAMILY_PERIOD.items()
+                          if period == "go1"], ["fdgo"])
+
+    def test_the_answer_is_written_to_every_output_but_the_fixation_output(self):
+        """The convention `readout_response_outputs` rests on: during the
+        response the outputs after the first hold the stimulus direction
+        (DelayPro) or its opposite (DelayAnti), and the first, the fixation
+        output, holds no direction."""
+        inputs, trials, _ = _aligned_delaypro_trials(8)
+        start, stop = (int(v) for v in trials[0].epochs["go1"])
+        stim_on, stim_off = (int(v) for v in trials[0].epochs["stim1"])
+        ring = sibling._stimulus_ring_channels(
+            inputs[:8].numpy(), (0, stim_on), (stim_on, stim_off), "fdgo")
+        for trial, sign in zip(trials, (1.0, -1.0)):
+            shown = trial.x[start:stop][:, :, list(ring)]
+            np.testing.assert_allclose(trial.y[start:stop][:, :, 1:], sign * shown, atol=1e-6)
+            self.assertEqual(np.unique(trial.y[start:stop][:, :, 0]).size, 1)
+
+    def test_the_pinned_ring_holds_for_batches_of_every_size(self):
+        for n_trials in (100, 32):
+            config = _memory_config()
+            trial = mpn_tasks.fdgo_(
+                config, "random", False, "normal", "normal", "normal", False,
+                batch_size=n_trials, stimulus_modality=sibling.SIBLING_STIMULUS_MODALITY)
+            start, stop = trial.epochs["stim1"]
+            ring = sibling._stimulus_ring_channels(
+                np.transpose(trial.x, (1, 0, 2)), (0, int(trial.epochs["fix1"][1])),
+                (int(start), int(stop)), "fdgo")
+            first = 2 + 2 * (sibling.SIBLING_STIMULUS_MODALITY - 1)
+            self.assertEqual(ring, (first, first + 1))
 
 
 if __name__ == "__main__":
