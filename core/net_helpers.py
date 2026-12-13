@@ -279,9 +279,14 @@ def expand_and_freeze(net, option, nettype):
 def train_network(params, net=None, device=torch.device('cuda'), verbose=False, 
                   train=True, hyp_dict=None, netFunction=None, test_input=None, 
                   pretraining_shift=0, pretraining_shift_pre=0, print_frequency=1,
-                  record_frequency=32
+                  record_frequency=32, state_dict_lst=None
 ):
     """
+    state_dict_lst: optional list. When given, a CPU copy of the network's
+        state_dict is appended to it at every monitored stage (the datasets
+        in counter_lst), so a caller can keep the network of each stage
+        instead of the states it produces on the test inputs. With
+        ``test_input=[]`` nothing else is recorded at a stage.
     """
     # 2025-11-12: pass GLOBAL_PRINT_FREQUENCY through external input 
     global GLOBAL_PRINT_FREQUENCY
@@ -387,6 +392,9 @@ def train_network(params, net=None, device=torch.device('cuda'), verbose=False,
         pristine for subsequent training / deepcopy in the caller.
         """
         counter_lst.append(current_dataset_idx)
+        if state_dict_lst is not None:
+            state_dict_lst.append(
+                {k: v.detach().cpu().clone() for k, v in net.state_dict().items()})
         with torch.no_grad():
             for test_input_index, test_input_ in enumerate(test_input):
                 minibatch = 8

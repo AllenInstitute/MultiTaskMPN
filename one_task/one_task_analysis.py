@@ -3,10 +3,18 @@
 """
 Post-training analysis of a single-task MPN.
 
-Reloads the per-stage training traces saved by one_task.py and reproduces the
-single-task analyses.
+one_task.py saves networks, not states: the final checkpoint and the snapshot
+of every monitored training stage (stages_{aname}.pt). This script runs each
+snapshot on the run's test trials (core/stage_snapshots.py) to obtain the
+per-stage hidden activity and modulation the single-task analyses read. The
+trials are drawn from the run's task seed (core/evaluation_trials.py), so every
+analysis of a run sees the same ones; a run trained when one_task.py still
+saved the states themselves carries, in its stages file, the snapshots rebuilt
+from them and the trials they were recorded on
+(one_task/migrate_one_task_traces.py).
 
-From the saved per-stage traces alone:
+From the per-stage states (the "final stage" is the last snapshot, taken
+before the update of the last training dataset):
 
 1. Loss / accuracy across training.
 2. Input weight matrix heatmap (W_initial_linear).
@@ -24,7 +32,7 @@ From the saved per-stage traces alone:
 8. Per-input-component modulation magnitude over time
    (`modulation_magnitude_by_component`).
 
-Reloading the trained checkpoint (savednet_{aname}.pt) as well:
+From the final checkpoint (savednet_{aname}.pt):
 
 9. Long-period fixed-point geometry (`long_period_fixed_points`): each trial
    period extended in turn, trajectories and settling endpoints in a shared
@@ -43,9 +51,10 @@ All outputs go into ./onetask/{aname}/. Aggregated correlation curves (across
 seeds) are written to ./onetask_data/ and re-plotted if multiple runs exist.
 
 Usage:
-    python one_task_analysis.py                 # newest run in ./onetask/
+    python one_task_analysis.py                 # every run in ./onetask/
     python one_task_analysis.py --aname <name>  # a specific run
 """
+import re
 import copy
 import glob
 import json
@@ -67,6 +76,8 @@ import torch
 import mpn
 import networks as nets
 import mpn_tasks
+import evaluation_trials
+import stage_snapshots
 from grad_fixed_points import (
     solve_period_modulation_fixed_points,
     classify_spectral_radius,
@@ -136,7 +147,7 @@ def _rebuild_net(net_params):
     return netFunction(net_params, verbose=False)
 
 
-def long_period_fixed_points(aname, save_dir, cfg,
+def long_period_fixed_points(aname, save_dir, cfg, trial_seed,
                              fp_n_seeds=5, fp_steps=500_000,
                              run_fixed_points=True):
     """Take the trained single-task network, generate test data with each trial
@@ -145,7 +156,8 @@ def long_period_fixed_points(aname, save_dir, cfg,
     fixed point (last timestep) colored by stimulus. Mirrors the two-task
     attractor analysis. Done for THREE representations — the hidden state, the
     raw modulation M, and the effective modulation W ⊙ M — one figure each.
-    Requires the live checkpoint savednet_{aname}.pt."""
+    Requires the live checkpoint savednet_{aname}.pt. Every variant draws its
+    trials from `trial_seed`, so a rerun shows the same trials."""
     ckpt_path = ONETASK_DIR / f"savednet_{aname}.pt"
     if not ckpt_path.exists():
         print(f"  [long-fp] checkpoint not found ({ckpt_path}); skipping.")
@@ -185,6 +197,7 @@ def long_period_fixed_points(aname, save_dir, cfg,
         tp, trp, npp = mpn_tasks.convert_and_init_multitask_params(
             (tp, copy.deepcopy(train_params0), copy.deepcopy(net_params0)))
         npp["prefs"] = mpn_tasks.get_prefs(tp["hp"])
+        tp["hp"]["rng"] = np.random.RandomState(int(trial_seed))
         test_n_batch = trp["valid_n_batch"]
         tp["hp"]["batch_size_train"] = test_n_batch
         data, extra = mpn_tasks.generate_trials_wrap(
@@ -803,11 +816,42 @@ def classify_fixed_point_stability(aname, save_dir):
     print(f"  Saved fixed-point classification table: {out_csv}")
 
 
+def _stage_traces(net_params, state_dicts, test_input_np):
+    """Run the network of every stage snapshot on the test trials.
+
+    Returns the modulation, hidden activity and layer bias of every stage
+    (each with a leading stage axis), the plastic, readout and input weights
+    of every stage, and the output of the last stage. Without an input layer
+    the input weights are an empty array.
+    """
+    device = torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
+    layer_index = 1 if net_params.get("input_layer_add", False) else 0
+    net = _rebuild_net(net_params).to(device)
+    net.eval()
+    Ms, hs, bs, Wall, Woutput, Winput = [], [], [], [], [], []
+    net_out = None
+    for state in state_dicts:
+        net.load_state_dict(state)
+        net_out, states = stage_snapshots.record_states(
+            net, test_input_np,
+            keys=(f"M{layer_index}", f"hidden{layer_index}", f"b{layer_index}"))
+        Ms.append(states[f"M{layer_index}"])
+        hs.append(states[f"hidden{layer_index}"])
+        bs.append(states[f"b{layer_index}"])
+        Wall.append(net.mp_layers[0].W.detach().cpu().numpy().copy())
+        Woutput.append(net.W_output.detach().cpu().numpy().copy())
+        if layer_index:
+            Winput.append(net.W_initial_linear.weight.detach().cpu().numpy().copy())
+    return (np.stack(Ms), np.stack(hs), np.stack(bs), np.stack(Wall), np.stack(Woutput),
+            np.stack(Winput) if Winput else np.array([]), net_out)
+
+
 def main(aname, fp_n_seeds=5, fp_steps=500_000, run_fixed_points=True):
     """Run every analysis for ONE trained single-task run, in the order the
     module docstring lists them.
 
-    Loads that run's per-stage traces (param_{aname}_result.npz) and
+    Loads that run's stage snapshots (stages_{aname}.pt), runs each on the
+    run's test trials to get the per-stage states, and reads the
     hyperparameters (param_{aname}_param.json); the fixed-point sections
     additionally reload the live checkpoint (savednet_{aname}.pt). Every figure
     and its backing pickle are written to onetask/{aname}/.
@@ -818,10 +862,13 @@ def main(aname, fp_n_seeds=5, fp_steps=500_000, run_fixed_points=True):
     many trial templates that solve tries before keeping the best-converging one;
     `fp_steps` is the maximum Adam iteration count before L-BFGS polishing.
     """
-    result_path = ONETASK_DIR / f"param_{aname}_result.npz"
     param_path = ONETASK_DIR / f"param_{aname}_param.json"
-    if not result_path.exists():
-        raise FileNotFoundError(f"Result traces not found: {result_path}")
+    ckpt_path = ONETASK_DIR / f"savednet_{aname}.pt"
+    stages_file = stage_snapshots.stages_path(ONETASK_DIR, aname)
+    if not stages_file.exists():
+        raise FileNotFoundError(
+            f"Missing stage snapshots for {aname}: {stages_file}. A run saved "
+            "with per-stage traces needs one_task/migrate_one_task_traces.py first.")
 
     with open(param_path) as f:
         cfg = json.load(f)
@@ -831,32 +878,40 @@ def main(aname, fp_n_seeds=5, fp_steps=500_000, run_fixed_points=True):
     # Simulation time step in ms (see SCHEME.md): one recorded step = dt ms. Time
     # axes are labeled in ms (step index * dt), not raw step index.
     dt = task_params.get("dt", 40)
-
-    data = np.load(result_path, allow_pickle=True)
-    shift_index = int(data["shift_index"])
-    color_by = str(data["color_by"])
-    counter_lst = data["counter_lst"]
-    loss_lst = data["loss_lst"]
-    acc_lst = data["acc_lst"]
-    # test_input_np is the SAVED validation set, kept because the per-stage
-    # modulation traces (Ms_orig_stages etc.) are aligned to exactly these
-    # trials.
-    test_input_np = data["test_input_np"]
-    test_output_np = data["test_output_np"]
-    net_out_final = data["net_out_final"]   # final-stage network output on the test set
-    input_matrix_final = data["input_matrix_final"]
-    labels = data["labels"]
-    Ms_orig_stages = data["Ms_orig_stages"]          # (stage, batch, T, hidden, input)
-    hs_stages = data["hs_stages"]                    # (stage, batch, T, hidden)
-    bs_stages = data["bs_stages"]                    # (stage, batch, T, hidden)
-    Wall_stages = data["Wall_stages"]                # (stage, hidden, hidden) — MP layer W on embedded input
-    Woutput_stages = data["Woutput_stages"]          # (stage, out, hidden)
-    Winput_stages = data["Winput_stages"]            # (stage, hidden, n_raw_input) — input embedding
+    shift_index = 0 if fixate_off else 1
+    color_by = "stim"
     input_layer_add = bool(net_params.get("input_layer_add", False))
-    response_start = int(data["response_start"])
-    stimulus_start = int(data["stimulus_start"])
-    stimulus_end = int(data["stimulus_end"])
-    all_breaks = data["all_breaks"].tolist()
+
+    ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=False)
+    seed = ckpt["seed"] if "seed" in ckpt else int(re.search(r"_seed(\d+)", aname).group(1))
+    stages = stage_snapshots.load_stages(stages_file)
+    counter_lst = np.asarray(stages["counters"])
+    loss_lst = np.asarray(stages["loss_lst"])
+    acc_lst = np.asarray(stages["acc_lst"])
+
+    # The test trials every stage is run on: carried by the stages file of a
+    # migrated run, drawn from the task seed otherwise.
+    test_set = evaluation_trials.one_task_test_set(
+        ckpt.get("task_params"), ckpt.get("train_params"), stages)
+    test_input_np = test_set["input"]
+    test_output_np = test_set["output"]
+    labels = test_set["labels"]
+    response_start = int(test_set["response_start"])
+    stimulus_start = int(test_set["stimulus_start"])
+    stimulus_end = int(test_set["stimulus_end"])
+    all_breaks = [list(breaks) for breaks in test_set["all_breaks"]]
+
+    # States and weights of every stage, stacked along a leading stage axis.
+    (Ms_orig_stages,           # (stage, batch, T, hidden, input)
+     hs_stages,                # (stage, batch, T, hidden)
+     bs_stages,                # (stage, batch, T, hidden)
+     Wall_stages,              # (stage, hidden, hidden) — MP layer W on embedded input
+     Woutput_stages,           # (stage, out, hidden)
+     Winput_stages,            # (stage, hidden, n_raw_input) — input embedding
+     net_out_final) = _stage_traces(ckpt["net_params"], stages["state_dicts"],
+                                    test_input_np)
+    # Input weight matrix (W_initial_linear) of the last stage, for its heatmap.
+    input_matrix_final = Winput_stages[-1] if Winput_stages.size > 0 else np.array([])
 
     stages_num = Ms_orig_stages.shape[0]
     batch_nums = Ms_orig_stages.shape[1]
@@ -1641,7 +1696,7 @@ def main(aname, fp_n_seeds=5, fp_steps=500_000, run_fixed_points=True):
     # point (last delay frame) colored by stimulus — for hidden, raw M and W⊙M.
     # Also solves the TRUE gradient fixed points (unless --no-fixed-points).
     try:
-        long_period_fixed_points(aname, save_dir, cfg,
+        long_period_fixed_points(aname, save_dir, cfg, seed,
                                  fp_n_seeds=fp_n_seeds,
                                  fp_steps=fp_steps,
                                  run_fixed_points=run_fixed_points)
@@ -1748,12 +1803,12 @@ def _plot_aggregate_corr(save_dir, aname):
 
 
 def _discover_anames():
-    """Return all experiment identifiers (param_*_result.npz) in onetask/,
-    sorted by modification time (oldest first)."""
-    results = sorted(ONETASK_DIR.glob("param_*_result.npz"), key=lambda p: p.stat().st_mtime)
+    """Return all experiment identifiers (stages_*.pt) in onetask/, sorted by
+    modification time (oldest first)."""
+    results = sorted(ONETASK_DIR.glob("stages_*.pt"), key=lambda p: p.stat().st_mtime)
     if not results:
-        raise FileNotFoundError("No param_*_result.npz found in ./onetask/. Run one_task.py first.")
-    return [p.name[len("param_"):-len("_result.npz")] for p in results]
+        raise FileNotFoundError("No stages_*.pt found in ./onetask/. Run one_task.py first.")
+    return [p.name[len("stages_"):-len(".pt")] for p in results]
 
 
 if __name__ == "__main__":

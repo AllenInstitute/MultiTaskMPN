@@ -3,20 +3,27 @@
 """
 Post-training analysis of a two-task MPN.
 
-Reloads the trained network + full training bundle saved by two_task.py and
-runs the retained analyses migrated from the monolithic
+Reloads the trained network and its training-stage snapshots saved by
+two_task.py and runs the retained analyses migrated from the monolithic
 `two_task_analysis.ipynb`: cross-task / cross-period PCA, attractor and
 cosine-similarity-over-learning summaries, dPCA, fixon/task cancellation,
 weight-structure heatmaps, magnitude pruning, and gradient fixed-point
 analyses. Notebook-only calculations with no saved or downstream output are
 intentionally omitted.
 
-Unlike one_task_analysis.py — which is purely trace-driven — the two-task
-analysis repeatedly needs the LIVE trained network (it runs the net on freshly
-interpolated inputs, prunes its weights, reads its weight matrices). So this
-script rebuilds the network from the checkpoint and runs it; the per-stage
-training traces are reloaded from the bundle and are aligned to exactly the
-test trials two_task.py saved.
+two_task.py saves networks, not states. This script draws the test trials
+(core/evaluation_trials.py: the normal timing and four long-period variants,
+seeded by the run's task seed, so every analysis of a run sees the same
+trials) and computes the hidden activity and modulation itself
+(core/stage_snapshots.py):
+  - the final network (savednet_{aname}.pt) gives the states of every
+    final-stage analysis;
+  - each snapshot of stages_{aname}.pt, loaded one at a time, gives the
+    similarity-over-learning curves, the "Before Training" figure and the
+    per-stage input Gram matrices.
+A run trained when two_task.py still wrote a state bundle carries, in its
+stages file, the snapshots rebuilt from that bundle and the test trials its
+states were recorded on (two_task/migrate_two_task_bundles.py).
 
 Analysis arrays and the remaining diagnostic Matplotlib figures are written to
 ./twotasks/{aname}/. Cross-run pickle summaries go to ./twotasks_data/;
@@ -28,6 +35,7 @@ Usage:
     python two_task_analysis.py --aname <name>  # a specific run
 """
 import gc
+import re
 import copy
 import pickle
 import argparse
@@ -65,6 +73,8 @@ import _bootstrap  # noqa: F401  -- prepends repo-root/core to sys.path
 import networks as nets
 import helper
 import mpn
+import evaluation_trials
+import stage_snapshots
 from grad_fixed_points import (solve_period_modulation_fixed_points,
                                 derive_fixed_point_views, _PERIOD_TITLE,
                                 classify_spectral_radius,
@@ -93,17 +103,6 @@ DATA_DIR = Path("twotasks_data")
 # Pure helper functions retained from the notebook. These do not reference
 # notebook globals; anything they need is passed explicitly.
 # ═══════════════════════════════════════════════════════════════════════════
-def dimensionality_measure(W, n_hidden):
-    """Participation-ratio dimensionality (Recanatesi et al., 2019, Eq. 3).
-    Returns a value in (0, 1]. (Notebook cell 19.)"""
-    covW = np.cov(W)
-    assert covW.shape[0] == n_hidden
-    eigenvalues = np.linalg.eigvals(covW)
-    numerator = np.sum(eigenvalues) ** 2
-    denominator = np.sum(eigenvalues ** 2)
-    return (numerator / denominator) / W.shape[0]
-
-
 def sample_non_nan(arr, k):
     """Pick `k` distinct (non-NaN) numbers from a 2-D array. (Cell 23.)"""
     pool = arr[~np.isnan(arr)]
@@ -819,17 +818,15 @@ def _rebuild_net(net_params):
 def main(aname, fp_n_seeds=5, fp_steps=500_000, interp_n_alpha=10,
          run_fixed_points=True):
     # two_task.py saves each trial in a self-contained subfolder twotasks/{aname}/.
-    # Fall back to the flat layout (files directly under twotasks/) for older runs.
     run_dir = OUT_DIR / aname
     ckpt_path = run_dir / f"savednet_{aname}.pt"
-    bundle_path = run_dir / f"bundle_{aname}.pkl"
-    if not ckpt_path.exists() or not bundle_path.exists():
-        flat_ckpt = OUT_DIR / f"savednet_{aname}.pt"
-        flat_bundle = OUT_DIR / f"bundle_{aname}.pkl"
-        if flat_ckpt.exists() and flat_bundle.exists():
-            ckpt_path, bundle_path = flat_ckpt, flat_bundle
-        else:
-            raise FileNotFoundError(f"Missing checkpoint/bundle for {aname}")
+    stages_file = stage_snapshots.stages_path(run_dir, aname)
+    if not ckpt_path.exists():
+        raise FileNotFoundError(f"Missing checkpoint for {aname}: {ckpt_path}")
+    if not stages_file.exists():
+        raise FileNotFoundError(
+            f"Missing stage snapshots for {aname}: {stages_file}. A run saved "
+            "with a state bundle needs two_task/migrate_two_task_bundles.py first.")
 
     device = torch.device('cuda') if torch.cuda.is_available() else torch.device('cpu')
     print(f"Using {device}")
@@ -845,63 +842,64 @@ def main(aname, fp_n_seeds=5, fp_steps=500_000, interp_n_alpha=10,
     net.load_state_dict(ckpt["state_dict"])
     net.to(device)
     net.eval()
+    W_in_final = (net.W_initial_linear.weight.detach().cpu().numpy()
+                  if net_params["input_layer_add"] else None)
 
-    # ── Reload training bundle + test datasets ───────────────────────────────
-    with open(bundle_path, "rb") as f:
-        b = pickle.load(f)
+    seed = ckpt["seed"] if "seed" in ckpt else int(re.search(r"_seed(\d+)", aname).group(1))
+    shift_index = 0 if task_params["fixate_off"] else 1
 
-    seed = b["seed"]
-    shift_index = b["shift_index"]
-    n_hidden = net_params["n_neurons"][1]
+    # ── Training-stage snapshots ─────────────────────────────────────────────
+    stages = stage_snapshots.load_stages(stages_file)
+    # x axis of the over-learning curves; the +1 keeps stage 0 on a log axis.
+    counter_lst = [c * train_params["n_epochs_per_set"] + 1 for c in stages["counters"]]
 
-    counter_lst = b["counter_lst"]
-    netout_lst = b["netout_lst"]
-    db_lst = b["db_lst"]
-    Winput_lst = b["Winput_lst"]
+    # ── Test trials (normal + 4 long variants) ───────────────────────────────
+    test_sets = evaluation_trials.two_task_test_sets(task_params, train_params, stages)
 
     def _t(np_arr):
         return torch.as_tensor(np_arr, dtype=torch.float, device=device)
 
-    test_input_np = b["test_input_np"]
-    test_output_np = b["test_output_np"]
+    test_input_np = test_sets["normal"]["input"]
+    test_output_np = test_sets["normal"]["output"]
     test_input = _t(test_input_np)
     test_output = _t(test_output_np)
-    test_mask = _t(b["test_mask_np"])
+    test_mask = _t(test_sets["normal"]["mask"])
 
-    test_input_longfixation = _t(b["test_input_longfixation_np"])
-    test_output_longfixation = _t(b["test_output_longfixation_np"])
-    test_input_longstimulus = _t(b["test_input_longstimulus_np"])
-    test_output_longstimulus = _t(b["test_output_longstimulus_np"])
-    test_input_longdelay = _t(b["test_input_longdelay_np"])
-    test_output_longdelay = _t(b["test_output_longdelay_np"])
-    test_input_longresponse = _t(b["test_input_longresponse_np"])
-    test_output_longresponse = _t(b["test_output_longresponse_np"])
+    test_input_longfixation = _t(test_sets["longfixation"]["input"])
+    test_output_longfixation = _t(test_sets["longfixation"]["output"])
+    test_input_longstimulus = _t(test_sets["longstimulus"]["input"])
+    test_output_longstimulus = _t(test_sets["longstimulus"]["output"])
+    test_input_longdelay = _t(test_sets["longdelay"]["input"])
+    test_output_longdelay = _t(test_sets["longdelay"]["output"])
+    test_input_longresponse = _t(test_sets["longresponse"]["input"])
+    test_output_longresponse = _t(test_sets["longresponse"]["output"])
 
-    test_task = b["test_task"]
-    test_task_longfixation = b["test_task_longfixation"]
-    test_task_longstimulus = b["test_task_longstimulus"]
-    test_task_longdelay = b["test_task_longdelay"]
-    test_task_longresponse = b["test_task_longresponse"]
-    label_task_comb = b["label_task_comb"]
-    label_task_comb_longfixation = b["label_task_comb_longfixation"]
-    label_task_comb_longstimulus = b["label_task_comb_longstimulus"]
-    label_task_comb_longdelay = b["label_task_comb_longdelay"]
-    label_task_comb_longresponse = b["label_task_comb_longresponse"]
+    test_task = test_sets["normal"]["task"]
+    test_task_longfixation = test_sets["longfixation"]["task"]
+    test_task_longstimulus = test_sets["longstimulus"]["task"]
+    test_task_longdelay = test_sets["longdelay"]["task"]
+    test_task_longresponse = test_sets["longresponse"]["task"]
+    label_task_comb = test_sets["normal"]["label_task_comb"]
+    label_task_comb_longfixation = test_sets["longfixation"]["label_task_comb"]
+    label_task_comb_longstimulus = test_sets["longstimulus"]["label_task_comb"]
+    label_task_comb_longdelay = test_sets["longdelay"]["label_task_comb"]
+    label_task_comb_longresponse = test_sets["longresponse"]["label_task_comb"]
 
     # Figures and analysis outputs live in the same per-run subfolder as the
-    # training INPUTS (checkpoint / bundle / param). Clear previously-generated
+    # training INPUTS (checkpoint / stages / param). Clear previously-generated
     # analysis outputs — figures (.png / .html) AND analysis pickles (.pkl,
     # e.g. d_combine_*, m_pca_*, cancel_*, pc_cumvar_*, fixed_points_grad_*) — so
-    # re-running is clean. Preserve the training inputs (the .pt checkpoint, the
-    # param json, and the bundle_{aname}.pkl produced by two_task.py) by name.
+    # re-running is clean. Preserve the training inputs by name (the .pt
+    # checkpoint and stage snapshots, the param json, and the
+    # bundle_{aname}.pkl of a run trained before the snapshots existed).
     # Skip the wipe entirely on a --no-fixed-points run: the slow fixed-point
     # pickles are not regenerated, so leave the folder intact to preserve any
     # fixed_points_grad_* / interp_fixed_points_* from an earlier full run
     # (paper_plot still reads them).
     save_dir = OUT_DIR / aname
     save_dir.mkdir(parents=True, exist_ok=True)
-    _preserve = {f"savednet_{aname}.pt", f"bundle_{aname}.pkl",
-                 f"param_{aname}_param.json"}
+    _preserve = {f"savednet_{aname}.pt", stages_file.name,
+                 f"bundle_{aname}.pkl", f"param_{aname}_param.json"}
     if run_fixed_points:
         for _old in save_dir.iterdir():
             if not _old.is_file() or _old.name in _preserve:
@@ -913,10 +911,13 @@ def main(aname, fp_n_seeds=5, fp_steps=500_000, interp_n_alpha=10,
         """Figure path under the per-run directory."""
         return str(save_dir / stem)
 
-    # ── Final-stage network output / db (notebook cell 12) ───────────────────
-    ind = -1
-    net_out = netout_lst[0][ind]
-    db = db_lst[0][ind]
+    # ── The final network on the test trials (notebook cell 12) ──────────────
+    # `db` holds every tracked state of the normal trials (hidden, M, layer
+    # bias, layer input); the long variants are run for their outputs only.
+    net_out, db = stage_snapshots.record_states(net, test_input_np)
+    long_outputs = {
+        variant: stage_snapshots.record_states(net, test_sets[variant]["input"], keys=())[0]
+        for variant in evaluation_trials.LONG_PERIOD_KEYS}
 
     # ═════════════════════════════════════════════════════════════════════════
     # Cell 13: plot_input_output  +  cells 14-18 (normal + 4 long variants)
@@ -987,13 +988,13 @@ def main(aname, fp_n_seeds=5, fp_steps=500_000, interp_n_alpha=10,
 
     f14, _ = plot_input_output(test_input_np, net_out, test_output_np, test_task, tag="")
     plt.close(f14)
-    f15, _ = plot_input_output(test_input_longdelay, netout_lst[3][ind], test_output_longdelay.detach().cpu().numpy(), test_task_longdelay, tag="longdelay")
+    f15, _ = plot_input_output(test_input_longdelay, long_outputs["longdelay"], test_output_longdelay.detach().cpu().numpy(), test_task_longdelay, tag="longdelay")
     plt.close(f15)
-    f16, _ = plot_input_output(test_input_longresponse, netout_lst[4][ind], test_output_longresponse.detach().cpu().numpy(), test_task_longresponse, tag="longresponse")
+    f16, _ = plot_input_output(test_input_longresponse, long_outputs["longresponse"], test_output_longresponse.detach().cpu().numpy(), test_task_longresponse, tag="longresponse")
     plt.close(f16)
-    f17, _ = plot_input_output(test_input_longstimulus, netout_lst[2][ind], test_output_longstimulus.detach().cpu().numpy(), test_task_longstimulus, tag="longstimulus")
+    f17, _ = plot_input_output(test_input_longstimulus, long_outputs["longstimulus"], test_output_longstimulus.detach().cpu().numpy(), test_task_longstimulus, tag="longstimulus")
     plt.close(f17)
-    f18, _ = plot_input_output(test_input_longfixation, netout_lst[1][ind], test_output_longfixation.detach().cpu().numpy(), test_task_longfixation, tag="longfixation")
+    f18, _ = plot_input_output(test_input_longfixation, long_outputs["longfixation"], test_output_longfixation.detach().cpu().numpy(), test_task_longfixation, tag="longfixation")
     plt.close(f18)
 
     # ═════════════════════════════════════════════════════════════════════════
@@ -1009,8 +1010,6 @@ def main(aname, fp_n_seeds=5, fp_steps=500_000, interp_n_alpha=10,
     # Cell 27: attractor / cosine-similarity over learning + time stamps
     # ═════════════════════════════════════════════════════════════════════════
     result_attractor_all_h, result_attractor_all_m, result_attractor_all_wm, result_attractor_all_wmwin = [], [], [], []
-    modulation_save_time = []
-    pr_all = []
     test_input_long_all = [test_input, test_input_longfixation, test_input_longstimulus,
                            test_input_longdelay, test_input_longresponse]
     label_task_comb_long_all = [label_task_comb, label_task_comb_longfixation, label_task_comb_longstimulus,
@@ -1021,9 +1020,9 @@ def main(aname, fp_n_seeds=5, fp_steps=500_000, interp_n_alpha=10,
     # for both tasks, so it is only valid if the two tasks' periods are matched.
     # Verify that the fixation-drop timestep (response onset) is identical for a
     # task-0 trial and a task-1 trial in each variant; raise if not, since that
-    # means the bundle was generated without period alignment (two_task.py
-    # task_random_fix / align_periods) and cross-task comparisons would be made
-    # at mismatched times.
+    # means the test trials were drawn without period alignment
+    # (evaluation_trials: align_periods) and cross-task comparisons would be
+    # made at mismatched times.
     def _fix_drop_t(inp_long, trial_idx):
         ch0 = inp_long[trial_idx, :, 0].detach().cpu()
         nz = torch.nonzero(ch0 < 0.5, as_tuple=False)
@@ -1038,51 +1037,56 @@ def main(aname, fp_n_seeds=5, fp_steps=500_000, interp_n_alpha=10,
         d0, d1 = _fix_drop_t(inp_long, t0[0]), _fix_drop_t(inp_long, t1[0])
         assert d0 == d1, (
             f"[{name}] period mismatch across tasks: task0 response onset t={d0}, "
-            f"task1 t={d1}. The bundle was generated without aligned periods; "
-            f"regenerate with two_task.py (task_random_fix/align_periods=True)."
+            f"task1 t={d1}. The test trials were drawn without aligned periods "
+            f"(evaluation_trials.build_two_task_test_sets: align_periods=True)."
         )
 
     variant_names = ["normal", "longfixation", "longstimulus", "longdelay", "longresponse"]
     for _i in range(5):
         _assert_periods_matched(test_input_long_all[_i], label_task_comb_long_all[_i], variant_names[_i])
 
-    cc = None
-    for i in range(5):
-        for db_attractor in db_lst[i]:
-            _, M_long, h_long, _ = modulation_extraction(test_input_long_all[i], db_attractor, layer_index)
+    # End of the delay (the step before the fixation input drops) per variant.
+    for _inp, _stamps in ((test_input, time_stamps_usual),
+                          (test_input_longfixation, time_stamps_longfixation),
+                          (test_input_longstimulus, time_stamps_longstimulus),
+                          (test_input_longdelay, time_stamps),
+                          (test_input_longresponse, time_stamps_longresponse)):
+        _stamps["delay_end"] = _fix_drop_t(_inp, 0) - 1
+    cc = time_stamps_usual["delay_end"]
 
-            prs = [dimensionality_measure(h_long[ii, :, :].T, n_hidden) for ii in range(h_long.shape[0])]
-            if i == 0:
-                pr_all.append([np.mean(prs), np.std(prs)])
+    # Similarity over learning: the snapshot of each monitored stage, one at a
+    # time, on the normal trials. The first stage's states are kept for the
+    # "Before Training" figure. As before, the W⊙M and W_in panels weight each
+    # stage's modulation by the FINAL network's weights (`net`).
+    stage_net = _rebuild_net(net_params).to(device)
+    stage_net.eval()
+    Winput_lst = []
+    db_first = None
+    for stage_index, stage_state in enumerate(stages["state_dicts"]):
+        stage_net.load_state_dict(stage_state)
+        if net_params["input_layer_add"]:
+            Winput_lst.append(stage_net.W_initial_linear.weight.detach().cpu().numpy().copy())
+        _, stage_db = stage_snapshots.record_states(stage_net, test_input_np)
+        if stage_index == 0:
+            db_first = stage_db
+        _, M_long, h_long, _ = modulation_extraction(test_input, stage_db, layer_index)
 
-            checktime_sample = test_input_long_all[i][0, :, 0].detach().cpu()
-            mask = checktime_sample < 0.5
-            idx = torch.nonzero(mask, as_tuple=False)
-            checktime_attractor = idx[0].item()
+        result_attractor_h, _, _ = analyze_similarity(M_long, h_long, net, net_params, label_task_comb, checktime=cc, compare="hidden")
+        result_attractor_m, _, _ = analyze_similarity(M_long, h_long, net, net_params, label_task_comb, checktime=cc, compare="modulation", moddim=0)
+        result_attractor_wm, _, _ = analyze_similarity(M_long, h_long, net, net_params, label_task_comb, checktime=cc, compare="w_modulation", moddim=None)
+        result_attractor_wmwin, _, _ = analyze_similarity(M_long, h_long, net, net_params, label_task_comb, checktime=cc, compare="w_modulation", moddim="Win")
 
-            if i == 3:
-                time_stamps["delay_end"] = checktime_attractor - 1
-            elif i == 4:
-                time_stamps_longresponse["delay_end"] = checktime_attractor - 1
-            elif i == 0:
-                time_stamps_usual["delay_end"] = checktime_attractor - 1
-                cc = time_stamps_usual["delay_end"]
-            elif i == 2:
-                time_stamps_longstimulus["delay_end"] = checktime_attractor - 1
-            elif i == 1:
-                time_stamps_longfixation["delay_end"] = checktime_attractor - 1
+        result_attractor_all_h.append(result_attractor_h)
+        result_attractor_all_m.append(result_attractor_m)
+        result_attractor_all_wm.append(result_attractor_wm)
+        result_attractor_all_wmwin.append(result_attractor_wmwin)
+    del stage_net, stage_db, M_long, h_long
 
-            if i == 0:
-                result_attractor_h, _, _ = analyze_similarity(M_long, h_long, net, net_params, label_task_comb_long_all[i], checktime=cc, compare="hidden")
-                result_attractor_m, m_save, _ = analyze_similarity(M_long, h_long, net, net_params, label_task_comb_long_all[i], checktime=cc, compare="modulation", moddim=0)
-                result_attractor_wm, _, _ = analyze_similarity(M_long, h_long, net, net_params, label_task_comb_long_all[i], checktime=cc, compare="w_modulation", moddim=None)
-                result_attractor_wmwin, _, _ = analyze_similarity(M_long, h_long, net, net_params, label_task_comb_long_all[i], checktime=cc, compare="w_modulation", moddim="Win")
-
-                result_attractor_all_h.append(result_attractor_h)
-                result_attractor_all_m.append(result_attractor_m)
-                result_attractor_all_wm.append(result_attractor_wm)
-                result_attractor_all_wmwin.append(result_attractor_wmwin)
-                modulation_save_time.append(m_save)
+    # One trial's modulation per (task, stimulus) on the final network, which
+    # the dPCA and cancellation cells match against `db` to find the trials.
+    _, M_final, h_final, _ = modulation_extraction(test_input, db, layer_index)
+    _, m_save, _ = analyze_similarity(M_final, h_final, net, net_params, label_task_comb, checktime=cc, compare="modulation", moddim=0)
+    del M_final, h_final
 
     # ── Cell 29: attractor-over-learning figure ──────────────────────────────
     figattractor, axsattractor = plt.subplots(1, 4, figsize=(4 * 4, 4))
@@ -1182,8 +1186,8 @@ def main(aname, fp_n_seeds=5, fp_steps=500_000, interp_n_alpha=10,
 
         # Trial index (mod1_j, mod2_j) per stimulus — matched via the saved
         # modulation snapshots. Representation-independent, so compute once.
-        M_all = db_lst[0][-1][f"M{layer_index}"]
-        all_hidden = db_lst[0][-1][f"hidden{layer_index}"]
+        M_all = db[f"M{layer_index}"]
+        all_hidden = db[f"hidden{layer_index}"]
         if net_params["input_layer_add"]:
             W_dpca = net.mp_layer1.W.data.detach().cpu().numpy()
         else:
@@ -1350,7 +1354,6 @@ def main(aname, fp_n_seeds=5, fp_steps=500_000, interp_n_alpha=10,
 
     print(trainable_parameters(net))
 
-    m_save = modulation_save_time[-1]
     projs_all = [[], [], []]
 
     # Self-contained data to replot the cancel figure. Every stimulus is stashed
@@ -1363,7 +1366,7 @@ def main(aname, fp_n_seeds=5, fp_steps=500_000, interp_n_alpha=10,
     for i in range(8):
         mod1_stim1 = m_save[0][i]
         mod2_stim1 = m_save[1][i]
-        M_all = db_lst[0][-1][f"M{layer_index}"]
+        M_all = db[f"M{layer_index}"]
         mod1_j = mod2_j = None
         for j in range(M_all.shape[0]):
             if np.sum(np.abs(M_all[j, :, :, :] - mod1_stim1)) <= 1e-3:
@@ -1374,7 +1377,7 @@ def main(aname, fp_n_seeds=5, fp_steps=500_000, interp_n_alpha=10,
         if net_params["input_layer_add"]:
             W = net.mp_layer1.W.data.detach().cpu().numpy()
             W_out = net.W_output.data.detach().cpu().numpy()
-            W_in = Winput_lst[-1]
+            W_in = W_in_final
             bias = net.mp_layer1.b.data.detach().cpu().numpy()
 
             if task_params["fixate_off"]:
@@ -1514,9 +1517,9 @@ def main(aname, fp_n_seeds=5, fp_steps=500_000, interp_n_alpha=10,
     # Fixation, combined Stimulus, Task cue 1, Task cue 2. Uses the final-stage
     # normal-trial modulation and the trained input embedding.
     try:
-        _, M_mag_all, _, _ = modulation_extraction(test_input, db_lst[0][-1], layer_index)
-        if net_params["input_layer_add"] and len(Winput_lst) and Winput_lst[-1] is not None:
-            W_input_mag = np.asarray(Winput_lst[-1])           # (embed, n_raw)
+        _, M_mag_all, _, _ = modulation_extraction(test_input, db, layer_index)
+        if W_in_final is not None:
+            W_input_mag = np.asarray(W_in_final)               # (embed, n_raw)
         else:
             W_input_mag = np.eye(M_mag_all.shape[-1])
         dt_mag = int(task_params.get("dt", 40))                # sim step in ms
@@ -1700,7 +1703,7 @@ def main(aname, fp_n_seeds=5, fp_steps=500_000, interp_n_alpha=10,
     # ═════════════════════════════════════════════════════════════════════════
     # Cell 49: input-correlation heatmaps (W_in, W, W @ W_in)
     # ═════════════════════════════════════════════════════════════════════════
-    W_in = Winput_lst[-1]
+    W_in = W_in_final
     if net_params["input_layer_add"]:
         W = net.mp_layer1.W.data.detach().cpu().numpy()
     else:
@@ -1766,18 +1769,20 @@ def main(aname, fp_n_seeds=5, fp_steps=500_000, interp_n_alpha=10,
         ["w_modulation", "Win", r"$(W \odot M)\,W_{\mathrm{in}}$"],
     ]
     cl = len(compare_values)
-    stages = [[0, "Before Training", "beforetraining"], [-1, "Post Training", "posttraining"]]
+    # Before training: the first stage snapshot; post training: the final network.
+    stage_figures = [[0, "Before Training", "beforetraining", db_first],
+                     [-1, "Post Training", "posttraining", db]]
 
     compare_value = "w_modulation"
     mean_all_save = None
     result_attractor_end_all = {}
     stages_counter = []
     stage_hidden_first = None   # first subplot of the Post-Training stage figure
-    for stage_idx, stage_name, save_name in stages:
+    for stage_idx, stage_name, save_name, stage_states in stage_figures:
         figae, axsae = plt.subplots(1, cl, figsize=(4 * cl, 4))
         for idx, (compare_value, moddim, compare_name) in enumerate(compare_values):
             print(f"{idx}: {compare_name}")
-            _, M_end, h_end, _ = modulation_extraction(test_input, db_lst[0][stage_idx], layer_index)
+            _, M_end, h_end, _ = modulation_extraction(test_input, stage_states, layer_index)
             result_attractor_end_all = {}
             all_keys = ["fixation_half", "fixation_end", "stimulus_half", "stimulus_end",
                         "delay_half", "delay_end", "response_half", "trial_end"]
@@ -1873,13 +1878,13 @@ def main(aname, fp_n_seeds=5, fp_steps=500_000, interp_n_alpha=10,
     plt.close(fig58)
 
     # Save the input-embedding Gram matrices so paper_plot can replot the FINAL
-    # stage. gram_final = Winput_final.T @ Winput_final (raw inner products); the
-    # cosine form is gram / sqrt(outer(diag, diag)). Also keep all stages for
-    # reference. keys = the 7 input-channel names.
+    # network's. gram_final = Winput_final.T @ Winput_final (raw inner products);
+    # the cosine form is gram / sqrt(outer(diag, diag)). Also keep all stage
+    # snapshots for reference. keys = the 7 input-channel names.
     grams_all = np.asarray([Winput.T @ Winput for Winput in Winput_lst], dtype=float)
     w_gram_data = {
         "keys": keys,
-        "gram_final": grams_all[-1],          # (7, 7) raw Gram, final stage
+        "gram_final": np.asarray(W_in_final.T @ W_in_final, dtype=float),  # (7, 7) raw Gram, final network
         "grams_all": grams_all,               # (n_stage, 7, 7)
     }
     w_gram_path = save_dir / f"w_gram_matrix_seed{seed}_{hyp_dict['addon_name']}.pkl"
@@ -1895,7 +1900,7 @@ def main(aname, fp_n_seeds=5, fp_steps=500_000, interp_n_alpha=10,
     task2_idx = 6
     stim_idx = [1, 2, 3, 4]
     control_idx = [fix_idx, task1_idx, task2_idx]
-    W_in = Winput_lst[-1]
+    W_in = W_in_final
     if net_params["input_layer_add"]:
         W = net.mp_layer1.W.data.detach().cpu().numpy()
     else:
@@ -1923,7 +1928,7 @@ def main(aname, fp_n_seeds=5, fp_steps=500_000, interp_n_alpha=10,
         W = net.mp_layer1.W.data.detach().cpu().numpy()
     else:
         W = net.mp_layer0.W.data.detach().cpu().numpy()
-    W_in = Winput_lst[-1]
+    W_in = W_in_final
     fig67, axs67 = plt.subplots(1, 3, figsize=(4 * 3, 4))
     sns.heatmap(W, ax=axs67[0], cmap="coolwarm", square=True, center=0)
     sns.heatmap(W_in, ax=axs67[1], cmap="coolwarm", center=0)
@@ -1945,7 +1950,7 @@ def main(aname, fp_n_seeds=5, fp_steps=500_000, interp_n_alpha=10,
     # ═════════════════════════════════════════════════════════════════════════
     # Cells 68-72: input-channel activation + W receive profiles
     # ═════════════════════════════════════════════════════════════════════════
-    W_in = Winput_lst[-1]
+    W_in = W_in_final
     if task_params["fixate_off"]:
         delay1 = np.array([1, 0, 0, 0, 0, 0, 1, 0]).reshape(-1, 1)
         delay2 = np.array([1, 0, 0, 0, 0, 0, 0, 1]).reshape(-1, 1)
@@ -2066,11 +2071,11 @@ def main(aname, fp_n_seeds=5, fp_steps=500_000, interp_n_alpha=10,
     # ═════════════════════════════════════════════════════════════════════════
     # Cell 77: component cosine-similarity diagnostics (same stim / same resp)
     # ═════════════════════════════════════════════════════════════════════════
-    input1 = db_lst[0][-1]["input1"] if net_params["input_layer_add"] else db_lst[0][-1][f"input{layer_index}"]
-    hidden1 = db_lst[0][-1][f"hidden{layer_index}"]
+    input1 = db["input1"] if net_params["input_layer_add"] else db[f"input{layer_index}"]
+    hidden1 = db[f"hidden{layer_index}"]
     W = net.mp_layer1.W.data.detach().cpu().numpy() if net_params["input_layer_add"] else net.mp_layer0.W.data.detach().cpu().numpy()
-    W_in = Winput_lst[-1]
-    _, M_all, h_end, _ = modulation_extraction(test_input, db_lst[0][-1], layer_index)
+    W_in = W_in_final
+    _, M_all, h_end, _ = modulation_extraction(test_input, db, layer_index)
 
     fig77, axs77 = plt.subplots(12, 1, figsize=(6, 13 * 2))
     maps = [lambda i: i, lambda i: (i + 4) % 8]
@@ -2146,7 +2151,7 @@ def main(aname, fp_n_seeds=5, fp_steps=500_000, interp_n_alpha=10,
     else:
         resp1 = np.array([0, 0, 0, 0, 0, 1, 0]).reshape(-1, 1)
         resp2 = np.array([0, 0, 0, 0, 0, 0, 1]).reshape(-1, 1)
-    W_in = Winput_lst[-1]
+    W_in = W_in_final
     W = net.mp_layer1.W.data.detach().cpu().numpy()
     print("cos(W_in@resp1, W_in@resp2):", cosine_sim((W_in @ resp1).ravel(), (W_in @ resp2).ravel()))
     print("cos(W@W_in@resp1, W@W_in@resp2):", cosine_sim((W @ (W_in @ resp1)).ravel(), (W @ (W_in @ resp2)).ravel()))
@@ -2180,7 +2185,7 @@ def main(aname, fp_n_seeds=5, fp_steps=500_000, interp_n_alpha=10,
             fighs, axshs = plt.subplots(1, 3, figsize=(5 * 3, 5 * 1))
             PCA_downsample = 3
             Ms, Ms_orig, hs, _ = modulation_extraction(
-                test_input_long, db_lst[db_index][-1], layer_index)
+                test_input_long, db, layer_index)
             batch_num = Ms_orig.shape[0]
             if name == "modulation":
                 data = Ms
@@ -2453,21 +2458,13 @@ def main(aname, fp_n_seeds=5, fp_steps=500_000, interp_n_alpha=10,
 
 
 def _discover_anames():
-    """Return all experiment identifiers (savednet_*.pt) under twotasks/, sorted
-    by modification time (oldest first). Searches per-run subfolders
-    (twotasks/{aname}/savednet_*.pt) as well as the legacy flat layout, and
-    de-duplicates by identifier."""
+    """Return all experiment identifiers under twotasks/ (one per-run subfolder
+    twotasks/{aname}/savednet_{aname}.pt each), sorted by modification time
+    (oldest first)."""
     results = sorted(OUT_DIR.glob("*/savednet_*.pt"), key=lambda p: p.stat().st_mtime)
-    results += sorted(OUT_DIR.glob("savednet_*.pt"), key=lambda p: p.stat().st_mtime)
     if not results:
         raise FileNotFoundError("No savednet_*.pt found in ./twotasks/. Run two_task.py first.")
-    seen, anames = set(), []
-    for p in results:
-        a = p.name[len("savednet_"):-len(".pt")]
-        if a not in seen:
-            seen.add(a)
-            anames.append(a)
-    return anames
+    return [p.name[len("savednet_"):-len(".pt")] for p in results]
 
 
 if __name__ == "__main__":

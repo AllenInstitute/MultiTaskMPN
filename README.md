@@ -19,9 +19,11 @@ W_eff(t) = W + W ⊙ M(t)     (multiplicative)   or   W + M(t)   (additive)
 
 **M** evolves by a Hebbian rule with learning rate η and decay λ (each scalar,
 pre/post-vector, or full matrix). The multi-task, pretraining and flex-task
-scripts learn η; the single- and two-task scripts keep it fixed. Every script
-fixes λ = 1 − Δt/`m_time_scale`, with Δt = 40 ms. The network has three
-weight matrices: `W_initial_linear` (input projection), `mp_layer1.W`
+scripts learn η; the single- and two-task scripts keep it fixed (the
+single-task network of the paper figures was trained earlier, with η
+learned; see [docs/paper_figures.md](docs/paper_figures.md#training-settings-of-the-single-task-and-two-task-example-networks)).
+Every script fixes λ = 1 − Δt/`m_time_scale`, with Δt = 40 ms. The network
+has three weight matrices: `W_initial_linear` (input projection), `mp_layer1.W`
 (plastic weights from the projected input to the hidden layer) and
 `W_output` (readout). The optional recurrent hidden-to-hidden term
 (`recurrent_layer_add`) is off in every saved cohort.
@@ -166,6 +168,19 @@ with the λ tag when λ ≠ 0.99
 | `paper_plot/`, `paper_plot_responsive/` | Publication figures (the second holds the lesion figures rendered from the activity-matched controls) |
 | `cartoon_plot/` | Schematic cartoons (`figures/cartoon.py`) |
 | `log/` | stdout/stderr copies of the training, pipeline and pretraining runs (`core/run_logging.py`) |
+
+Single-task and two-task runs keep networks, not recorded states: beside the
+final checkpoint (`savednet_*.pt`) a run holds the network at each monitored
+training stage (`stages_*.pt`; in `onetask/` for a single-task run, in
+`twotasks/{aname}/` for a two-task run). `one_task_analysis.py` and
+`two_task_analysis.py` draw the test trials from the run's task seed and
+recompute the hidden activity and modulation (`core/evaluation_trials.py`,
+`core/stage_snapshots.py`). The runs trained before 2026-12-12 were converted
+from their recorded states (`one_task/migrate_one_task_traces.py` for the
+2 to 3 GB trace files, `two_task/migrate_two_task_bundles.py` for the 30 GB
+state bundles) and keep the trials those states were recorded on in their
+stages file; the trace files and bundles themselves were deleted after the
+conversion was checked.
 
 ## Documentation
 
