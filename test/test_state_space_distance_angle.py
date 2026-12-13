@@ -296,7 +296,7 @@ class StateSpaceDistanceAngleFigureTests(unittest.TestCase):
         save_fig = self._draw(paper_plot.plot_state_space_dist_angle, _distance_angle_entry())
         figure = save_fig.call_args.args[0]
         self.assertEqual(Path(save_fig.call_args.args[1]).name,
-                         "multitask_state_space_dist_angle.png")
+                         "state_space_dist_angle.png")
         # hidden, eff_mod and eff_mod_hebb are the fixture's representations
         # 0, 2 and 4: the permutation p, never the nominal one, is reported.
         texts = [text.get_text() for ax in figure.axes for text in ax.get_legend().get_texts()]
@@ -402,7 +402,7 @@ class StateSpaceDistanceAngleFigureTests(unittest.TestCase):
             # Without untrained results the four cohort panels stay as they were.
             figure, save_fig, output = self._draw_r_values(result_dict, Path(tmp) / "missing.pkl")
         self.assertEqual(Path(save_fig.call_args.args[1]).name,
-                         "multitask_state_space_r_values.png")
+                         "state_space_r_values.png")
         self.assertEqual(len(figure.axes), len(paper_plot.STATE_SPACE_L2_STRENGTHS))
         self.assertIn("--untrained", output.call_args_list[0].args[0])
         panel = figure.axes[list(paper_plot.STATE_SPACE_L2_STRENGTHS).index(1e-4)]

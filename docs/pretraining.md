@@ -47,8 +47,8 @@ encode the variant, so rendering another selection replaces the same figures.
 Every figure of the mode is saved as `pretraining_<figure>.png` (for example
 `--only aggregate_cve_response` writes `pretraining_aggregate_cve_response.png`,
 with the `_n` suffix when legends are on), as the other experiment families
-carry their `onetask_`, `twotask_`, `multitask_` and (sibling-task figures)
-`2inm_` prefixes; before
+carry their `onetask_`, `twotask_`, `multitask_`, `state_space_` and
+(sibling-task figures) `2inm_` prefixes; before
 2026-11-14 only `pretraining_principal_angles` had the prefix.
 
 `python figures/paper_plot.py --only learning_trajectory_linear` exports

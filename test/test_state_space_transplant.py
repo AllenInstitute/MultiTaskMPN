@@ -342,7 +342,7 @@ class TransplantFigureTests(unittest.TestCase):
         save_fig, _ = self._draw(result_dict, untrained)
         figure = save_fig.call_args.args[0]
         self.assertEqual(Path(save_fig.call_args.args[1]).name,
-                         "multitask_state_space_transplant_r_values.png")
+                         "state_space_transplant_r_values.png")
         self.assertEqual(len(figure.axes), len(paper_plot.STATE_SPACE_L2_STRENGTHS) + 1)
         self.assertEqual(figure.axes[0].get_title(), "Untrained")
         self.assertEqual(figure.axes[0].get_ylabel(), "R-value")

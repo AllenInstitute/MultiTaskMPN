@@ -113,7 +113,7 @@ class ContextSweepFigureTests(unittest.TestCase):
             return None
         fig = save.call_args.args[0]
         self.addCleanup(paper_plot.plt.close, fig)
-        self.assertEqual(save.call_args.args[1].name, "multitask_state_space_r_vs_context.png")
+        self.assertEqual(save.call_args.args[1].name, "state_space_r_vs_context.png")
         return fig
 
     def test_one_line_per_representation_over_the_lengths_found(self):

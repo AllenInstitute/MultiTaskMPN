@@ -30,6 +30,8 @@ python multiple_task/sibling_fixed_point_analysis.py \
 python multiple_task/sibling_fixed_point_analysis.py \
   --seed 921 --feature L21e4 --families fdgo --method settled_endpoint
 python figures/paper_plot.py --only sibling_cue_interp
+# legend of the alpha ramp that the markers of every rule-cue sweep figure take
+python figures/paper_plot.py --only sibling_alpha_colorscheme
 # the same geometry over every cached run of the cohort, in the full state
 # space, one statistic per figure
 python multiple_task/sibling_cohort.py --feature L21e4
@@ -71,6 +73,8 @@ python figures/paper_plot.py --only state_space_vs_lesion
 python figures/paper_plot.py --only state_space_vs_lesion_seeds
 # rank state-space seeds and plot the best example without clearing other figures
 python figures/paper_plot.py --only state_space_combined
+# the L2 = 1e-4 example alone, hidden state above effective modulation
+python figures/paper_plot.py --only state_space_pca_stacked
 # untrained controls (fresh weights, the config of the selected L2 = 1e-4
 # example run or of any run of its setting; seed 202 on the 2026-10-23
 # caches, printed by paper_plot when no run of the setting has one), one per
@@ -82,6 +86,7 @@ python multiple_task/state_space_shift.py --untrained \
 python multiple_task/state_space_structure.py
 python figures/paper_plot.py --only state_space_combined
 python figures/paper_plot.py --only state_space_category_vs_untrained
+python figures/paper_plot.py --only state_space_category_separation_schematic
 python figures/paper_plot.py --only state_space_rdm
 python figures/paper_plot.py --only state_space_rdm_stats
 python figures/paper_plot.py --only state_space_rdm_stats_vs_l2
@@ -99,6 +104,12 @@ python multiple_task/state_space_transplant.py --evaluation-seed 7 \
   --checkpoint multiple_tasks/savednet_everything_seed202_L21e4+hidden300+batch128+angle.pt
 
 ```
+
+Every figure of the `state_space` mode is saved as `state_space_<figure>.png`
+(`STATE_SPACE_PREFIX` in `paper_plot.py`; with the `_n` suffix when legends
+are on); they carried `multitask_state_space_` until 2026-12-12. The
+`state_space_vs_lesion` figures belong to the `lesion` mode and keep the
+`multitask_` prefix.
 
 The three analysis entry points share a small set of helpers.
 `multiple_task/state_space_evaluation.py` owns checkpoint selection, evaluation
@@ -205,7 +216,7 @@ top-level files first); `run_state_space_pipeline.py` runs it that way.
 The default remains `--steps 1`. With multiple steps, the results pickle gains
 a `timecourse` field per network, including the time step and per-step scatter,
 r and task-label permutation results. Its existing top-level fields and
-`multitask_state_space_dist_angle(_n)` still describe step 1.
+`state_space_dist_angle(_n)` still describe step 1.
 
 For each representation, the context-end distances and task-pair list are
 fixed to their first-step values. Step k compares the local updates
@@ -223,7 +234,7 @@ The window is checked against every task's next epoch boundary and trial
 length; a window crossing into another phase raises an error rather than
 silently changing the analysis.
 
-`multitask_state_space_r_timecourse(_n)` shows r(k), with untrained controls
+`state_space_r_timecourse(_n)` shows r(k), with untrained controls
 and four L2 cohorts, for the same three representations as the original
 scatter: hidden, effective modulation, and effective modulation with linear
 decay removed. Lines are means across networks, shading is sample SD, and
@@ -266,7 +277,7 @@ done
 python figures/paper_plot.py --only state_space_r_vs_context
 ```
 
-`multitask_state_space_r_vs_context(_n)` reads the default directory and
+`state_space_r_vs_context(_n)` reads the default directory and
 every `context*ms/` directory (the length from the entries'
 `fixed_fixation_ms`; a directory with no current entry or with several
 lengths is skipped with a message) and draws, in the layout of the timecourse
@@ -327,20 +338,20 @@ lower triangle of the L2 = `STATE_SPACE_EXAMPLE_L2` cohort's mean W ⊙ M
 matrix, ordered by its tree drawn above it, task labels on their category
 color, the representation and run count in the legend, and the
 "distance / mean distance" color scale as a separate
-`multitask_state_space_rdm_colorbar_eff_mod` figure in the style of
+`state_space_rdm_colorbar_eff_mod` figure in the style of
 `heatmap_colorbar`), `state_space_rdm_stats` (the statistics of that mean
-matrix as two histograms, `multitask_state_space_rdm_stats_eff_mod`: the
+matrix as two histograms, `state_space_rdm_stats_eff_mod`: the
 label-permutation null of its category separation S with the observed S as
 a red line and S and p in the title, and the Spearman correlation between
 every two runs' matrices with the median as a red line; cohort means saved
 without these arrays are skipped), `state_space_rdm_stats_vs_l2` (the same
-two statistics for every L2 cohort, `multitask_state_space_rdm_stats_vs_l2_eff_mod`:
+two statistics for every L2 cohort, `state_space_rdm_stats_vs_l2_eff_mod`:
 S of each cohort's mean matrix, filled when p < 0.05 with the p above it and
 the null 95th percentile as a gray dash, and every run pair's Spearman
 correlation with the cohort median; tick labels count the runs),
 `state_space_rdm_example` (the same drawing of the
 selected single run's W ⊙ M matrix in its own distance units,
-`multitask_state_space_rdm_example_eff_mod` with its own colorbar figure),
+`state_space_rdm_example_eff_mod` with its own colorbar figure),
 and `state_space_category_vs_untrained` (every run's S for the hidden state
 and W ⊙ M per L2 cohort beside the untrained networks, described below).
 The task-vector
@@ -357,7 +368,7 @@ their scores printed when the figures render (the ranking was saved as
 `paper_plot/multitask_state_space_centroid_scores.json` until 2026-11-09);
 missing high-dimensional centers are reported, never replaced with a 2D score.
 The best seed supplies all three PCA example panels, with names breaking ties.
-Each of the three PCA figures (`multitask_state_space_{hidden,mod,eff_mod}.png`,
+Each of the three PCA figures (`state_space_{hidden,mod,eff_mod}.png`,
 `--only state_space_combined`) has three panels: on the left the untrained
 control (titled "Untrained", described below; without its cache the figure
 holds the two trained panels and the command to build it is printed), in
@@ -368,6 +379,15 @@ printed too (formerly `multitask_state_space_centroid_scores_L21e2.json`). The
 panels are separate PCA spaces with their own axes, the trained ones titled
 by their L2, under one color key; a figure is skipped when either trained
 cohort has no analyzed run.
+`--only state_space_pca_stacked` draws a compact view of the selected
+L2 = 1e-4 run alone, `state_space_pca_stacked.png`: its hidden-state panel
+above its effective-modulation panel, at the panel size of the stacked
+rule-cue sweep figures (1.586 in wide and together as tall,
+`_PRO_ANTI_CUE_STACK_BOX_IN`; about one panel of those PCA figures, half
+the height each), so it can stand beside them. The two are separate PCA spaces: each y
+label names its representation, the PC1 label stands under the bottom panel
+only, the ticks carry no numbers, and there is no color key (it is the one
+of the PCA figures).
 
 The Untrained panel of each PCA figure is the same context-end PCA of an
 untrained network (hidden state, M or W ⊙ M), at the trained panels' size
@@ -419,7 +439,7 @@ and task-vector tests as a trained run (`state_space/untrained/state_space_struc
 and stores their summaries under `untrained` in
 `state_space_structure_results.pkl`, apart from `runs` and the L2 `cohorts`,
 which they never enter. `python figures/paper_plot.py --only state_space_category_vs_untrained`
-draws `multitask_state_space_category_vs_untrained.png`: the category
+draws `state_space_category_vs_untrained.png`: the category
 separation S of every run of the four L2 cohorts for the hidden state and
 W ⊙ M, one point per network, filled when its permutation p < 0.05, the range of the runs'
 null 95th percentiles as a gray band and the median as a dash, with an
@@ -430,16 +450,35 @@ networks' (also in the save message). It is skipped, with the
 commands above, until the structure results hold an untrained network of
 that training setting.
 `--only state_space_category_vs_untrained_l2e4` draws a plain version for
-the main cohort, `multitask_state_space_category_vs_untrained_l2e4.png`:
+the main cohort, `state_space_category_vs_untrained_l2e4.png`:
 the untrained networks and the L2 = 1e-4 runs only, the hidden state above
 the effective modulation, drawn like the other grey scatters of the paper
 figures, one grey point per network and the median as a red dash. The two
-stacked panels share the column labels, the y axis and its label, and
-together take the footprint of one panel of the context-end PCA figures
-(`multitask_state_space_eff_mod` and its siblings), so the figure can stand
-beside them. It shows no null band and marks no significance (no filled
+stacked panels share the column labels, the y axis and its label. They have
+the rows of the stacked figures the figure stands beside
+(`state_space_pca_stacked` and the stacked rule-cue sweeps): together
+1.586 in tall (`_PRO_ANTI_CUE_STACK_BOX_IN`) with the same gap, so the rows
+line up, and 1.0 in wide (`_STATE_SPACE_STACK_WIDTH_IN`). The panels carry
+no name of their own (hidden state above, effective modulation below, as
+the PCA stack's y labels say); until 2026-12-12 each named its
+representation inside the axes and the stack was one PCA panel, 1.524 in,
+in height and width. It shows no null band and marks no significance (no filled
 points, no counts under the ticks, no p on the panel); the Mann-Whitney p
 against the untrained networks is still printed in the save message.
+
+`--only state_space_category_separation_schematic` draws a schematic of
+what S measures, `state_space_category_separation_schematic.png`: the 15
+task centers in their category colors in two invented state spaces, on the
+left with positions unrelated to the category (S ≈ 0), on the right with
+the tasks of one category together (S > 0), and a line between every two
+centers of one category, so the lines are the within-category distances.
+It is the one figure of the `state_space` mode that reads no run: the
+positions are synthetic and far more separated than any measured network
+(S = 0.65 on the right, against a median of 0.06 for the trained hidden
+state), so it explains the score and must not be captioned as data; the S
+of the drawn points, from `task_centroid_separation`, is printed in the
+save message. `python figures/cartoon.py --figure separation` writes a
+copy of it to `cartoon_plot/cartoon_category_separation.png`.
 
 Distance-angle regression uses ordinary least squares with a fitted intercept:
 `angle = intercept + slope * distance`. The existing `(r, slope, p)` tuples
@@ -557,7 +596,7 @@ networks of that run's config to `state_space/transplant/untrained/`
 with the marks of the distance-angle untrained entries (`untrained`,
 `init_seed`, `config_source`, `l2_info` None). `python figures/paper_plot.py
 --only state_space_transplant_r_values` draws
-`multitask_state_space_transplant_r_values.png` like `state_space_r_values`:
+`state_space_transplant_r_values.png` like `state_space_r_values`:
 one bar per representation (frozen-M hidden response, full M and W ⊙ M updates; no
 decay-removed bar, the decay term's share is in `step_norms`)
 and L2 cohort with one dot per run, filled when its permutation p < 0.05,
@@ -587,7 +626,14 @@ lines with 8% padding below and 25% above, so columns are not on a shared
 scale) and `3d` the trial lines in the plane against alpha. The legend is a
 separate figure per family and method,
 holding the DMC cluster lines and, for the gradient method, the converged /
-hollow markers (DelayDM endpoint sweeps need none). By default the sweeps
+hollow markers (DelayDM endpoint sweeps need none). The alpha ramp of the
+markers has its own legend, `2inm_alpha_colorscheme.png` (`--only
+sibling_alpha_colorscheme`): the two-task `twotask_alpha_colorscheme` strip
+drawn by the same renderer (`_draw_alpha_colorscheme`) with the alphas of the
+cached sweeps, from "Own rule" (alpha = 0, the cue of the rule whose stimulus
+is held) to "Sibling rule" (alpha = 1). Its ends carry no rule names, so it
+serves the sweep figures of every family, including the MemoryPro /
+MemoryAnti and DelayPro / DelayAnti ones below. By default the sweeps
 draw one trial per stimulus direction instead of all of them, in `2d`, `3d`
 and the `_cue_interp` endpoint overlays (`SIBLING_ONE_TRIAL_PER_STIMULUS`,
 True; `--sibling-one-trial-per-stimulus` states it explicitly).

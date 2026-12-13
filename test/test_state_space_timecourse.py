@@ -241,7 +241,7 @@ class TimecourseFigureTests(unittest.TestCase):
         if save.called:
             fig = save.call_args.args[0]
             self.addCleanup(paper_plot.plt.close, fig)
-            self.assertEqual(save.call_args.args[1].name, "multitask_state_space_r_timecourse.png")
+            self.assertEqual(save.call_args.args[1].name, "state_space_r_timecourse.png")
             return fig
         return None
 

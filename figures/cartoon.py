@@ -15,7 +15,10 @@ ingredients of a richer dynamics), `plot_mouse_shape` (the mouse background silh
 traced from `cartoon_plot/mouse.png` so it can be redrawn, recolored and composed
 with other panels instead of pasted as a bitmap) and `plot_synapse_lesion_schematic`
 (the effective weight of one synapse over a trial, intact and with its modulation
-frozen, the freeze_M intervention).
+frozen, the freeze_M intervention). A fifth, the category separation schematic,
+lives in `paper_plot` with the figure it explains
+(`plot_state_space_category_separation_schematic`, `state_space` mode);
+`--figure separation` writes a copy of it here.
 
 One exception to "synthetic": `plot_synaptic_train_amplitudes` redraws MEASURED
 Allen Synaptic Physiology recordings (extracted by
@@ -36,6 +39,7 @@ Usage:
     python figures/cartoon.py --figure mouse   # just the mouse silhouette
     python figures/cartoon.py --figure synaptic   # measured PSP trains (Fig. 4A layout)
     python figures/cartoon.py --figure lesion     # one synapse with its modulation frozen
+    python figures/cartoon.py --figure separation # paper_plot's category separation schematic
 """
 import argparse
 import json
@@ -970,17 +974,20 @@ def plot_synapse_lesion_schematic(out_dir=OUT_DIR, seed=0):
           extra="  (SYNTHETIC: one synapse, freeze_M)")
 
 
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out-dir", default=str(OUT_DIR),
                        help="Directory to write the cartoons into "
                             f"(default: {OUT_DIR}).")
     parser.add_argument("--figure",
-                       choices=("traces", "fastslow", "mouse", "synaptic", "lesion", "all"),
+                       choices=("traces", "fastslow", "mouse", "synaptic", "lesion",
+                                "separation", "all"),
                        default="all",
                        help="Which cartoon(s) to draw (default: all). 'synaptic' "
                             "is the measured Allen PSP-train figure; 'lesion' the "
-                            "frozen-modulation synapse lesion trace.")
+                            "frozen-modulation synapse lesion trace; 'separation' "
+                            "a copy of paper_plot's category separation schematic.")
     parser.add_argument("--synaptic-data", default=None,
                        help="JSON of per-trial PSP amplitudes for --figure synaptic "
                             "(default: cartoon_plot/biology_fast_synaptic_trial_"
@@ -1025,6 +1032,12 @@ def main():
             plot_mouse_shape(out_dir=args.out_dir, style=style)
     if args.figure in ("lesion", "all"):
         plot_synapse_lesion_schematic(out_dir=args.out_dir, seed=args.seed)
+    if args.figure in ("separation", "all"):
+        # Drawn by paper_plot (state_space mode); this is the copy kept here.
+        out_dir = Path(args.out_dir)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        pp.plot_state_space_category_separation_schematic(
+            out_path=out_dir / "cartoon_category_separation.png")
     if args.figure in ("synaptic", "all"):
         try:
             plot_synaptic_train_amplitudes(out_dir=args.out_dir,

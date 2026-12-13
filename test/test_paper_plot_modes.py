@@ -266,6 +266,7 @@ class PaperPlotModeTests(unittest.TestCase):
     def test_state_space_figures_have_their_own_mode(self):
         expected = {
             "state_space_combined",
+            "state_space_pca_stacked",
             "state_space_dist_angle",
             "state_space_r_values",
             "state_space_r_timecourse",
@@ -277,6 +278,7 @@ class PaperPlotModeTests(unittest.TestCase):
             "state_space_rdm_example",
             "state_space_category_vs_untrained",
             "state_space_category_vs_untrained_l2e4",
+            "state_space_category_separation_schematic",
         }
         self.assertEqual(set(paper_plot.FIGURES_BY_MODE["state_space"]), expected)
         self.assertTrue(expected.isdisjoint(
@@ -411,8 +413,8 @@ class PaperPlotModeTests(unittest.TestCase):
         self.assertEqual(untrained_loader.call_args.args, ("weak_good",))
         self.assertIn("without an untrained panel", output.call_args.args[0])
         self.assertEqual([call.args[3] for call in plot_figure.call_args_list],
-                         ["state_space_hidden.png", "state_space_mod.png",
-                          "state_space_eff_mod.png"])
+                         ["hidden.png", "mod.png",
+                          "eff_mod.png"])
         for call in plot_figure.call_args_list:
             self.assertEqual([title for title, _ in call.args[0]],
                              [r"$L_2 = 10^{-4}$", r"$L_2 = 10^{-2}$"])
@@ -494,9 +496,9 @@ class PaperPlotModeTests(unittest.TestCase):
         self.assertEqual(
             [call.args[1:] for call in plot_figure.call_args_list],
             [
-                ("hidden", "Hidden state", "state_space_hidden.png"),
-                ("mod", "Modulation", "state_space_mod.png"),
-                ("eff_mod", "Eff. modulation", "state_space_eff_mod.png"),
+                ("hidden", "Hidden state", "hidden.png"),
+                ("mod", "Modulation", "mod.png"),
+                ("eff_mod", "Eff. modulation", "eff_mod.png"),
             ],
         )
         # With its cache the untrained control is the first panel of each figure.
@@ -534,11 +536,11 @@ class PaperPlotModeTests(unittest.TestCase):
                     patch.object(paper_plot, "_ensure_out_dir"), \
                     patch.object(paper_plot, "_save_fig") as save_fig:
                 paper_plot._plot_state_space_figure(
-                    panels, "eff_mod", "Eff. modulation", "state_space_eff_mod.png")
+                    panels, "eff_mod", "Eff. modulation", "eff_mod.png")
                 figure = save_fig.call_args.args[0]
                 self.addCleanup(paper_plot.plt.close, figure)
                 self.assertEqual(Path(save_fig.call_args.args[1]).name,
-                                 "multitask_state_space_eff_mod.png")
+                                 "state_space_eff_mod.png")
                 self.assertEqual(tuple(figure.get_size_inches()),
                                  paper_plot._state_space_figsize(len(panels)))
                 # One panel per entry, titled as given (the trained cohorts by
@@ -561,10 +563,81 @@ class PaperPlotModeTests(unittest.TestCase):
                     self.assertAlmostEqual(box.width, box.height, places=2)
                     self.assertGreater(box.width, 1.5)
                     self.assertLess(box.width, 1.75)
-                    # The stacked untrained-vs-trained figure takes about this
-                    # box (tight_layout moves it a little with the tick labels).
-                    self.assertAlmostEqual(box.width, paper_plot._STATE_SPACE_STACK_BOX_IN,
+                    # The stacked state-space figures, which take the panel
+                    # size of the stacked rule-cue sweeps, are about this box
+                    # (tight_layout moves it a little with the tick labels).
+                    self.assertAlmostEqual(box.width, paper_plot._PRO_ANTI_CUE_STACK_BOX_IN,
                                            delta=0.1)
+
+    def test_state_space_pca_stack_draws_hidden_above_eff_mod_at_the_sweep_stack_size(self):
+        rules = ["fdgo", "delaydm1", "dmcgo"]
+        rng = np.random.RandomState(0)
+        data = {
+            "all_rules": rules,
+            "pca_results": {key: {"X_2d": rng.normal(size=(12, 2)),
+                                  "ctx_rule_labels": np.repeat(np.arange(3), 4)}
+                            for key in ("hidden", "mod", "eff_mod")},
+        }
+
+        def draw(selected, cache):
+            with patch.object(paper_plot, "_ensure_out_dir"), \
+                    patch.object(paper_plot, "_load_best_state_space_trial",
+                                 return_value=selected) as select, \
+                    patch.object(paper_plot, "_load_state_space_pca",
+                                 return_value=cache) as load, \
+                    patch.object(paper_plot, "_save_fig") as save_fig, \
+                    patch("builtins.print") as output:
+                paper_plot.plot_state_space_pca_stacked()
+            return select, load, save_fig, output
+
+        select, load, save_fig, _ = draw(("selected", 0.5, {}), data)
+        figure = save_fig.call_args.args[0]
+        self.addCleanup(paper_plot.plt.close, figure)
+        self.assertEqual(Path(save_fig.call_args.args[1]).name, "state_space_pca_stacked.png")
+        # the example run of the main cohort, named in the save message
+        select.assert_called_once_with(paper_plot.STATE_SPACE_EXAMPLE_L2)
+        load.assert_called_once_with("selected")
+        self.assertIn("selected", save_fig.call_args.kwargs["extra"])
+        # the hidden state above the effective modulation, each named in its
+        # y label; one PC1 label under the stack, no title and no color key
+        top, bottom = figure.axes
+        self.assertEqual([axis.get_ylabel() for axis in figure.axes],
+                         ["Hidden state\nPC2", "Eff. modulation\nPC2"])
+        self.assertEqual([axis.get_xlabel() for axis in figure.axes], ["", "PC1"])
+        self.assertEqual([axis.get_title() for axis in figure.axes], ["", ""])
+        self.assertEqual(len(figure.legends), 0)
+        for axis, key in ((top, "hidden"), (bottom, "eff_mod")):
+            # the panel's own PCA, one collection per task in the task's color
+            np.testing.assert_allclose(
+                np.concatenate([collection.get_offsets() for collection in axis.collections]),
+                data["pca_results"][key]["X_2d"])
+            self.assertEqual(
+                [tuple(collection.get_facecolor()[0][:3]) for collection in axis.collections],
+                [paper_plot.mpl.colors.to_rgb(paper_plot._RULE_MOTIF[rule][1])
+                 for rule in rules])
+        # ticks without numbers: the PC units are arbitrary
+        figure.canvas.draw()
+        for axis in figure.axes:
+            self.assertFalse(any(label.get_visible() for label in
+                                 axis.get_xticklabels() + axis.get_yticklabels()))
+        # the panels of the stacked rule-cue sweep figures, so the two stand
+        # side by side: as wide each, as tall from the bottom of one to the
+        # top of the other
+        side = paper_plot._PRO_ANTI_CUE_STACK_BOX_IN
+        gap = paper_plot._PRO_ANTI_CUE_STACK_GAP_IN
+        boxes = [axis.get_window_extent().transformed(figure.dpi_scale_trans.inverted())
+                 for axis in (top, bottom)]
+        np.testing.assert_allclose([box.width for box in boxes], side, atol=1e-6)
+        np.testing.assert_allclose([box.height for box in boxes], (side - gap) / 2, atol=1e-6)
+        np.testing.assert_allclose(boxes[0].y1 - boxes[1].y0, side, atol=1e-6)
+        self.assertIs(paper_plot.FIGURES_BY_MODE["state_space"]["state_space_pca_stacked"],
+                      paper_plot.plot_state_space_pca_stacked)
+        # skipped, with a message, without an analyzed run or its PCA cache
+        for selected, cache in ((None, data), (("selected", 0.5, {}), None)):
+            _, _, save_fig, output = draw(selected, cache)
+            save_fig.assert_not_called()
+            self.assertTrue(any("Skipped" in str(call.args[0])
+                                for call in output.call_args_list))
 
     @staticmethod
     def _untrained_cache(untrained=True):
@@ -762,8 +835,8 @@ class PaperPlotModeTests(unittest.TestCase):
         loader.assert_called_once_with("selected")
         # Effective modulation only, followed by its own colorbar figure.
         self.assertEqual([Path(call.args[1]).name for call in save_fig.call_args_list],
-                         ["multitask_state_space_rdm_example_eff_mod.png",
-                          "multitask_state_space_rdm_example_colorbar_eff_mod.png"])
+                         ["state_space_rdm_example_eff_mod.png",
+                          "state_space_rdm_example_colorbar_eff_mod.png"])
         figure = save_fig.call_args_list[0].args[0]
         for call in save_fig.call_args_list:
             self.addCleanup(paper_plot.plt.close, call.args[0])
@@ -812,8 +885,8 @@ class PaperPlotModeTests(unittest.TestCase):
             paper_plot.plot_state_space_rdm()
         selector.assert_not_called()                    # the cohort mean needs no example run
         self.assertEqual([Path(call.args[1]).name for call in save_fig.call_args_list],
-                         ["multitask_state_space_rdm_eff_mod.png",
-                          "multitask_state_space_rdm_colorbar_eff_mod.png"])
+                         ["state_space_rdm_eff_mod.png",
+                          "state_space_rdm_colorbar_eff_mod.png"])
         for call in save_fig.call_args_list:
             self.addCleanup(paper_plot.plt.close, call.args[0])
         figure = save_fig.call_args_list[0].args[0]
@@ -860,7 +933,7 @@ class PaperPlotModeTests(unittest.TestCase):
         figure = save_fig.call_args.args[0]
         self.addCleanup(paper_plot.plt.close, figure)
         self.assertEqual(Path(save_fig.call_args.args[1]).name,
-                         "multitask_state_space_rdm_stats_eff_mod.png")
+                         "state_space_rdm_stats_eff_mod.png")
         null_axis, rho_axis = figure.axes
         self.assertEqual(null_axis.get_title(), "S = 0.420, p < 0.001")
         self.assertEqual(rho_axis.get_title(), r"median $\rho$ = 0.91")
@@ -916,7 +989,7 @@ class PaperPlotModeTests(unittest.TestCase):
         figure = save_fig.call_args.args[0]
         self.addCleanup(paper_plot.plt.close, figure)
         self.assertEqual(Path(save_fig.call_args.args[1]).name,
-                         "multitask_state_space_rdm_stats_vs_l2_eff_mod.png")
+                         "state_space_rdm_stats_vs_l2_eff_mod.png")
         s_axis, rho_axis = figure.axes
         for axis in (s_axis, rho_axis):
             np.testing.assert_allclose(axis.get_xticks(), [0, 1, 2, 3])
@@ -1063,12 +1136,12 @@ class PaperPlotModeTests(unittest.TestCase):
         figure = save_fig.call_args.args[0]
         self.addCleanup(paper_plot.plt.close, figure)
         self.assertEqual(Path(save_fig.call_args.args[1]).name,
-                         "multitask_state_space_category_vs_untrained_l2e4.png")
-        # the hidden state above the effective modulation, each named inside
-        # its axes; no panel titles
+                         "state_space_category_vs_untrained_l2e4.png")
+        # the hidden state above the effective modulation (the order of the
+        # save message, checked below); the panels carry no name, inside the
+        # axes or as a title
         top, bottom = figure.axes
-        self.assertEqual([axis.texts[0].get_text() for axis in figure.axes],
-                         ["Hidden state", "Eff. modulation"])
+        self.assertEqual([len(axis.texts) for axis in figure.axes], [0, 0])
         self.assertEqual([axis.get_title() for axis in figure.axes], ["", ""])
         grey = paper_plot.mpl.colors.to_rgb(paper_plot._LESION_POINT_COLOR)
         for axis in figure.axes:
@@ -1093,7 +1166,6 @@ class PaperPlotModeTests(unittest.TestCase):
             np.testing.assert_allclose(
                 [collection.get_segments()[0][0][1] for collection in medians], [0.001, 0.2])
             self.assertEqual(len(axis.collections), len(points) + len(medians))
-            self.assertEqual(len(axis.texts), 1)
             self.assertFalse(any(np.allclose(line.get_xdata(), [0.75, 0.75])
                                  for line in axis.lines))
         # shared axes: the column labels under the bottom panel only, one y
@@ -1109,13 +1181,23 @@ class PaperPlotModeTests(unittest.TestCase):
         # sparse round ticks: at most two intervals on the short panels
         low, high = top.get_ylim()
         self.assertLessEqual(len([tick for tick in top.get_yticks() if low <= tick <= high]), 3)
-        # together the two panels take one panel of the context-end PCA
-        # figures: its width each, its height from the bottom of one to the
-        # top of the other
-        side, gap = paper_plot._STATE_SPACE_STACK_BOX_IN, paper_plot._STATE_SPACE_STACK_GAP_IN
+        # the rows of the stacked figures it stands beside (the PCA stack and
+        # the stacked rule-cue sweeps): together as tall, from the bottom of
+        # one panel to the top of the other, and narrower
+        side = paper_plot._PRO_ANTI_CUE_STACK_BOX_IN
+        gap = paper_plot._PRO_ANTI_CUE_STACK_GAP_IN
+        panel_width = paper_plot._STATE_SPACE_STACK_WIDTH_IN
+        self.assertLess(panel_width, side)
         boxes = [axis.get_window_extent().transformed(figure.dpi_scale_trans.inverted())
                  for axis in (top, bottom)]
-        np.testing.assert_allclose([box.width for box in boxes], side, atol=1e-6)
+        np.testing.assert_allclose([box.width for box in boxes], panel_width, atol=1e-6)
+        # the columns keep just the room their labels need on each side
+        pad = paper_plot._STATE_SPACE_STACK_XPAD
+        np.testing.assert_allclose(top.get_xlim(), (-pad, 1 + pad))
+        # the legend ends at the panels' right edge
+        legend_box = figure.legends[0].get_window_extent().transformed(
+            figure.dpi_scale_trans.inverted())
+        np.testing.assert_allclose(legend_box.x1, boxes[0].x1, atol=1e-6)
         np.testing.assert_allclose([box.height for box in boxes], (side - gap) / 2, atol=1e-6)
         np.testing.assert_allclose(boxes[0].y1 - boxes[1].y0, side, atol=1e-6)
         np.testing.assert_allclose(boxes[0].x0, boxes[1].x0, atol=1e-6)
@@ -1143,7 +1225,7 @@ class PaperPlotModeTests(unittest.TestCase):
         figure = save_fig.call_args.args[0]
         self.addCleanup(paper_plot.plt.close, figure)
         self.assertEqual(Path(save_fig.call_args.args[1]).name,
-                         "multitask_state_space_category_vs_untrained.png")
+                         "state_space_category_vs_untrained.png")
         self.assertEqual([axis.get_title() for axis in figure.axes],
                          ["Hidden state", "Eff. modulation"])
         for axis in figure.axes:

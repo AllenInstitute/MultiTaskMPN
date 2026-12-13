@@ -53,6 +53,7 @@ Usage:
 import json
 import pickle
 import re
+from itertools import combinations
 
 import numpy as np
 import matplotlib as mpl
@@ -692,6 +693,18 @@ TWO_IN_MULTIPLE_PREFIX = "2inm"
 def _two_in_multiple_out(name):
     """OUT_DIR path for a figure of the `two_in_multiple` mode, with the shared `2inm_` prefix."""
     return OUT_DIR / f"{TWO_IN_MULTIPLE_PREFIX}_{name}"
+
+
+# The same for the figures of the `state_space` mode: each is named through
+# `_state_space_out` and starts with `state_space_` (`multitask_state_space_`
+# until 2026-12-12). The `state_space_vs_lesion` figures belong to the
+# `lesion` mode and keep the `multitask_` prefix.
+STATE_SPACE_PREFIX = "state_space"
+
+
+def _state_space_out(name):
+    """OUT_DIR path for a figure of the `state_space` mode, with the shared `state_space_` prefix."""
+    return OUT_DIR / f"{STATE_SPACE_PREFIX}_{name}"
 
 
 # The same for the PRETRAINING figures: every figure of the `pretraining` mode
@@ -3052,7 +3065,7 @@ def _plot_state_space_figure(panels, key, ylabel_prefix, out_name):
         _draw_state_space_panel(ax, data, key, ylabel_prefix if index == 0 else None)
         ax.set_title(title, fontsize=8, pad=4)
     _state_space_figure_legend(fig, _state_space_legend_handles(), ncol=3, top=0.88)
-    _save_fig(fig, _multitask_out(out_name))
+    _save_fig(fig, _state_space_out(out_name))
 
 
 def plot_state_space_combined():
@@ -3060,9 +3073,9 @@ def plot_state_space_combined():
     Figures: context-end PCA colored by task category — hidden state, raw
     modulation and effective modulation, as THREE figures of up to three
     panels each:
-      multitask_state_space_hidden.png
-      multitask_state_space_mod.png
-      multitask_state_space_eff_mod.png
+      state_space_hidden.png
+      state_space_mod.png
+      state_space_eff_mod.png
 
     From the left: the untrained control, when its PCA cache exists; the
     run of the L2 = STATE_SPACE_EXAMPLE_L2 cohort with the best
@@ -3115,7 +3128,7 @@ def plot_state_space_combined():
         panels.insert(0, ("Untrained", untrained))
 
     for key, ylabel_prefix in _STATE_SPACE_PCA_REPRESENTATIONS:
-        _plot_state_space_figure(panels, key, ylabel_prefix, f"state_space_{key}.png")
+        _plot_state_space_figure(panels, key, ylabel_prefix, f"{key}.png")
 
 
 # Untrained control of the PCA figures: state_space_shift.py --untrained
@@ -3478,7 +3491,7 @@ def _draw_r_value_panel(ax, runs, title, jitter, bars=_STATE_SPACE_R_BARS, tests
 
 def plot_state_space_r_values():
     """
-    Figure: multitask_state_space_r_values.png — the distance-angle r of every
+    Figure: state_space_r_values.png — the distance-angle r of every
     analyzed run, one panel per L2 strength and one bar per representation:
     hidden state, raw modulation and effective modulation with the full first
     step, then (hatched, same colors) the two modulation representations with
@@ -3530,7 +3543,7 @@ def plot_state_space_r_values():
     ]
     _state_space_figure_legend(fig, handles + _r_value_test_legend_handles(tests), ncol=3,
                                top=0.88)
-    _save_fig(fig, _multitask_out("state_space_r_values.png"),
+    _save_fig(fig, _state_space_out("r_values.png"),
               extra=_r_value_test_summary(tests, _STATE_SPACE_R_BARS))
 
 
@@ -3560,7 +3573,7 @@ def _transplant_untrained_command(aname, init_seeds=(STATE_SPACE_UNTRAINED_INIT_
 
 def plot_state_space_transplant_r_values():
     """
-    Figure: multitask_state_space_transplant_r_values.png — the r of the
+    Figure: state_space_transplant_r_values.png — the r of the
     modulation transplant experiment (multiple_task/state_space_transplant.py)
     of every analyzed run, laid out as plot_state_space_r_values: one panel
     per L2 strength, preceded by an "Untrained" panel when the untrained
@@ -3608,7 +3621,7 @@ def plot_state_space_transplant_r_values():
     ]
     _state_space_figure_legend(fig, handles + _r_value_test_legend_handles(tests), ncol=2,
                                top=0.88)
-    _save_fig(fig, _multitask_out("state_space_transplant_r_values.png"),
+    _save_fig(fig, _state_space_out("transplant_r_values.png"),
               extra=_r_value_test_summary(tests, _STATE_SPACE_TRANSPLANT_BARS))
 
 
@@ -3778,7 +3791,7 @@ def plot_state_space_r_timecourse():
                                 label=label.replace("\n", " "))
                for _, label, color, decay_removed in lines]
     _state_space_figure_legend(fig, handles, top=0.9)
-    _save_fig(fig, _multitask_out("state_space_r_timecourse.png"))
+    _save_fig(fig, _state_space_out("r_timecourse.png"))
 
 
 # Context-length sweep: state_space_shift.py --context-ms writes every
@@ -3823,7 +3836,7 @@ def _context_untrained_command(length, directory):
 
 def plot_state_space_r_vs_context():
     """
-    Figure: multitask_state_space_r_vs_context.png — the distance-angle r
+    Figure: state_space_r_vs_context.png — the distance-angle r
     against the Context length of the evaluation trials: the default
     state-space directory (FIXED_FIXATION_MS) and every context<ms>ms/
     directory that state_space_shift.py --context-ms wrote, in the layout
@@ -3886,13 +3899,13 @@ def plot_state_space_r_vs_context():
                                 label=label.replace("\n", " "))
                for _, label, color, decay_removed in _STATE_SPACE_R_BARS]
     _state_space_figure_legend(fig, handles, top=0.9)
-    _save_fig(fig, _multitask_out("state_space_r_vs_context.png"),
+    _save_fig(fig, _state_space_out("r_vs_context.png"),
               extra=f" (Context lengths {', '.join(f'{length:g}' for length in lengths)} ms)")
 
 
 def plot_state_space_dist_angle():
     """
-    Figure: multitask_state_space_dist_angle.png — initial-condition distance
+    Figure: state_space_dist_angle.png — initial-condition distance
     vs first-step trajectory angle for the automatically selected L2=1e-4
     state-space trial with the best task-center separation in full
     effective-modulation space; the per-task-pair scatter that the R-value
@@ -3950,7 +3963,7 @@ def plot_state_space_dist_angle():
         note = (f"  (eff_mod decay term / full step = "
                 f"{norms['decay_term'] / norms['full_step']:.3f})")
     fig.tight_layout()
-    _save_fig(fig, _multitask_out("state_space_dist_angle.png"), extra=note)
+    _save_fig(fig, _state_space_out("dist_angle.png"), extra=note)
 
 
 # ─── Figure: State space structure (task distance matrices, category test) ──
@@ -4073,13 +4086,13 @@ def _plot_state_space_rdm_panel(rules, entry, legend_text, out_name, colorbar_na
     _legend(ax_tree, [_invisible_legend_handle()], [legend_text], handlelength=0,
             handletextpad=0, loc="lower left", bbox_to_anchor=(0.0, 1.0), borderaxespad=0.0,
             fontsize=6, frameon=False)
-    _save_fig(fig, _multitask_out(out_name),
+    _save_fig(fig, _state_space_out(out_name),
               extra=f"  ({key}: S = {separation['score']:.4f}, "
                     f"{_permutation_p_text(separation['p_value'])})")
     # Each representation has its own distance scale, so each exports its own
     # bar, at the size and placement of plot_multitask_heatmap_colorbar.
     _save_standalone_colorbar(
-        _multitask_out(colorbar_name), cmap=_MULTITASK_HEATMAP_CMAP, vmin=0.0, vmax=vmax,
+        _state_space_out(colorbar_name), cmap=_MULTITASK_HEATMAP_CMAP, vmin=0.0, vmax=vmax,
         ticks=[0.0, vmax], ticklabels=["0", f"{vmax:.1f}"], label=colorbar_label,
         orientation="horizontal", figsize=(1.9, 0.62), rect=(0.05, 0.62, 0.90, 0.24),
         labelsize=8, label_fontsize=8)
@@ -4105,7 +4118,7 @@ def plot_state_space_rdm():
     Figure: the mean 15 x 15 distance matrix between the full-dimensional
     context-end effective-modulation (W * M) task centroids over every run of
     the L2 = STATE_SPACE_EXAMPLE_L2 cohort:
-      multitask_state_space_rdm_eff_mod.png
+      state_space_rdm_eff_mod.png
 
     Each run's matrix is divided by its mean task-pair distance before
     averaging (state_space_structure.py), so the scale is "distance / mean
@@ -4118,7 +4131,7 @@ def plot_state_space_rdm():
     seed-to-seed Spearman correlation of the runs' matrices are drawn by
     plot_state_space_rdm_stats (and printed with the save message). Each
     representation's color scale is exported as a separate colorbar figure
-    (multitask_state_space_rdm_colorbar_{key}.png) in the style of the
+    (state_space_rdm_colorbar_{key}.png) in the style of the
     task-variance heatmap colorbar. The single selected run's matrix is
     plot_state_space_rdm_example.
     """
@@ -4137,8 +4150,8 @@ def plot_state_space_rdm():
         text = (f"{title}, mean of {cohort['n_runs']} runs at "
                 f"{_l2_panel_title(STATE_SPACE_EXAMPLE_L2)}")
         _plot_state_space_rdm_panel(cohort["all_rules"], entry, text,
-                                    f"state_space_rdm_{key}.png",
-                                    f"state_space_rdm_colorbar_{key}.png",
+                                    f"rdm_{key}.png",
+                                    f"rdm_colorbar_{key}.png",
                                     "Distance / mean distance", key)
 
 
@@ -4154,7 +4167,7 @@ def plot_state_space_rdm_stats():
     """
     Figure: the statistics behind the cohort-mean RDM (plot_state_space_rdm)
     of the L2 = STATE_SPACE_EXAMPLE_L2 cohort, as two histograms:
-      multitask_state_space_rdm_stats_eff_mod.png
+      state_space_rdm_stats_eff_mod.png
 
     Left: the label-permutation null of the category separation S of the
     mean matrix (one count per permutation, gray) with the observed S as a
@@ -4205,7 +4218,7 @@ def plot_state_space_rdm_stats():
             ax.spines[["top", "right"]].set_visible(False)
             ax.tick_params(labelsize=7)
         fig.tight_layout()
-        _save_fig(fig, _multitask_out(f"state_space_rdm_stats_{key}.png"),
+        _save_fig(fig, _state_space_out(f"rdm_stats_{key}.png"),
                   extra=(f"  ({title}, {cohort_text}: S = {separation['score']:.4f}, {p_text}; "
                          rf"{pairwise.size} run pairs, Spearman $\rho$ median "
                          f"{consistency['median']:.3f} ({consistency['min']:.2f} to "
@@ -4243,7 +4256,7 @@ def plot_state_space_rdm_stats_vs_l2():
     Figure: the statistics of the cohort-mean RDM (plot_state_space_rdm_stats)
     across the L2 cohorts (STATE_SPACE_L2_STRENGTHS), for the effective
     modulation:
-      multitask_state_space_rdm_stats_vs_l2_eff_mod.png
+      state_space_rdm_stats_vs_l2_eff_mod.png
 
     Left: the category separation S of each cohort's mean task distance
     matrix, filled when its one-sided label-permutation p is below 0.05 and
@@ -4310,7 +4323,7 @@ def plot_state_space_rdm_stats_vs_l2():
                                   label="median over run pairs")
         _state_space_figure_legend(fig, _significance_legend_handles() + [band, pair, median],
                                    ncol=3, top=0.86)
-        _save_fig(fig, _multitask_out(f"state_space_rdm_stats_vs_l2_{key}.png"),
+        _save_fig(fig, _state_space_out(f"rdm_stats_vs_l2_{key}.png"),
                   extra="  " + "; ".join(summaries))
 
 
@@ -4319,11 +4332,11 @@ def plot_state_space_rdm_example():
     Figure: the 15 x 15 Euclidean distance matrix between the full-dimensional
     context-end effective-modulation task centroids of the automatically
     selected state-space trial (the run of the PCA and distance-angle figures):
-      multitask_state_space_rdm_example_eff_mod.png
+      state_space_rdm_example_eff_mod.png
 
     Drawn like plot_state_space_rdm (lower triangle, tree-ordered, labels on
     their category color, separate colorbar figures
-    multitask_state_space_rdm_example_colorbar_{key}.png) but from the
+    state_space_rdm_example_colorbar_{key}.png) but from the
     per-run cache in the run's own distance units, with that run's saved
     category separation S and permutation p in the legend.
     """
@@ -4346,8 +4359,8 @@ def plot_state_space_rdm_example():
         text = (f"{title}: S = {separation['score']:.3f}, "
                 f"{_permutation_p_text(separation['p_value'])}")
         _plot_state_space_rdm_panel(structure["all_rules"], entry, text,
-                                    f"state_space_rdm_example_{key}.png",
-                                    f"state_space_rdm_example_colorbar_{key}.png",
+                                    f"rdm_example_{key}.png",
+                                    f"rdm_example_colorbar_{key}.png",
                                     "Centroid distance", key)
 
 
@@ -4448,7 +4461,7 @@ def _plot_separation_columns(columns, positions, figsize, out_name, divider=None
     median = mpl.lines.Line2D([], [], color=_TREND_LINE_COLOR, linewidth=1.8,
                               label="median over runs")
     _state_space_figure_legend(fig, _significance_legend_handles() + [band, median])
-    _save_fig(fig, _multitask_out(out_name), extra="  " + "; ".join(summaries))
+    _save_fig(fig, _state_space_out(out_name), extra="  " + "; ".join(summaries))
 
 
 def _untrained_structure_entries(combined, aname):
@@ -4497,7 +4510,7 @@ def _category_vs_untrained_columns(strengths):
 
 def plot_state_space_category_vs_untrained():
     """
-    Figure: multitask_state_space_category_vs_untrained.png — the category
+    Figure: state_space_category_vs_untrained.png — the category
     separation S of untrained networks beside the trained runs of every L2
     cohort (STATE_SPACE_L2_STRENGTHS), for the hidden state and the
     effective modulation W * M.
@@ -4526,27 +4539,32 @@ def plot_state_space_category_vs_untrained():
     # The untrained column sits one and a half steps left of the first cohort.
     positions = np.array([0.0] + [1.5 + index for index in range(len(STATE_SPACE_L2_STRENGTHS))])
     _plot_separation_columns(columns, positions, figsize=(5.6, 2.4),
-                             out_name="state_space_category_vs_untrained.png", divider=0.75,
+                             out_name="category_vs_untrained.png", divider=0.75,
                              reference=0)
 
 
 # The plain untrained-vs-trained figure: the hidden state above the effective
-# modulation, in the footprint of ONE panel of the context-end PCA figures
-# (multitask_state_space_{hidden,mod,eff_mod}), so it can stand beside them.
-# _STATE_SPACE_STACK_BOX_IN is the side of that panel's square axes box as
-# rendered on 2026-11-16 (tight_layout sets it, so it moves by a few
-# hundredths of an inch with the tick labels; test_paper_plot_modes checks
-# the two stay within 0.1 in): the two panels are as wide and share its
-# height, less the gap between them. The margins hold the shared y label, the tick labels and the legend;
-# the saved image is cropped to its content.
-_STATE_SPACE_STACK_BOX_IN = 1.524
-_STATE_SPACE_STACK_GAP_IN = 0.12
+# modulation, with the rows of the stacked figures it stands beside (the PCA
+# stack below and the stacked rule-cue sweeps,
+# plot_multitask_memory_cue_interp_stacked): two panels that together are
+# _PRO_ANTI_CUE_STACK_BOX_IN tall, less _PRO_ANTI_CUE_STACK_GAP_IN between
+# them, so its rows line up with theirs. The panels carry no name of their
+# own; the PCA stack's y labels name the rows. (Until 2026-12-12 the stack
+# was one panel of the PCA figures, 1.524 in, in height and width, and each
+# panel named its representation inside the axes.) The panels are
+# _STATE_SPACE_STACK_WIDTH_IN wide, which two columns of points fill;
+# _STATE_SPACE_STACK_XPAD is the room, in column steps, left of the first
+# column and right of the last, just enough for the two column labels to
+# stand side by side at this width. The margins hold the shared y label, the
+# tick labels and the legend; the saved image is cropped to its content.
+_STATE_SPACE_STACK_WIDTH_IN = 1.0
+_STATE_SPACE_STACK_XPAD = 0.45
 _STATE_SPACE_STACK_MARGINS_IN = dict(left=0.62, right=0.06, bottom=0.28, top=0.26)
 
 
 def plot_state_space_category_vs_untrained_l2e4():
     """
-    Figure: multitask_state_space_category_vs_untrained_l2e4.png — the
+    Figure: state_space_category_vs_untrained_l2e4.png — the
     category separation S of the untrained networks beside the trained runs
     of the main cohort, L2 = STATE_SPACE_EXAMPLE_L2 (1e-4, the cohort of the
     example run whose config the untrained networks are built from), for the
@@ -4557,9 +4575,10 @@ def plot_state_space_category_vs_untrained_l2e4():
     (_LESION_POINT_COLOR, none marked by its own permutation test) and the
     median over networks as the red dash. The two panels are stacked and
     share the column labels (under the bottom panel), the y axis and its one
-    label; each names its representation inside the axes. Together they
-    take the footprint of one panel of the context-end PCA figures
-    (_STATE_SPACE_STACK_BOX_IN). The figure leaves out the five-column
+    label; they carry no name of their own. Together they are as tall as
+    the panels of the stacked figures (_PRO_ANTI_CUE_STACK_BOX_IN; the PCA
+    stack, plot_state_space_pca_stacked, names the same two rows in its y
+    labels) and narrower (_STATE_SPACE_STACK_WIDTH_IN). The figure leaves out the five-column
     figure's other three cohorts, its null bands, its per-network
     significance (filled points, counts under the ticks) and the
     Mann-Whitney p on the panel; that p is still printed in the save
@@ -4570,19 +4589,20 @@ def plot_state_space_category_vs_untrained_l2e4():
         return
     labels = ["Untrained", rf"$L_2 = {_l2_tick_label(STATE_SPACE_EXAMPLE_L2).strip('$')}$"]
     positions = np.arange(len(columns), dtype=float)
-    box, gap, margins = (_STATE_SPACE_STACK_BOX_IN, _STATE_SPACE_STACK_GAP_IN,
+    box, gap, margins = (_PRO_ANTI_CUE_STACK_BOX_IN, _PRO_ANTI_CUE_STACK_GAP_IN,
                          _STATE_SPACE_STACK_MARGINS_IN)
+    panel_width = _STATE_SPACE_STACK_WIDTH_IN
     n_panels = len(_STATE_SPACE_STRUCTURE_PANELS)
     panel_height = (box - gap * (n_panels - 1)) / n_panels
-    width = margins["left"] + box + margins["right"]
+    width = margins["left"] + panel_width + margins["right"]
     height = margins["bottom"] + box + margins["top"]
     fig = plt.figure(figsize=(width, height))
     axes, summaries = [], []
-    for index, (key, title) in enumerate(_STATE_SPACE_STRUCTURE_PANELS):
+    for index, (key, _) in enumerate(_STATE_SPACE_STRUCTURE_PANELS):
         below = n_panels - 1 - index
         ax = fig.add_axes([margins["left"] / width,
                            (margins["bottom"] + below * (panel_height + gap)) / height,
-                           box / width, panel_height / height],
+                           panel_width / width, panel_height / height],
                           sharey=axes[0] if axes else None)
         axes.append(ax)
         ax.axhline(0.0, color="0.6", linewidth=0.6, zorder=1)
@@ -4602,13 +4622,11 @@ def plot_state_space_category_vs_untrained_l2e4():
             + f"; Mann-Whitney {_short_p(_mann_whitney_p(scores[1], scores[0]))}")
         ax.set_xticks(positions)
         ax.set_xticklabels(labels, fontsize=7)
-        ax.set_xlim(positions[0] - 0.6, positions[-1] + 0.6)
+        ax.set_xlim(positions[0] - _STATE_SPACE_STACK_XPAD,
+                    positions[-1] + _STATE_SPACE_STACK_XPAD)
         ax.tick_params(axis="x", labelbottom=below == 0)
         ax.tick_params(axis="y", labelsize=7)
         ax.spines[["top", "right"]].set_visible(False)
-        # The representation, inside the axes above the untrained column,
-        # whose points sit at zero.
-        ax.text(0.03, 0.97, title, transform=ax.transAxes, ha="left", va="top", fontsize=7)
     # Round ticks on the shared axis, at most two intervals: the short
     # panels read better with 0 and 0.1 than with 0.05 between them.
     axes[0].yaxis.set_major_locator(mticker.MaxNLocator(2, steps=[1, 2, 5, 10]))
@@ -4619,12 +4637,203 @@ def plot_state_space_category_vs_untrained_l2e4():
     if SHOW_LEGEND:
         median = mpl.lines.Line2D([], [], color=_TREND_LINE_COLOR, linewidth=1.8,
                                   label="median over networks")
-        fig.legend(handles=[median], loc="lower left", frameon=False, fontsize=6,
+        # Flush with the panels' right edge: the entry is wider than a panel,
+        # so it reaches left over the tick labels instead of widening the image.
+        fig.legend(handles=[median], loc="lower right", frameon=False, fontsize=6,
                    handletextpad=0.4, borderaxespad=0.0,
-                   bbox_to_anchor=(margins["left"] / width,
+                   bbox_to_anchor=((margins["left"] + panel_width) / width,
                                    (margins["bottom"] + box + 0.05) / height))
-    _save_fig(fig, _multitask_out("state_space_category_vs_untrained_l2e4.png"),
+    _save_fig(fig, _state_space_out("category_vs_untrained_l2e4.png"),
               extra="  " + "; ".join(summaries))
+
+
+# The category separation schematic: what the S of the two category figures
+# above measures. S = (between - within) / (between + within), `within` the
+# mean distance between the centers of two tasks of one category and
+# `between` the mean distance between two tasks of different categories
+# (task_centroid_separation). The schematic draws the two cases those
+# figures set side by side: task centers whose position has nothing to do
+# with their category (S near 0) and centers grouped by category (S above
+# 0). A line joins every two centers of one category, so the lines ARE the
+# within-category distances: long and crossing on the left, short on the
+# right. The POSITIONS ARE INVENTED and fixed (the right panel separates far
+# more than any measured network), so the figure explains the score and must
+# not be captioned as data; the tasks, their categories and colors are the
+# paper's (_RULE_MOTIF), and S of the drawn points is printed in the save
+# message.
+_SEPARATION_SCHEMATIC_PANEL_IN = 1.0        # side of one square panel
+_SEPARATION_SCHEMATIC_GAP_IN = 0.2
+_SEPARATION_SCHEMATIC_MARGINS_IN = dict(left=0.06, right=0.06, bottom=0.24, top=0.4)
+_SEPARATION_SCHEMATIC_LIMIT = 1.5           # both panels span +-this
+_SEPARATION_SCHEMATIC_MEMBER_SPREAD = 0.11  # x sqrt(category size) = its radius, grouped panel
+_SEPARATION_SCHEMATIC_MIXED_RADIUS = 1.25   # disc the mixed panel's centers fill
+# Which shuffle of the category labels the mixed panel draws: one whose S is
+# near 0, as its title says (test_state_space_separation_schematic pins it).
+_SEPARATION_SCHEMATIC_MIXED_SEED = 37
+_SEPARATION_SCHEMATIC_PANELS = (("mixed", r"$S \approx 0$", "Categories mixed"),
+                                ("grouped", r"$S > 0$", "Categories apart"))
+_SEPARATION_SCHEMATIC_KEY_COLOR = "0.45"
+
+
+def _separation_schematic_categories():
+    """The category color of each of the paper's tasks, the tasks of one
+    category adjacent (the color is the category id, as in
+    state_space_structure.py)."""
+    colors = [color for _, color in _RULE_MOTIF.values()]
+    return sorted(colors, key=list(dict.fromkeys(colors)).index)
+
+
+def _separation_schematic_centers(categories, seed=_SEPARATION_SCHEMATIC_MIXED_SEED):
+    """Invented 2D task centers of the two panels, one row per entry of
+    `categories`: "grouped" puts each category's tasks around its own point
+    of a ring, "mixed" spreads the tasks evenly over the same area in an
+    order (`seed`) unrelated to their category."""
+    rng = np.random.RandomState(seed)
+    n_tasks = len(categories)
+    names = list(dict.fromkeys(categories))
+    grouped = np.empty((n_tasks, 2))
+    for index, name in enumerate(names):
+        members = np.flatnonzero([category == name for category in categories])
+        ring = 2 * np.pi * (index + 0.25) / len(names)
+        around = 2 * np.pi * (np.arange(members.size) / members.size + rng.rand())
+        radius = _SEPARATION_SCHEMATIC_MEMBER_SPREAD * np.sqrt(members.size)
+        grouped[members] = (np.array([np.cos(ring), np.sin(ring)])
+                            + radius * np.column_stack([np.cos(around), np.sin(around)]))
+    # A sunflower spiral: evenly spread points, none on top of another.
+    steps = np.arange(n_tasks)
+    spiral_radius = _SEPARATION_SCHEMATIC_MIXED_RADIUS * np.sqrt((steps + 0.5) / n_tasks)
+    spiral_angle = steps * np.pi * (3.0 - np.sqrt(5.0))
+    spiral = spiral_radius[:, None] * np.column_stack([np.cos(spiral_angle),
+                                                       np.sin(spiral_angle)])
+    return {"mixed": spiral[rng.permutation(n_tasks)], "grouped": grouped}
+
+
+def _draw_separation_schematic_panel(ax, points, categories):
+    """The task centers colored by category, and a line between every two
+    centers of one category (the within-category distances)."""
+    for name in dict.fromkeys(categories):
+        members = points[[category == name for category in categories]]
+        for first, second in combinations(members, 2):
+            ax.plot([first[0], second[0]], [first[1], second[1]], color=name, lw=0.8,
+                    alpha=0.55, solid_capstyle="round", zorder=1)
+    ax.scatter(points[:, 0], points[:, 1], color=list(categories), s=16,
+               edgecolors="none", zorder=2)
+    ax.set_xlim(-_SEPARATION_SCHEMATIC_LIMIT, _SEPARATION_SCHEMATIC_LIMIT)
+    ax.set_ylim(-_SEPARATION_SCHEMATIC_LIMIT, _SEPARATION_SCHEMATIC_LIMIT)
+    ax.set_xticks([])
+    ax.set_yticks([])
+    ax.spines[["top", "right"]].set_visible(False)
+
+
+def plot_state_space_category_separation_schematic(out_path=None):
+    """
+    Figure: state_space_category_separation_schematic.png — a SCHEMATIC of
+    what the category separation S measures. Two state spaces with the
+    paper's 15 task centers in their category colors: on the left their
+    positions are unrelated to the category (S near 0, as in the untrained
+    networks), on the right the tasks of one category lie together (S above
+    0). The lines join the centers of one category.
+
+    The positions are invented and fixed: this explains the score of
+    state_space_structure.py and is not data. The score of the drawn
+    points is printed in the save message. `out_path` writes the figure
+    elsewhere (cartoon.py keeps a copy in cartoon_plot/).
+    """
+    if out_path is None:
+        _ensure_out_dir()
+        out_path = _state_space_out("category_separation_schematic.png")
+    categories = _separation_schematic_categories()
+    centers = _separation_schematic_centers(categories)
+    side, gap, margins = (_SEPARATION_SCHEMATIC_PANEL_IN, _SEPARATION_SCHEMATIC_GAP_IN,
+                          _SEPARATION_SCHEMATIC_MARGINS_IN)
+    n_panels = len(_SEPARATION_SCHEMATIC_PANELS)
+    width = margins["left"] + n_panels * side + (n_panels - 1) * gap + margins["right"]
+    height = margins["bottom"] + side + margins["top"]
+    fig = plt.figure(figsize=(width, height))
+    scores = []
+    for index, (key, title, note) in enumerate(_SEPARATION_SCHEMATIC_PANELS):
+        ax = fig.add_axes([(margins["left"] + index * (side + gap)) / width,
+                           margins["bottom"] / height, side / width, side / height])
+        _draw_separation_schematic_panel(ax, centers[key], categories)
+        ax.set_title(title, fontsize=8, pad=2)
+        ax.set_xlabel(note, fontsize=7, labelpad=2)
+        scores.append(f"{key} S = "
+                      f"{task_centroid_separation(centers[key], categories)['score']:+.2f}")
+    if SHOW_LEGEND:
+        handles = [mpl.lines.Line2D([], [], marker="o", linestyle="", markersize=4,
+                                    markeredgewidth=0, color=_SEPARATION_SCHEMATIC_KEY_COLOR,
+                                    label="task center"),
+                   mpl.lines.Line2D([], [], color=_SEPARATION_SCHEMATIC_KEY_COLOR, lw=0.8,
+                                    label="same-category pair")]
+        fig.legend(handles=handles, loc="upper center", ncol=2, frameon=False, fontsize=6.5,
+                   handletextpad=0.4, columnspacing=1.2, borderaxespad=0.0,
+                   bbox_to_anchor=(0.5, 1.0))
+    _save_fig(fig, out_path, extra=f"  (SYNTHETIC: {', '.join(scores)})")
+
+
+# The PCA stack: the example run's context-end PCA of the hidden state above
+# that of the effective modulation, with the panel geometry of the stacked
+# rule-cue sweeps (plot_multitask_memory_cue_interp_stacked) so the two
+# stand side by side: panels _PRO_ANTI_CUE_STACK_BOX_IN wide that together
+# are as tall, less _PRO_ANTI_CUE_STACK_GAP_IN between them (0.06 in more
+# than one panel of the PCA figures, whose size they had until 2026-12-12).
+# The margins hold the two-line y labels and the PC1 label; the saved image
+# is cropped to its content.
+_STATE_SPACE_PCA_STACK_MARGINS_IN = dict(left=0.42, right=0.06, bottom=0.24, top=0.06)
+
+
+def plot_state_space_pca_stacked():
+    """
+    Figure: state_space_pca_stacked.png — the context-end PCA of the example
+    run of the main cohort (L2 = STATE_SPACE_EXAMPLE_L2; the middle panel of
+    state_space_hidden and of state_space_eff_mod) for the hidden state (top)
+    and the effective modulation W * M (bottom), in one compact figure.
+
+    The two panels are drawn like the panels of plot_state_space_combined
+    (one point per trial, colored per task from _RULE_MOTIF) at the size of
+    the stacked rule-cue sweep figures' panels (_PRO_ANTI_CUE_STACK_BOX_IN
+    wide, together as tall), about the footprint of ONE panel of the PCA
+    figures, half the height each. They are separate PCA
+    spaces, so their axes share nothing: the y label names the
+    representation, the PC1 label stands under the bottom panel only, and
+    the ticks carry no numbers (the PC units are arbitrary and differ
+    between the two). There is no color key; it is the one of the PCA
+    figures. Same run selection and caches as those figures, nothing
+    recomputed.
+    """
+    _ensure_out_dir()
+    selected = _load_best_state_space_trial(STATE_SPACE_EXAMPLE_L2)
+    if selected is None:
+        print(f"  Skipped: no analyzed state-space run at L2={STATE_SPACE_EXAMPLE_L2:.0e}.")
+        return
+    aname = selected[0]
+    data = _load_state_space_pca(aname)
+    if data is None:
+        print(f"  Skipped: state-space PCA pickle for {aname} not found. "
+              "Run state_space_shift.py first.")
+        return
+    box, gap, margins = (_PRO_ANTI_CUE_STACK_BOX_IN, _PRO_ANTI_CUE_STACK_GAP_IN,
+                         _STATE_SPACE_PCA_STACK_MARGINS_IN)
+    n_panels = len(_STATE_SPACE_STRUCTURE_PANELS)
+    panel_height = (box - gap * (n_panels - 1)) / n_panels
+    width = margins["left"] + box + margins["right"]
+    height = margins["bottom"] + box + margins["top"]
+    fig = plt.figure(figsize=(width, height))
+    for index, (key, title) in enumerate(_STATE_SPACE_STRUCTURE_PANELS):
+        below = n_panels - 1 - index
+        ax = fig.add_axes([margins["left"] / width,
+                           (margins["bottom"] + below * (panel_height + gap)) / height,
+                           box / width, panel_height / height])
+        _draw_state_space_panel(ax, data, key)
+        # The panel fills its half-height box instead of a square one.
+        ax.set_box_aspect(None)
+        ax.yaxis.set_major_locator(mticker.MaxNLocator(3, steps=[1, 2, 5, 10]))
+        ax.tick_params(labelbottom=False, labelleft=False)
+        ax.set_ylabel(f"{title}\nPC2", fontsize=6.5)
+        ax.set_xlabel("PC1" if below == 0 else "", fontsize=8)
+    _save_fig(fig, _state_space_out("pca_stacked.png"),
+              extra=f"  ({aname}, the example run of the "
+                    f"L2={STATE_SPACE_EXAMPLE_L2:.0e} cohort)")
 
 
 def _state_space_figure_legend(fig, handles, ncol=None, top=0.92):
@@ -16523,31 +16732,27 @@ def _interp_alphas_or_default(n_default=11):
     return np.linspace(0.0, 1.0, n_default)
 
 
-def plot_two_task_alpha_colorscheme():
-    """
-    Illustration: the rule-input alpha color convention used by the two-task
-    task-interpolation figures (`twotask_interp_alpha_fixed_points_3d` and its 2D
-    view, `twotask_interp_alpha_fixed_points_2d`).
+def _draw_alpha_colorscheme(alphas, end_labels, axis_label, out_path):
+    """Draw and save the legend of the alpha ramp (family 5 in SCHEME.md): the
+    sweep's `alphas` on the ramp, `end_labels` naming what its two ends stand
+    for and `axis_label` the swept quantity. Shared by the two-task legend
+    (`plot_two_task_alpha_colorscheme`) and the sibling one
+    (`plot_sibling_alpha_colorscheme`), so the two match.
 
-    ONE object carries the whole convention — a continuous ramp from the anti rule
-    to the pro rule, with the sampled alphas strung along it as the very markers
-    those figures draw, overhanging the ramp so each bead's own color reads against
+    ONE object carries the whole convention — a continuous ramp from one end's
+    rule to the other's, with the sampled alphas strung along it as the very markers
+    the sweep figures draw, overhanging the ramp so each bead's own color reads against
     the page. The ramp is the alpha axis, so it needs no separate axis; the rule
     names sit at the ends in their end's color, so they need no arrows; and the
     markers sit on the color they encode, so they need no second row. That is what
     makes it small: every element does two jobs.
 
-    A legend, not a measurement: colors come from `_alpha_ramp_color` (family 5 in
-    SCHEME.md), so this figure and the figures it documents cannot drift apart. The
-    only thing read from the run is which alphas were swept.
+    A legend, not a measurement: colors come from `_alpha_ramp_color`, so this
+    figure and the figures it documents cannot drift apart.
     """
     _ensure_out_dir()
-    alphas = _interp_alphas_or_default()
+    alphas = np.asarray(alphas, dtype=float)
     t = _alpha_ramp_norm(alphas)
-    # alpha = 0 is the ANTI rule, alpha = 1 the PRO rule (the interpolation runs
-    # anti → pro); names come from _TASK_DISPLAY so they match the other figures.
-    end_labels = (_TASK_DISPLAY.get("delayanti", "delayanti"),
-                  _TASK_DISPLAY.get("delaygo", "delaygo"))
 
     # Geometry in INCHES, then converted: the band has to be thinner than the marker
     # so the markers overhang it (below), and that relationship must survive anyone
@@ -16592,8 +16797,7 @@ def plot_two_task_alpha_colorscheme():
             color="0.25")
     ax.text(1.0, below, f"{alphas.max():g}", ha="center", va="top", fontsize=9.5,
             color="0.25")
-    ax.text(0.5, below, r"Rule interpolation $\alpha$", ha="center", va="top",
-            fontsize=9.5)
+    ax.text(0.5, below, axis_label, ha="center", va="top", fontsize=9.5)
 
     ax.set_xlim(-0.06, 1.06)
     ax.set_ylim(0.0, 1.0)
@@ -16603,7 +16807,72 @@ def plot_two_task_alpha_colorscheme():
     # blank rows above and below the content.
     ax.patch.set_visible(False)
     fig.subplots_adjust(left=0.03, right=0.97, top=margin_hi, bottom=margin_lo)
-    _save_fig(fig, OUT_DIR / "twotask_alpha_colorscheme.png")
+    _save_fig(fig, out_path)
+
+
+def plot_two_task_alpha_colorscheme():
+    """
+    Illustration: the rule-input alpha color convention used by the two-task
+    task-interpolation figures (`twotask_interp_alpha_fixed_points_3d` and its 2D
+    view, `twotask_interp_alpha_fixed_points_2d`): a ramp from the anti rule to
+    the pro rule with the sampled alphas on it (`_draw_alpha_colorscheme`). The
+    only thing read from the run is which alphas were swept.
+    """
+    # alpha = 0 is the ANTI rule, alpha = 1 the PRO rule (the interpolation runs
+    # anti → pro); names come from _TASK_DISPLAY so they match the other figures.
+    end_labels = (_TASK_DISPLAY.get("delayanti", "delayanti"),
+                  _TASK_DISPLAY.get("delaygo", "delaygo"))
+    _draw_alpha_colorscheme(_interp_alphas_or_default(), end_labels,
+                            r"Rule interpolation $\alpha$",
+                            OUT_DIR / "twotask_alpha_colorscheme.png")
+
+
+# Ends of the sibling rule-cue sweep as its legend names them: alpha = 0 is
+# the cue of the rule whose stimulus is held, alpha = 1 the sibling rule's.
+# Not rule names, because one legend serves every family and the DelayDM
+# sweep starts from each of its two rules in turn; the panel titles name the
+# rules ("<rule> stimulus → <sibling> cue").
+_SIBLING_ALPHA_END_LABELS = ("Own rule", "Sibling rule")
+
+
+def _sibling_cue_interp_alphas_or_default(n_default=11):
+    """The alphas of the sibling rule-cue sweeps: read from the first cached
+    sweep projection of a SIBLING_L2 run (every family and method sweeps the
+    same ones, sibling_fixed_point_analysis.SIBLING_CUE_INTERP_N_ALPHA + 1);
+    `n_default` evenly spaced values in [0, 1], announced, when none can be
+    read, so the legend still renders."""
+    run_dirs = sorted(TWO_IN_MULTIPLES_DIR.glob(multitask_aname("*", SIBLING_L2)))
+    for run_dir in run_dirs:
+        for path in sorted(run_dir.glob("*_cue_interp_*pc_projections_*.pkl")):
+            try:
+                with path.open("rb") as stream:
+                    return np.asarray(pickle.load(stream)["alphas"], dtype=float)
+            except (KeyError, TypeError, OSError, EOFError,
+                    pickle.UnpicklingError) as exc:
+                print(f"  {path.name} unreadable ({type(exc).__name__}).")
+    print("  no rule-cue sweep cache read; illustrating alpha with "
+          f"{n_default} evenly spaced values.")
+    return np.linspace(0.0, 1.0, n_default)
+
+
+def plot_sibling_alpha_colorscheme():
+    """
+    Illustration: the rule-cue alpha color convention of the sibling sweep
+    figures of the `two_in_multiple` mode (`sibling_cue_interp`,
+    `memory_cue_interp`, `delaypro_cue_interp` and the stacked views), whose
+    markers take the alpha ramp (`_draw_cue_interp_sweep`):
+      2inm_alpha_colorscheme.png
+    The counterpart of `twotask_alpha_colorscheme`, drawn by the same
+    renderer (`_draw_alpha_colorscheme`): the ramp from the cue of the rule
+    whose stimulus is held (alpha = 0) to the sibling rule's (alpha = 1),
+    with the swept alphas on it. The ends are named generically
+    (`_SIBLING_ALPHA_END_LABELS`), so the one legend serves every family. The
+    lines of those figures carry another color (stimulus direction or DMC
+    cluster), which this legend does not cover.
+    """
+    _draw_alpha_colorscheme(
+        _sibling_cue_interp_alphas_or_default(), _SIBLING_ALPHA_END_LABELS,
+        r"Rule cue $\alpha$", _two_in_multiple_out("alpha_colorscheme.png"))
 
 
 def plot_two_task_fixed_point_stability():
@@ -17448,6 +17717,9 @@ FIGURES_BY_MODE = {
     },
     "state_space": {
         "state_space_combined": plot_state_space_combined,
+        # The example run's hidden-state PCA above its effective-modulation
+        # PCA, at the panel size of the stacked rule-cue sweeps.
+        "state_space_pca_stacked": plot_state_space_pca_stacked,
         "state_space_dist_angle": plot_state_space_dist_angle,
         "state_space_r_values": plot_state_space_r_values,
         "state_space_r_timecourse": plot_state_space_r_timecourse,
@@ -17461,6 +17733,8 @@ FIGURES_BY_MODE = {
         "state_space_rdm_example": plot_state_space_rdm_example,
         "state_space_category_vs_untrained": plot_state_space_category_vs_untrained,
         "state_space_category_vs_untrained_l2e4": plot_state_space_category_vs_untrained_l2e4,
+        "state_space_category_separation_schematic":
+            plot_state_space_category_separation_schematic,
     },
     "acc_plot": {
         "l2_accuracy": plot_l2_vs_accuracy,
@@ -17490,6 +17764,9 @@ FIGURES_BY_MODE = {
         # The rule cue interpolated between the sibling rules, traced in the
         # same joint delay basis for both sibling methods.
         "sibling_cue_interp": plot_multitask_sibling_cue_interp,
+        # Legend of the alpha ramp the sweep figures' markers take (the
+        # counterpart of twotask_alpha_colorscheme).
+        "sibling_alpha_colorscheme": plot_sibling_alpha_colorscheme,
         # Every cached run of the cohort in the full state space, one
         # statistic per figure (multiple_task/sibling_cohort.py).
         "sibling_cohort_translation": plot_sibling_cohort_translation,

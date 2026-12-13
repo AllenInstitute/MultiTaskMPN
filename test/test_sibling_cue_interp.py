@@ -716,6 +716,66 @@ class CueInterpPaperFigureTests(unittest.TestCase):
                 self.assertEqual(n_axes, 2 if "delaydm" in name else 1)
             paper_plot.plt.close(fig)
 
+    def _alpha_legend(self, plot, **patches):
+        """(figure, file name, printed lines) of one alpha legend figure."""
+        with patch.multiple(paper_plot, **patches), \
+                patch.object(paper_plot, "_ensure_out_dir"), \
+                patch.object(paper_plot, "_save_fig") as save, \
+                patch("builtins.print") as output:
+            plot()
+        fig, path = save.call_args.args
+        self.addCleanup(paper_plot.plt.close, fig)
+        return fig, Path(path).name, [str(call.args[0]) for call in output.call_args_list]
+
+    def test_alpha_legend_strings_the_sweeps_alphas_on_the_ramp(self):
+        self.assertIs(
+            paper_plot.FIGURES_BY_MODE["two_in_multiple"]["sibling_alpha_colorscheme"],
+            paper_plot.plot_sibling_alpha_colorscheme)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            # The cohort's run sweeps five alphas; a run of another cohort,
+            # which sorts first, sweeps seven and is not read.
+            for aname, n_alpha in ((PINNED_SIBLING_RUN, 5),
+                                   (PINNED_SIBLING_RUN.replace("L21e4", "L21e3"), 7)):
+                (root / aname).mkdir()
+                path = paper_plot._multitask_cue_interp_projection_path(
+                    root / aname, "dmcgo", aname, "long_delay_endpoint")
+                with path.open("wb") as stream:
+                    pickle.dump(self._projection("long_delay_endpoint", ("dmcgo",),
+                                                 n_alpha=n_alpha), stream)
+            fig, name, _ = self._alpha_legend(
+                paper_plot.plot_sibling_alpha_colorscheme,
+                TWO_IN_MULTIPLES_DIR=root, SIBLING_L2="1e4")
+            missing, _, printed = self._alpha_legend(
+                paper_plot.plot_sibling_alpha_colorscheme,
+                TWO_IN_MULTIPLES_DIR=root / "absent", SIBLING_L2="1e4")
+
+        self.assertEqual(name, "2inm_alpha_colorscheme.png")
+        alphas = np.linspace(0, 1, 5)
+        beads = fig.axes[0].collections[0]
+        np.testing.assert_allclose(beads.get_offsets()[:, 0], alphas)
+        # The markers carry the ramp colors the sweep figures draw.
+        np.testing.assert_allclose(
+            beads.get_facecolors(), [paper_plot._alpha_ramp_color(t) for t in alphas])
+        self.assertEqual([text.get_text() for text in fig.axes[0].texts],
+                         ["Own rule", "Sibling rule", "0", "1", r"Rule cue $\alpha$"])
+        # Without a cache the legend still renders, on the default grid, and says so.
+        np.testing.assert_allclose(
+            missing.axes[0].collections[0].get_offsets()[:, 0], np.linspace(0, 1, 11))
+        self.assertTrue(any("11 evenly spaced" in line for line in printed))
+
+    def test_two_task_alpha_legend_shares_the_renderer(self):
+        fig, name, _ = self._alpha_legend(
+            paper_plot.plot_two_task_alpha_colorscheme,
+            _interp_alphas_or_default=Mock(return_value=np.linspace(0, 1, 4)))
+        self.assertEqual(name, "twotask_alpha_colorscheme.png")
+        np.testing.assert_allclose(
+            fig.axes[0].collections[0].get_offsets()[:, 0], np.linspace(0, 1, 4))
+        self.assertEqual(
+            [text.get_text() for text in fig.axes[0].texts],
+            [paper_plot._TASK_DISPLAY["delayanti"], paper_plot._TASK_DISPLAY["delaygo"],
+             "0", "1", r"Rule interpolation $\alpha$"])
+
     def test_dmc_endpoint_overlay_colors_each_path_by_its_alpha0_cluster(self):
         # DMCGo stimuli 0 and 2 form response cluster 1, 4 and 6 cluster 0;
         # the cache has no saved labels, so they are derived from the stimuli.
