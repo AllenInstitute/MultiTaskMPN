@@ -110,23 +110,136 @@ on 2026-12-12 after that check. Three points for a later review:
   each analysis drew new ones.
 
 Saved two-task runs (`twotasks/`): seeds 21 (2026-06-30), 593, 597, 613, 665
-and 922 (2026-09-20) have identical parameter files (η fixed at 1.0,
-λ = 0.99, L2 = 1e-3). Only seed 21 has been analyzed by
-`two_task_analysis.py`; the other five hold the checkpoint and the stage
-snapshots only. All six were trained when `two_task.py` still wrote a state
-bundle; `two_task/migrate_two_task_bundles.py` rebuilt their stage snapshots
+and 922 (2026-09-20) and 353, 487, 591 and 800 (2026-12-13) have identical
+parameter files (η fixed at 1.0, λ = 0.99, L2 = 1e-3). Seed 21 has the full
+analysis of `two_task_analysis.py`; the other nine were analyzed on
+2026-12-13 with `--no-fixed-points`, so their folders hold every cache but
+the fixed points (the figure across runs,
+[`twotask_d_combine_seeds`](#the-cross-period-variance-across-the-two-task-runs-twotask_d_combine_seeds),
+reads their `d_combine` caches). The six runs of June and September were
+trained when `two_task.py` still wrote a state bundle;
+`two_task/migrate_two_task_bundles.py` rebuilt their stage snapshots
 from it (`stages_*.pt`, with the bundle's test trials and its training loss
 and accuracy at the monitored stages), which is what the analysis reads now.
 The bundles were deleted on 2026-12-12, after the rebuilt networks were
-checked against the states they recorded (largest difference 1.5e-5).
+checked against the states they recorded (largest difference 1.5e-5). The
+four runs of 2026-12-13 were trained by the current script
+(`two_task.py --n-trials 4`, one process, so they share a task seed); it
+saves the stage snapshots itself, and the analysis draws their test trials
+from that task seed.
 
-Seed 21's analysis caches (2026-09-20, the ones the two-task figures are
-drawn from) predate this change and have not been regenerated. They took the
-final-stage states from the last snapshot and the weights from the final
-checkpoint, one update later; the current analysis takes both from the final
-checkpoint. A rerun in a scratch folder moved a cell of the hidden
-cross-period variance (`d_combine`) by at most 0.027 (4 of 64 cells by more
-than 0.01, correlation between the two matrices 0.99985), a modulation cell
-by at most 0.005 and a W ⊙ M cell by at most 0.020. With the last snapshot
-in place of the final network, the same rerun reproduced the caches to float
-precision.
+Seed 21's analysis caches other than the fixed points were regenerated on
+2026-12-13 with the current analysis (`two_task_analysis.py --aname
+delaygofamily_seed21_reg1e3+hidden200 --no-fixed-points`) and the two-task
+figures were redrawn from them. The caches of 2026-09-20 that they replace
+took the final-stage states from the last snapshot and the weights from the
+final checkpoint, one update later; the current analysis takes both from the
+final checkpoint. Before the rerun, a scratch run with the last snapshot in
+place of the final network had reproduced the old caches to float precision,
+so the differences below come from that choice. For a later review:
+
+- **Size of the change.** A cell of the hidden cross-period variance
+  (`d_combine`) moved by at most 0.027 (correlation between the old and the
+  new matrix 0.99985), a modulation cell by at most 0.005 and a W ⊙ M cell
+  by at most 0.020; the cumulative PC variance (`pc_cumvar`) by at most
+  0.002; the PCA trajectories (`m_pca_normal`) by at most 2.5% of their
+  largest coordinate (correlation at least 0.9999); the modulation magnitude
+  by at most 0.4% of its largest mean. The weight-pruning accuracies
+  (`w_hurt`) are identical.
+- **Fixed points.** `fixed_points_grad_*` and `interp_fixed_points_*` are
+  still the solves of 2026-09-20 (about ten hours); they read the final
+  checkpoint and their own trials in the old and the new analysis.
+  `fixed_point_classification_*` was rebuilt from them and is identical, and
+  the eighteen fixed-point figures are pixel-identical to the previous ones.
+- **"Diff Stim" curves of `attractor_first`.** Their trial pairs are drawn
+  without a seed, so these two curves change with every run at every stage
+  (here by up to 0.025 in the mean and in the standard deviation). The "Same
+  Stim" and "Same Resp" curves are unchanged in the over-learning panel,
+  where every stage is a snapshot, and moved by at most 0.003 in the
+  post-training panel.
+- **Files the rerun did not touch.** `m_pca_attractor_cycle_*` and
+  `m_pca_ring_ALL_*` in the run folder (2026-09-20) come from a section that
+  commit `e99e016` removed from the analysis; a `--no-fixed-points` run does
+  not clear the folder, so they remain. No figure reads them.
+- **dPCA.** The stimulus component of `dpca_*.pkl` changed sign (correlation
+  −0.9999 with the old one); the sign of a component is arbitrary and no
+  paper figure reads this cache.
+
+## The cross-period variance across the two-task runs (`twotask_d_combine_seeds`)
+
+`twotask_d_combine` shows one network. `twotask_d_combine_seeds` (mode
+`two_task`) summarizes the same measure for every run trained with the
+setting of `TWOTASK_ANAME` that holds a `d_combine_<run>.pkl` cache, each
+run on its own test trials. A cell of a run's 8 × 8 matrix is the share of
+one period's variance held by the top two PCs of another period; the figure
+averages the cells of three pair types and leaves the diagonal out: the same
+task in another period (24 cells), the other task in the same period (8
+cells) and the other task in another period (24 cells). One panel per
+representation; a run is a dot per pair type, joined by a line; the median
+and interquartile range over the runs are in red.
+
+- **Which runs.** The cohort is found by name (`TWOTASK_ANAME` with any
+  seed), so the figure, its file name and its values stay the same when the
+  other two-task figures are pointed at another seed; only the outlined
+  "Example run", the run `TWOTASK_ANAME` names, changes. A run without the
+  cache is named in the log and left out;
+  `two_task_analysis.py --aname <run> --no-fixed-points` writes the cache
+  (about 15 minutes on four CPUs).
+- **Values** (range of the ten runs, printed when the figure is drawn):
+
+| Mean over the pair type | Hidden | Modulation | Eff. modulation |
+|---|---|---|---|
+| Same task, other period | 0.40 to 0.55 | 0.71 to 0.82 | 0.34 to 0.40 |
+| Other task, same period | 0.59 to 0.66 | 0.01 to 0.07 | 0.08 to 0.16 |
+| Other task, other period | 0.33 to 0.45 | 0.00 to 0.04 | 0.05 to 0.10 |
+| Runs with "same task" above "same period" | 0 of 10 | 10 of 10 | 10 of 10 |
+
+- **Reading.** In every run the hidden activity of a period is shared
+  between the two tasks more than a task's hidden activity is shared between
+  its periods, and the modulation is the reverse. The hidden difference is
+  the small one (0.05 to 0.20; 0.05 in seed 665). Ten runs in one direction
+  give p = 0.002 in an exact two-sided signed-rank test, the smallest value
+  ten runs allow, in each representation; the figure shows the runs and
+  carries no significance mark.
+
+The figure averages over pair types because single cells are not stable
+across runs. That was checked on 2026-12-13 with a scratch script (not
+cached), which computed the matrices of every saved network with the
+analysis' own function (`_cross_task_period_pca_series`: final checkpoint,
+top two PCs, no centering); they equal the ten caches exactly. The runs
+have three sets of test trials, which differ in timing: seed 21's (Context
+of 7 steps of 40 ms), the one the five runs of 2026-09-20 share (16 steps)
+and the one the four runs of 2026-12-13 share (9 steps). Seed 21 and the
+four runs of 2026-12-13 were therefore also run on the trials of the five;
+the numbers below are the ten networks on those trials. Between its own and
+those trials a network's pair-type means move by at most 0.05, and "same
+task" stays below "same period" in the hidden activity and above it in the
+modulation and the effective modulation in every run, so the reading of the
+figure holds on either.
+
+| | Hidden | Modulation | Eff. modulation |
+|---|---|---|---|
+| Correlation between two runs' matrices (64 cells) | 0.90 to 0.996 | 0.991 to 0.9998 | 0.93 to 0.998 |
+| Cells with an SD across runs above 0.1 | 6 | 0 | 3 |
+
+- **What every run shows.** The two tasks share the hidden subspace of a
+  period and keep their modulation apart; the effective modulation keeps the
+  same separation at about half the within-task share. In the hidden
+  activity the Response period shares little with the others (0.14 to 0.29
+  as a run's mean; seed 21, 0.15, is at the low end).
+- **What differs between runs.** The Context rows, which hold every cell of
+  the table's last row. Hidden: the Anti Stimulus PCs hold 0.47 to 0.55 of
+  the Anti Context variance in seeds 21 and 593 and 0.84 to 0.97 in the
+  other eight. Effective modulation: the Anti Memory PCs hold 0.37 of the
+  Anti Context variance in seed 21 and 0.03 to 0.18 in the other nine, so
+  the Context-to-Memory share visible in seed 21's panel is not typical.
+- **Trial timing.** The same Context cells move with the length of the
+  Context period: for seed 21 the hidden cell above is 0.91 on its own
+  trials and 0.55 on the shared ones. Seven networks were run on two trial
+  sets (seeds 593 and 665 on seed 21's trials as well): a Context cell of
+  the effective modulation moves by up to 0.33 and one of the hidden
+  activity by up to 0.36; in the four runs of 2026-12-13, whose own Context
+  is 9 steps, by up to 0.20 and 0.15. The raw modulation moves by at most
+  0.11.
+- **Training.** Seed 21 ends training at an accuracy of 0.976 (test MSE
+  0.0013); the other nine reach 1.0 (test MSE 0.0001 to 0.0007).

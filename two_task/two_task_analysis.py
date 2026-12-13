@@ -5,11 +5,13 @@ Post-training analysis of a two-task MPN.
 
 Reloads the trained network and its training-stage snapshots saved by
 two_task.py and runs the retained analyses migrated from the monolithic
-`two_task_analysis.ipynb`: cross-task / cross-period PCA, attractor and
-cosine-similarity-over-learning summaries, dPCA, fixon/task cancellation,
+notebook `two_task_analysis.ipynb`: cross-task / cross-period PCA, attractor
+and cosine-similarity-over-learning summaries, dPCA, fixon/task cancellation,
 weight-structure heatmaps, magnitude pruning, and gradient fixed-point
 analyses. Notebook-only calculations with no saved or downstream output are
-intentionally omitted.
+intentionally omitted. The notebook is no longer in the tree: the "cell N"
+comments below give its zero-based cell index in the copy kept in the git
+history (`git show 9b5ead1:two_task/two_task_analysis_archive.ipynb`).
 
 two_task.py saves networks, not states. This script draws the test trials
 (core/evaluation_trials.py: the normal timing and four long-period variants,
@@ -26,9 +28,10 @@ stages file, the snapshots rebuilt from that bundle and the test trials its
 states were recorded on (two_task/migrate_two_task_bundles.py).
 
 Analysis arrays and the remaining diagnostic Matplotlib figures are written to
-./twotasks/{aname}/. Cross-run pickle summaries go to ./twotasks_data/;
-publication figures are rendered separately by paper_plot.py from the saved
-analysis arrays.
+./twotasks/{aname}/. Cross-run pickle summaries go to ./twotasks_data/ (no
+script reads them at present; the notebook that compared runs from them was
+removed with the analysis notebook); publication figures are rendered
+separately by paper_plot.py from the saved analysis arrays.
 
 Usage:
     python two_task_analysis.py                 # all runs in ./twotasks/

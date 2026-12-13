@@ -18,8 +18,13 @@ Outputs (one self-contained subfolder per trial: ./twotasks/{aname}/):
   param_{aname}_param.json    — human-readable hyperparameters
   loss_{ruleset}_seed{seed}_{addon}.png  — training accuracy / loss curve
 
-`aname` shared identifier (matches the notebook's filename convention):
+`aname` shared identifier (the file-name convention of the notebook this
+script and two_task_analysis.py were split from):
   {ruleset}_seed{seed}_{addon_name}      # addon_name already embeds +hidden{n}
+
+That notebook is no longer in the tree: the "notebook cell N" comments below
+give its zero-based cell index in the copy kept in the git history
+(`git show 9b5ead1:two_task/two_task_analysis_archive.ipynb`).
 """
 import gc
 import time

@@ -17,7 +17,8 @@ Figures are grouped into modes by the experiment they depend on:
     two_in_multiple  sibling-task delay geometry and rule-cue sweeps in the multi-task
                      network, and their statistics over the cohort
     pretraining      pretraining → post-training transfer analyses
-    two_task         two-task network (cross-task / cross-period PCA)
+    two_task         two-task network (cross-task / cross-period PCA), and the
+                     cross-period variance over the runs of its setting
 
 Usage:
     python figures/paper_plot.py                       # generate every mode
@@ -17107,6 +17108,141 @@ def plot_two_task_d_combine():
     _save_fig(fig, out_path)
 
 
+# Pair types of a cross-period variance matrix (d_combine), by what the period
+# of the data and the period of the PCs share: (tick label, same task, same
+# period). A period in its own PCs (the diagonal) belongs to none of them.
+_TWOTASK_PAIR_TYPES = (
+    ("Same task,\nother period", True, False),
+    ("Other task,\nsame period", False, True),
+    ("Other task,\nother period", False, False),
+)
+# Outline and line of the run the other two-task figures are drawn from.
+_TWOTASK_EXAMPLE_RUN_COLOR = "0.15"
+
+
+def _twotask_cohort_d_combine():
+    """The d_combine cache of every run trained with TWOTASK_ANAME's setting.
+
+    A run of that setting carries TWOTASK_ANAME's name with its own seed
+    (twotasks/delaygofamily_seed<N>_reg1e3+hidden200/), so the cohort is the
+    same whichever seed TWOTASK_ANAME names. Returns ({run name: cache},
+    [run names without a cache]), both ordered by seed.
+    """
+    token = re.search(r"seed\d+", TWOTASK_ANAME)
+    if token is None or not TWOTASKS_DIR.is_dir():
+        return {}, []
+    run_name = re.compile(re.escape(TWOTASK_ANAME[:token.start()]) + r"seed(\d+)"
+                          + re.escape(TWOTASK_ANAME[token.end():]))
+    runs = sorted((int(match.group(1)), run_dir)
+                  for run_dir in TWOTASKS_DIR.iterdir() if run_dir.is_dir()
+                  for match in [run_name.fullmatch(run_dir.name)] if match)
+    caches, missing = {}, []
+    for _, run_dir in runs:
+        cache_path = run_dir / f"d_combine_{run_dir.name}.pkl"
+        if cache_path.exists():
+            with open(cache_path, "rb") as f:
+                caches[run_dir.name] = pickle.load(f)
+        else:
+            missing.append(run_dir.name)
+    return caches, missing
+
+
+def _d_combine_pair_type_means(matrix, labels):
+    """Mean of a d_combine matrix over the cells of each pair type, in the
+    order of _TWOTASK_PAIR_TYPES. `labels` are its "{task} {period}" row
+    labels; cell (i, j) is the share of row i's variance held by the top PCs
+    of row j."""
+    tasks, periods = (np.asarray(part) for part in
+                      zip(*(label.split(" ", 1) for label in labels)))
+    same_task = tasks[:, None] == tasks[None, :]
+    same_period = periods[:, None] == periods[None, :]
+    matrix = np.asarray(matrix, dtype=float)
+    return [float(matrix[(same_task == share_task) & (same_period == share_period)].mean())
+            for _, share_task, share_period in _TWOTASK_PAIR_TYPES]
+
+
+def plot_two_task_d_combine_seeds():
+    """
+    Figure: twotask_d_combine across the trained two-task networks. Each
+    network's cross-period variance matrix is averaged over the cells of each
+    pair type (_TWOTASK_PAIR_TYPES), one panel per representation: a run is a
+    dot per pair type, joined by a line, with the median and interquartile
+    range over the runs in the statistics red. The averages do not rest on
+    single cells, which differ between runs in the Context rows.
+
+    Reads the d_combine pickle of every run trained with TWOTASK_ANAME's
+    setting (_twotask_cohort_d_combine), each on its own test trials, so the
+    figure is drawn whichever seed TWOTASK_ANAME names; that run is outlined
+    as the example when it is among them.
+    """
+    _ensure_out_dir()
+    caches, missing = _twotask_cohort_d_combine()
+    if missing:
+        print(f"  Note: no d_combine cache for {', '.join(missing)}; "
+              "two_task_analysis.py --aname <run> --no-fixed-points writes it.")
+    names = [name for name in _TWOTASK_PCA_REP_ORDER
+             if all(name in cache for cache in caches.values())]
+    if len(caches) < 2 or not names:
+        print(f"  Skipped: {len(caches)} run(s) with the setting of {TWOTASK_ANAME} "
+              "hold a d_combine cache with every representation; a comparison "
+              "across runs needs two.")
+        return
+
+    anames = list(caches)
+    positions = np.arange(len(_TWOTASK_PAIR_TYPES))
+    offsets = np.linspace(-_ACCURACY_POINT_SPREAD, _ACCURACY_POINT_SPREAD, len(anames))
+    # 2.8 in per panel, as in twotask_d_combine: the two-line tick labels of
+    # neighboring pair types need that width to stay apart.
+    fig, axs = plt.subplots(1, len(names), sharey=True, squeeze=False,
+                            figsize=(2.8 * len(names), _ACCURACY_PANEL_HEIGHT_IN))
+    for ax, name in zip(axs[0], names):
+        # (run, pair type)
+        values = np.array([_d_combine_pair_type_means(caches[aname][name]["fve_k_all"],
+                                                      caches[aname][name]["labels"])
+                           for aname in anames])
+        for offset, aname, run_values in zip(offsets, anames, values):
+            if aname == TWOTASK_ANAME:
+                line = dict(color=_TWOTASK_EXAMPLE_RUN_COLOR, linewidth=0.9, zorder=2)
+                point = dict(_SCATTER_POINT_STYLE, alpha=1.0, linewidths=0.9,
+                             edgecolors=_TWOTASK_EXAMPLE_RUN_COLOR)
+            else:
+                line = dict(color="0.8", linewidth=0.7, zorder=1)
+                point = _SCATTER_POINT_STYLE
+            ax.plot(positions + offset, run_values, **line)
+            ax.scatter(positions + offset, run_values, **point)
+        for position, column in zip(positions, values.T):
+            _median_iqr(ax, position, column)
+        ax.set_title(_TWOTASK_PCA_REP_TITLES.get(name, name), fontsize=10)
+        ax.set_xticks(positions)
+        ax.set_xticklabels([label for label, _, _ in _TWOTASK_PAIR_TYPES], fontsize=7)
+        ax.set_xlim(-0.5, len(positions) - 0.5)
+        ax.set_ylim(-0.04, 1.04)
+        ax.set_yticks([0.0, 0.5, 1.0])
+        ax.yaxis.set_major_formatter(mticker.FuncFormatter(_short_tick))
+        ax.tick_params(axis="y", labelsize=_STAT_SCATTER_TICK_FONTSIZE)
+        ax.spines[["top", "right"]].set_visible(False)
+        n_task_above = int(np.sum(values[:, 0] > values[:, 1]))
+        print(f"  {_TWOTASK_PCA_REP_TITLES.get(name, name)}: " + "; ".join(
+            f"{label.replace(chr(10), ' ').lower()} {column.min():.2f} to {column.max():.2f}"
+            for (label, _, _), column in zip(_TWOTASK_PAIR_TYPES, values.T))
+            + f"; same task above same period in {n_task_above} of {len(anames)} runs")
+
+    top_k = caches[anames[0]][names[0]].get("top_k", 2)
+    axs[0][0].set_ylabel(f"Variance in another\nperiod's top {top_k} PCs", fontsize=9)
+    handles = [mpl.lines.Line2D([], [], color=_TREND_LINE_COLOR, linewidth=1.8,
+                                label="Median, IQR")]
+    if TWOTASK_ANAME in caches:
+        handles.insert(0, mpl.lines.Line2D(
+            [], [], linestyle="none", marker="o", markersize=4.5,
+            markerfacecolor=_SCATTER_POINT_COLOR, markeredgewidth=0.9,
+            markeredgecolor=_TWOTASK_EXAMPLE_RUN_COLOR, label="Example run"))
+    _legend(axs[0][-1], handles=handles, fontsize=6, frameon=False, loc="upper right")
+    fig.tight_layout()
+    seeds = ", ".join(re.search(r"seed(\d+)", aname).group(1) for aname in anames)
+    _save_fig(fig, OUT_DIR / "twotask_d_combine_seeds.png",
+              extra=f" ({len(anames)} runs: seeds {seeds})")
+
+
 def plot_two_task_pc_cumvar():
     """
     Figure: cumulative variance explained vs number of PCs, per task and period,
@@ -17800,6 +17936,7 @@ FIGURES_BY_MODE = {
     },
     "two_task": {
         "twotask_d_combine": plot_two_task_d_combine,
+        "twotask_d_combine_seeds": plot_two_task_d_combine_seeds,
         "twotask_pc_cumvar": plot_two_task_pc_cumvar,
         "twotask_m_pca": plot_two_task_m_pca,
         "twotask_cancel": plot_two_task_cancel,
@@ -18005,7 +18142,7 @@ def main():
                   "figure (ranked when its figures run)")
             for family in _MULTITASK_SIBLING_FAMILIES
         ),
-        "two_task": TWOTASK_ANAME,
+        "two_task": f"{TWOTASK_ANAME} (twotask_d_combine_seeds: every cached run of its setting)",
         "pretraining": (
             f"(aggregated across seeds; groups={PRETRAINING_GROUPS}; {PRETRAINING_BOUND}, "
             f"lambda={PRETRAINING_LAMBDA} (m_time_scale "
