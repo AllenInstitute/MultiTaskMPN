@@ -7,10 +7,15 @@ on the two-task set of `two_task/` (MemoryPro `delaygo` and MemoryAnti
 dynamical motifs", Nature Neuroscience 2024
 (doi 10.1038/s41593-024-01668-6), called "the paper" below.
 
-**Status.** Everything here was run with scratch scripts and saved outside the
-repository (see [Files](#files)). The repository has no two-task RNN script
-yet; `one_task/one_task_rnn.py` trains the single-task RNN only. The numbers
-below were read back from the run logs on 2026-12-14.
+**Status.** The study was run with working scripts, which are tracked in
+`two_task_rnn/` and `paper_network/` since 2026-12-14 as they were written,
+with only their paths changed (see [Files](#files)); their networks, logs and
+figures are in the gitignored `twotasks_rnn/`. They are not a pipeline like
+`two_task/`: the experiment folders still have no two-task RNN script
+(`one_task/one_task_rnn.py` trains the single-task RNN only). The numbers
+below were read back from the run logs on 2026-12-14. The paper's own Fig. 2
+network was examined on the same day from its published weights (see
+[The paper's own network](#the-papers-own-network)).
 
 ## Summary
 
@@ -38,14 +43,49 @@ paper's setting.
 | strong activity penalty (1e-6 instead of 1.0) | +0.66 | needed |
 | softplus (tanh instead) | +0.01 | needed |
 | weak weight L2 (1e-3 instead of 1e-6) | +0.07 | needed |
-| diagonal initialization (random instead) | −0.74 | helps, not essential |
+| diagonal initialization (random instead) | −0.74 | helps; needed when there is no noise (below) |
 | input and private noise | −0.94 | not needed |
 
-Relative to our setting, three changes are therefore required: softplus, an
+Relative to our setting, four changes give the paper's solution: softplus, an
 activity penalty of 0.1 or more (in our units, see
-[below](#the-activity-penalty-is-not-the-same-number-in-the-two-codes)) and a
-weight L2 of 1e-6. Diagonal initialization is recommended. The activity
-penalty has to be raised gradually (see [Training recipe](#training-recipe)).
+[below](#the-activity-penalty-is-not-the-same-number-in-the-two-codes)), a
+weight L2 of 1e-6 and diagonal initialization. Noise is not needed. Tested
+directly on two seeds each, with the penalty constant from the first batch as
+in the paper (see
+[The needed components in our setting](#the-needed-components-in-our-setting)):
+
+| Changes to our setting (no noise) | Cosine at the end of Memory | Response follows the Stimulus cue |
+|---|---|---|
+| softplus, activity penalty 0.1, weight L2 1e-6 | −0.24, −0.45 | 0.50, 0.56 |
+| the same with diagonal initialization | −0.83, −0.80 | 0.91, 0.95 |
+| full paper setting, for reference | −0.93, −0.95 | 1.00, 1.00 |
+
+One part of the paper's Fig. 2 is reproduced by none of these networks: the
+ring attractor of the Response period (Fig. 2h, i). The paper-like networks
+read the response from a ring that decays into a single stable fixed point
+within seconds (see
+[Not reproduced: the ring attractor of the Response period](#not-reproduced-the-ring-attractor-of-the-response-period)).
+Training at the paper's time step of 20 ms does not change this: the decay
+becomes about twice as slow, and the Response input still has one fixed
+point (see [The paper's time step](#the-papers-time-step)).
+
+The paper's own network, run from its published weights, does have that
+ring: with the Response input left on, its output keeps an amplitude of 1.02
+and its ring 98 to 100% of its size for 20 s, and the states then drift
+along the ring to one or two stable fixed points on it (see
+[The paper's own network](#the-papers-own-network)). The difference lies in
+the networks, not in how fixed points are counted. Up to the Response period
+that network has the solution of our paper-like networks (cosine −0.99 at
+the end of Memory). It works with ten to fifteen times less activity and
+four to five times larger recurrent weights than ours, after a training
+about 30 to 40 times longer; which of the differences gives the Response
+ring was not tested.
+
+How the penalty is applied decides whether the network learns at all: a
+constant penalty from the first batch needs a constant learning rate, and a
+decaying learning rate needs the penalty to be raised gradually; at the
+20 ms step the constant penalty fails even at a constant learning rate (see
+[Training recipe](#training-recipe)).
 
 Every leave-one-out row is one network (seed 7); only the full setting has two
 seeds.
@@ -84,7 +124,9 @@ h[t] = 0.8 * h[t-1] + 0.2 * act(W_rec h[t-1] + W_input x[t] + b_hidden + noise)
 output[t] = W_output h[t] + b_output
 ```
 
-with Δt = 40 ms, so the hidden time constant is 200 ms.
+with Δt = 40 ms, so the hidden time constant is 200 ms. The networks of
+[The paper's time step](#the-papers-time-step) use the same update with
+Δt = 20 ms (time constant 100 ms).
 
 | | Our setting | The paper (Methods and public code) | "Paper setting" as run here |
 |---|---|---|---|
@@ -98,9 +140,9 @@ with Δt = 40 ms, so the hidden time constant is 200 ms.
 | Δt and time constant | 40 ms, 200 ms | 20 ms, 100 ms | 40 ms, 200 ms |
 | Update fraction per step | 0.2 | 0.2 | 0.2 |
 | Batch size | 128 | 64 | 128 |
-| Optimizer, learning rate | Adam, 1e-3 | Adam, 1e-3 | Adam, 1e-3 |
+| Optimizer, learning rate | Adam, 1e-3 | Adam, 1e-3 (Methods); 3.16e-4 in the released Fig. 2 network | Adam, 1e-3 |
 | Learning-rate schedule | halved every 1000 batches | constant | halved every 3000 batches |
-| Training length | 6000 batches (7.7 × 10⁵ trials) | until the loss stops falling, about 5 × 10⁷ trials | 12000 batches (1.5 × 10⁶ trials) |
+| Training length | 6000 batches (7.7 × 10⁵ trials) | until the loss stops falling, about 5 × 10⁷ trials (5.3 × 10⁷ for the Fig. 2 network) | 12000 batches (1.5 × 10⁶ trials) |
 | Weight on the squared response error | 5 (fixation output × 0.5) | 25 (fixation output × 4) | 5 (fixation output × 0.5) |
 
 Notes on the table:
@@ -108,7 +150,8 @@ Notes on the table:
 - The period lengths of MemoryPro and MemoryAnti are the same in milliseconds
   in both codes (Context 300 to 700, Stimulus 200 to 1600, Memory 200 to 1600,
   Response 300 to 700). Because the paper's time constant is half of ours, its
-  periods are twice as long in units of the time constant.
+  periods are twice as long in units of the time constant (tested in
+  [The paper's time step](#the-papers-time-step)).
 - The two-task ruleset of the paper's code is `mem_motifs_small =
   ['delaygo', 'delayanti']`, the same pair as our `delaygofamily`.
 - The paper's public training script (`stepnet/general_model_train.py` in
@@ -122,6 +165,14 @@ Notes on the table:
 - The Methods give the training length as about 5 × 10⁷ "training steps";
   the code counts trials (`step * batch_size_train <= max_steps`, with
   `max_steps = 1e8` in the script).
+- The released Fig. 2 network (`hp.json` and `log.json`, see
+  [The paper's own network](#the-papers-own-network)) confirms the paper
+  column: 256 softplus units, diagonal initialization, both L2 coefficients
+  1e-6, `sigma_rec = 0.05` and `sigma_x = 0.1` (0.158 and 0.316 after the
+  √10 factor), Δt = 20 ms, time constant 100 ms, batches of 64. Only its
+  learning rate differs from the Methods
+  ("10⁻⁴ (tanh networks) to 10⁻³ (all other networks)"): 3.16e-4, the
+  `lr7.0` of its folder name being −2 log₁₀ of it.
 - The default learning-rate scheduler of `two_task.py` (`ReduceLROnPlateau`)
   practically never fires in these runs, so every RNN run here uses `StepLR`
   instead, stepped every 50 batches by `net.fit`. The MPN two-task runs keep
@@ -176,7 +227,9 @@ the penalty was chosen to be as strong as the tasks allow.
 All measures use the 120 noise-free test trials of the MPN run
 `delaygofamily_seed593_reg1e3+hidden200` (one timing: Context 0 to 640 ms,
 Stimulus 640 to 2160 ms, Memory 2160 to 3200 ms, Response 3200 to 3520 ms),
-with the rule cue overwritten as each test requires.
+with the rule cue overwritten as each test requires. These trials have 40 ms
+steps; for a network trained at 20 ms every step is repeated, so each period
+keeps its length in ms (`rnn_trials.py`).
 
 1. **Same-stimulus cosine.** For each task the states at one time are fitted
    as `state = c + A u(θ)`, with `u(θ) = (cos θ, sin θ)` of the stimulus
@@ -239,9 +292,19 @@ target in both tasks.
 | `tanh3` | 7 | our setting with activity penalty 1.0 and weight L2 1e-6 | +0.88 / +0.69 / +0.57 / +0.42 | 0.29 / 0.63 / 0.62 / 0.40 | 0.015 | 1.00 |
 | `tanh3w` | 7 | our setting with activity penalty 1.0 | +0.96 / +0.94 / +0.87 / +0.64 | 0.46 / 0.50 / 0.94 / 0.50 | 0.026 | 1.00 |
 | `tanh3noise` | 7 | tanh, Xavier, noise, activity penalty 1.0, weight L2 1e-6 | +0.60 / +0.17 / −0.34 / −0.60 | 0.30 / 0.72 / 0.58 / 0.41 | 0.036 | 0.86 to 0.90 |
+| `sp01fixlr` | 7 | our setting with softplus, activity penalty 0.1 from the first batch, weight L2 1e-6; constant learning rate, 10000 batches | +0.42 / −0.04 / −0.24 / −0.58 | 0.39 / 0.50 / 0.78 / 0.44 | 0.049 | 1.00 (0.61 at batch 9800) |
+| `sp01fixlr` | 8 | same | +0.29 / −0.28 / −0.45 / −0.74 | 0.37 / 0.56 / 0.69 / 0.38 | 0.031 | 1.00 |
+| `sp01fixlrdiag` | 7 | the same with diagonal initialization | +0.10 / −0.67 / −0.83 / −0.93 | 0.45 / 0.91 / 0.50 / 0.46 | 0.048 | 1.00 |
+| `sp01fixlrdiag` | 8 | the same with diagonal initialization | +0.10 / −0.64 / −0.80 / −0.91 | 0.50 / 0.95 / 0.51 / 0.49 | 0.054 | 1.00 |
+| `rampdiagdt20` | 7 | softplus, diagonal, weight L2 1e-6, no noise, **Δt = 20 ms**; activity penalty raised to 0.1 after the task was learned, constant learning rate | −0.00 / −0.96 / −0.97 / −0.98 | 0.50 / 1.00 / 0.50 / 0.50 | 0.041 | 1.00 |
+| `rampdiagdt20` | 8 | same | −0.01 / −0.92 / −0.95 / −0.97 | 0.48 / 0.96 / 0.50 / 0.49 | 0.049 | 1.00 |
+| `rampdiagdt40` | 7 | the same at Δt = 40 ms (control) | +0.08 / −0.86 / −0.97 / −0.99 | 0.50 / 1.00 / 0.50 / 0.50 | 0.043 | 1.00 |
 
 Unless the row says otherwise, the runs with the strong activity penalty use
-the ramp of the [training recipe](#training-recipe) over 12000 batches, and
+the ramp of the [training recipe](#training-recipe) over 12000 batches
+(`sp01fixlr` and `sp01fixlrdiag` use a constant penalty and a constant
+learning rate; `rampdiagdt20` and `rampdiagdt40` use the two-stage schedule
+of [The paper's time step](#the-papers-time-step)), and
 the first four rows use 6000 batches with the learning rate halved every 1000.
 The cosines of the first row come from the earlier check
 `rnn_pro_anti_coding_check.py`, which uses the same fit.
@@ -295,8 +358,342 @@ battery of the single-task RNN analysis: all 11 probes of both rules converge
 at 64 of 64 points. In the plane of the MemoryAnti Stimulus principal
 components the MemoryAnti stimulus fixed points form a full ring while the
 MemoryPro ones collapse near the centre, so the two tasks use different
-stimulus subspaces (the paper's Fig. 2a), and the response fixed points
-spread along the output axis.
+stimulus subspaces (the paper's Fig. 2a).
+
+### Not reproduced: the ring attractor of the Response period
+
+The paper draws a ring of fixed points in the Response period, shared by the
+two tasks and tilted into the output dimension, around a fixed point drawn as
+unstable (Fig. 2h, i), and writes that "the state interacted with a shared
+ring attractor across both tasks (MemoryPro and MemoryAnti) and task periods
+(memory and response)". None of the eight paper-like networks trained here
+has that. Under the Response input each has exactly one fixed point, which is
+stable, and the ring the response is read from is a transient that decays
+into it. The paper's own network does have it (see
+[The paper's own network](#the-papers-own-network)).
+
+**What the 3D fixed-point figure shows.** Its Response panels show a vertical
+line for these networks. That is not a ring seen edge-on: the z coordinate is
+the ideal target cos θ assigned to each point, not the network's output, and
+the 64 Response fixed points sit at almost one place in the x-y plane
+(`rnn_response_ring_check.py`):
+
+| Network | Ring of trial states, end of Response | Ring of solved Response fixed points | Ring variance inside the figure's x-y plane |
+|---|---|---|---|
+| `sp01fixlrdiag`, seed 8 | 1.45 / 1.50 | 0.08 / 0.07 | 0.15 / 0.43 |
+| `sp01fixlrdiag`, seed 7 | 1.52 / 1.56 | 0.09 / 0.07 | 0.16 / 0.39 |
+| `ld3cold`, seed 7 | 1.22 / 1.26 | 0.13 / 0.12 | 0.27 / 0.39 |
+| `rampdiagdt40`, seed 7 | 1.56 / 1.56 | 0.11 / 0.12 | 0.23 / 0.26 |
+| `rampdiagdt20`, seed 7 (20 ms) | 1.54 / 1.51 | 0.50 / 0.42 | 0.33 / 0.33 |
+| `rampdiagdt20`, seed 8 (20 ms) | 1.60 / 1.61 | 0.34 / 0.23 | 0.28 / 0.32 |
+| our setting, seed 7 | 5.57 / 5.40 | 4.94 / 4.66 | 0.89 / 0.94 |
+
+Values are MemoryPro / MemoryAnti throughout this section; ring size is the
+root mean squared distance of the states from their mean. The small ring the
+solver reports is its stopping tolerance on the slow decay (it is larger at
+20 ms, where the decay is slower). The trial ring also lies mostly outside
+the plane of the MemoryAnti Stimulus principal components, so these axes
+would not show it either.
+
+**Held inputs.** The input of the Memory and of the Response period was held
+for 20 s from the start of the period (`rnn_held_period_check.py`). Ring
+sizes are relative to the end of that period in the test trial:
+
+| Network | Memory ring after 20 s | Response ring after 20 s | Fixed points under the Response input | Slowest time constant of that point | Response ring left when every trial has q < 1e-3 | q < 1e-4 |
+|---|---|---|---|---|---|---|
+| `sp01fixlrdiag`, seed 8 | 0.92 / 0.80 | 0.00 / 0.00 | one, stable | 1.7 / 1.3 s | 0.69 / 0.69 | 0.28 / 0.24 |
+| `sp01fixlrdiag`, seed 7 | 0.75 / 0.36 | 0.00 / 0.00 | one, stable | 2.0 / 1.4 s | 0.60 / 0.55 | 0.29 / 0.25 |
+| `ld3cold`, seed 7 | 0.68 / 0.68 | 0.00 / 0.00 | one, stable | 3.2 / 2.8 s | 0.89 / 0.80 | 0.46 / 0.41 |
+| `ld3cold`, seed 8 | 0.73 / 0.95 | 0.00 / 0.00 | one, stable | 2.5 / 2.7 s | 0.93 / 0.94 | 0.46 / 0.51 |
+| `loonoise`, seed 7 | activity unbounded | 0.00 / 0.00 | one, stable | 1.4 / 1.2 s | 0.89 / 0.82 | 0.34 / 0.29 |
+| `rampdiagdt40`, seed 7 | 0.82 / 0.86 | 0.00 / 0.00 | one, stable | 1.9 / 2.0 s | 0.57 / 0.58 | 0.24 / 0.23 |
+| `rampdiagdt20`, seed 7 (20 ms) | 0.91 / 0.88 | 0.00 / 0.01 | one, stable | 3.9 / 4.3 s | 0.75 / 0.78 | 0.63 / 0.60 |
+| `rampdiagdt20`, seed 8 (20 ms) | 0.99 / 0.96 | 0.00 / 0.00 | one, stable | 3.4 / 2.9 s | 0.84 / 0.87 | 0.65 / 0.60 |
+| our setting, seed 7 | 0.88 / 0.76 | 0.71 / 0.79 | several: stable points and saddles on the ring, an unstable point inside it | (the ring persists) | 0.98 / 0.94 | not reached / 0.84 |
+
+- **Response.** In the eight paper-like networks every trial ends at the same
+  stable point (largest eigenvalue of its Jacobian 0.968 to 0.988 at 40 ms,
+  0.993 to 0.995 at 20 ms). The response is read from the memory ring while
+  it decays: at the end of the test trial's Response (320 ms) the ring has 91
+  to 117% of its size at the end of Memory and the output amplitude is 0.99
+  to 1.06; at the end of the longest Response of training (700 ms) the
+  amplitude is 0.82 to 1.03.
+- **One fixed point, and no unstable one inside the ring.** A damped Newton
+  search for F(h) = h was started from 450 states per task
+  (`rnn_response_fixed_point_search.py`): the trial states at the end of the
+  test trial's Response and after 1, 2, 4, 8 and 20 s of held Response input,
+  the end-of-Response ring shrunk toward its mean in five steps down to the
+  mean itself, and the end-of-Memory states. Newton steps also reach unstable
+  fixed points, which a simulation never does. In each of the eight networks
+  and both tasks all 450 searches end at the same stable point. That point is
+  not the centre of the ring: it lies 0.35 to 0.76 ring sizes from the ring's
+  mean and its read-out amplitude is 0.01 to 0.57, so a network left in the
+  Response period settles on one output whatever the stimulus was.
+- **Under the paper's criterion.** The paper counts approximate fixed points,
+  "where the update is small on the timescale of our task", with
+  q = ½|F(h) − h|² "between 10⁻³ and 10⁻¹⁵", chosen case by case. The trial
+  states of the six paper-like networks at 40 ms have a median q of 1.6e-3
+  to 3.7e-3 at the end of the test trial's Response and of 3.6e-4 to 1.4e-3
+  after 700 ms. A search with tolerance 1e-3 would return 55 to 94% of the
+  ring, with 1e-4 23 to 51%, with 1e-6 2 to 8% (the 20 ms networks are in
+  [The paper's time step](#the-papers-time-step)). The ring therefore counts
+  as fixed points only at the loose end of the paper's range, and no
+  unstable fixed point exists where the paper draws one.
+- **Memory.** The ring persists, as in the paper (Fig. 2f, g): 36 to 99% of
+  its size is left after 20 s. Its centre is weakly unstable or a slow point
+  (largest eigenvalue 1.000 to 1.019). The paper draws a stable centre, but
+  the centre of its own network is the same kind of point (two eigenvalues
+  of 1.007 to 1.010); its figure marks a point unstable only above 1.05 (see
+  [The paper's own network](#the-papers-own-network)).
+  In `loonoise` the activity of 16 and 42 of the 120 trials grows without
+  bound once the Memory input is held longer than 4.6 to 5.7 s (the longest
+  Memory of training is 1.6 s).
+- **Our setting** has the configuration the paper draws for the Response.
+  The search finds 3 (MemoryPro) and 5 (MemoryAnti) exact fixed points:
+  stable points and saddles on the ring (read-out amplitude 0.55 to 0.68)
+  and one point with two unstable directions inside it (amplitude 0.22 and
+  0.43). The other searches, 298 and 70 of 450, stop at slow points that are
+  not exact fixed points.
+
+The paper's time step was tested and is not the reason (next section). The
+paper's own network was then run from its published weights: its Response
+ring holds when the input stays on, so the difference is one between the
+networks and not a matter of the tolerance on q (see
+[The paper's own network](#the-papers-own-network)). Not tested: the paper's
+training is about 30 to 40 times longer; the response error weighs five times more
+in its cost mask; its network has 256 units; and noise was never combined
+with the 20 ms step here. The paper notes that "the configuration of fixed
+points is not consistent" across its own networks, citing the Stimulus
+period; the Response ring attractor, however, is reported for both its
+single-task and its two-task network.
+
+### The paper's time step
+
+The paper's networks take 20 ms steps with a unit time constant of 100 ms:
+the same retention of 0.8 per step as ours, with twice as many steps in every
+period (the Response of training lasts 15 to 34 steps instead of 7 to 17).
+Three networks test whether this gives the Response ring attractor. They
+differ only in the time step: `rampdiagdt20` (seeds 7 and 8) at 20 ms and
+100 ms, `rampdiagdt40` (seed 7) at 40 ms and 200 ms. All use softplus,
+diagonal initialization, a weight L2 of 1e-6, no noise, a constant learning
+rate, and an activity penalty raised to 0.1 after the task was learned (the
+two-stage schedule of the [training recipe](#training-recipe); the constant
+penalty of `sp01fixlrdiag` does not train at 20 ms).
+
+All three give the paper's Memory-period solution, more cleanly than the
+constant penalty did (`sp01fixlrdiag`, −0.83 and −0.80): the cosine at the
+end of Memory is −0.97, −0.95 and −0.97 (control); the Stimulus cue alone
+decides the response in 16, 11 and 16 of the 16 cue combinations; the
+response has a gain of ±1.00 to ±1.06 on `D` and of at most 0.02 on `S`; a
+transplanted ring keeps its response (1.00 and 1.00); and in the paper's
+view the MemoryPro panels are the MemoryAnti panels rotated by 180°.
+
+The Response ring is not an attractor at 20 ms either:
+
+| | `rampdiagdt40`, seed 7 (40 ms) | `rampdiagdt20`, seed 7 (20 ms) | `rampdiagdt20`, seed 8 (20 ms) |
+|---|---|---|---|
+| Fixed points under the Response input (450 searches per task) | one, stable | one, stable | one, stable |
+| Its largest eigenvalue | 0.980 / 0.981 | 0.995 / 0.995 | 0.994 / 0.993 |
+| Slowest time constant | 1.9 / 2.0 s (49 / 51 steps) | 3.9 / 4.3 s (196 / 217 steps) | 3.4 / 2.9 s (169 / 147 steps) |
+| Response ring left after 2 s of held input | 0.30 / 0.32 | 0.45 / 0.43 | 0.45 / 0.38 |
+| after 8 s | 0.01 / 0.02 | 0.16 / 0.12 | 0.09 / 0.05 |
+| after 20 s | 0.00 / 0.00 | 0.00 / 0.01 | 0.00 / 0.00 |
+| Output amplitude after 700 ms | 0.901 / 0.905 | 0.945 / 0.944 | 0.951 / 0.926 |
+| Median q of the trial states after 700 ms | 1.1e-3 / 1.2e-3 | 3.0e-4 / 2.7e-4 | 2.3e-4 / 2.4e-4 |
+| Response ring left when every trial has q < 1e-4 | 0.24 / 0.23 | 0.63 / 0.60 | 0.65 / 0.60 |
+| q < 1e-5 | 0.08 / 0.09 | 0.47 / 0.41 | 0.30 / 0.24 |
+| q < 1e-6 | 0.03 / 0.03 | 0.06 / 0.11 | 0.07 / 0.07 |
+| Ring of the solved Response fixed points, relative to the trial ring | 0.07 / 0.07 | 0.33 / 0.28 | 0.21 / 0.14 |
+| Memory ring left after 20 s | 0.82 / 0.86 | 0.91 / 0.88 | 0.99 / 0.96 |
+
+Values are MemoryPro / MemoryAnti; ring sizes are relative to the end of the
+period in the test trial.
+
+- **Same configuration.** The Response input has one fixed point, it is
+  stable, and all 120 trials of a task end there within 20 s. No unstable
+  fixed point exists inside the ring.
+- **Slower decay.** The slowest time constant of that point is 2.9 to 4.3 s
+  against 1.9 to 2.0 s in the control: 147 to 217 steps against 49 to 51, a
+  larger gain than the factor of two in the number of steps the response has
+  to be held.
+- **Under the paper's criterion** more of the ring counts as fixed points.
+  Part of this is the step itself: q is half the squared update of one step, so
+  the same speed in ms gives a q four times smaller at 20 ms, and after
+  700 ms the median q is 4 to 5 times smaller than in the control. With a
+  tolerance of 1e-4 a search would return 60 to 65% of the ring and with
+  1e-5 24 to 47% (control 23 to 24% and 8 to 9%). Our solver, whose Response
+  points end at a median q of 3e-7 to 1e-6, returns a ring of 14 to 33% of
+  the trial ring (control 7%). A tolerance-based search would therefore draw
+  a ring of approximate fixed points for these networks, but not the
+  unstable point inside it.
+- **Memory.** The ring holds better (88 to 99% left after 20 s, control 82
+  to 86%), around a centre with two weakly unstable directions (largest
+  eigenvalue 1.006 to 1.011; one direction at 1.000 to 1.003 in the control).
+
+Two seeds at 20 ms against one at 40 ms; the control agrees with the five
+networks trained earlier at 40 ms (time constants 1.2 to 3.2 s).
+
+### The paper's own network
+
+The network of the paper's Fig. 2 is public, together with the fixed points
+the figure draws (bucket `aind-trained-networks`, folder
+`multitask_processed/fig2/LeakyRNN_softplus_diag_2_tasks_256_n_rnn_lr7.0l2_w6.0_h6.0_delaygo_delayanti_0`).
+Its `hp.json` and `log.json` give 256 softplus units, diagonal
+initialization, Δt = 20 ms with a time constant of 100 ms, both L2
+coefficients 1e-6, noise, Adam at 3.16e-4, batches of 64 and 5.3 × 10⁷
+trials (8.3 × 10⁵ batches, 48 hours). The network stayed at chance for the
+first 1.1 × 10⁷ trials; its lowest task accuracy stayed above 0.95 from
+2.3 × 10⁷ trials on, so 57% of the training came after the task was solved.
+
+The held-input and Newton checks of the two sections above were repeated on
+a NumPy copy of this network (`paper_network/`, see
+[Files](#files)), on the paper's own noise-free test trials: 40 directions
+in each of the two modalities, Context 500 ms, Stimulus 500 ms, Memory
+1000 ms, Response 500 ms. The copy answers all 80 trials of each task
+(largest response error 4.3°) and reproduces the stored fixed points: their
+q (median difference at most 0.1% in three of the four files examined; 6% in
+the fourth, where single points differ by up to a factor of 56) and their
+Jacobians (largest difference 3.5e-7).
+
+| | The paper's network | `rampdiagdt20`, seeds 7; 8 (ours, 20 ms) |
+|---|---|---|
+| Same-stimulus cosine, end of Stimulus / middle of Memory / end of Memory / end of Response | −0.05 / −0.98 / −0.99 / −0.99 | −0.00 / −0.96 / −0.97 / −0.98; −0.01 / −0.92 / −0.95 / −0.97 |
+| Memory ring left after 20 s of held input | 0.98 / 0.99 | 0.91 / 0.88; 0.99 / 0.96 |
+| Largest eigenvalue at the centre of the Memory ring | 1.009 / 1.010 | 1.011 / 1.008; 1.009 / 1.006 |
+| Response ring left after 2 s of held input | 1.00 / 1.00 | 0.45 / 0.43; 0.45 / 0.38 |
+| after 8 s | 1.00 / 1.00 | 0.16 / 0.12; 0.09 / 0.05 |
+| after 20 s | 0.98 / 1.00 | 0.00 / 0.01; 0.00 / 0.00 |
+| Output amplitude after 700 ms | 1.015 / 1.015 | 0.945 / 0.944; 0.951 / 0.926 |
+| Output amplitude after 20 s | 1.019 / 1.022 | 0.56 / 0.43; 0.54 / 0.39 (one output for every stimulus) |
+| Median q of the trial states after 700 ms | 1.1e-6 / 1.5e-6 | 3.0e-4 / 2.7e-4; 2.3e-4 / 2.4e-4 |
+| Response ring left when every trial has q < 1e-4 | 1.01 / 1.01 | 0.63 / 0.60; 0.65 / 0.60 |
+| q < 1e-6 | 1.00 / 1.00 | 0.06 / 0.11; 0.07 / 0.07 |
+| Exact fixed points under the Response input | a stable point and a saddle on the ring, one point with two unstable directions off the ring / two stable points and two saddles on the ring, one point with two unstable directions on its axis | one, stable |
+| mean(h²) over the test trial | 0.0045 / 0.0044 | 0.052 / 0.053; 0.056 / 0.052 |
+| Norm of the input, recurrent and read-out weights | 20.8, 96.4, 7.8 | 11.9, 23.0, 3.7; 11.5, 23.2, 3.5 |
+
+Values are MemoryPro / MemoryAnti; ring sizes are relative to the end of the
+period in each network's test trial (Response of 500 ms for the paper's
+network, 320 ms for ours). The cosines of the paper's network are those of
+modality 1; modality 2 gives −0.04 / −0.98 / −0.99 / −0.99.
+
+- **Same solution up to the Response.** The same stimulus sits at opposite
+  places in the two tasks from the Memory period on, as in our paper-like
+  networks, and the Memory ring holds in the same way.
+- **The Response ring holds.** With the Response input left on, the output
+  amplitude of the paper's network stays at 1.02 for the 1000 s tested, and
+  the ring of the 80 trial states keeps 98 to 100% of its size for 20 s. In
+  ours 38 to 45% of the ring is left after 2 s and nothing after 20 s.
+  Already at the end of the longest Response of training (700 ms) its
+  states move 13 to 17 times more slowly than ours.
+- **It is a slow ring with a few fixed points on it.** After 100 s the 80
+  trials have gathered at 35 and 24 distinct states (ring size 80 and 95%),
+  after 1000 s at one and at two points of the ring. The Newton search (520
+  starting states per task) finds the exact fixed points. MemoryAnti: two
+  stable points and two saddles alternating around the ring (largest
+  eigenvalue 0.9969 and 0.9991, 1.0017 and 1.0021; time constants 6 to
+  21 s) and one point with two unstable directions on the ring's axis (1.058
+  and 1.040; radius 0.10 inside the ring's plane and one ring size out of
+  it, read-out amplitude 0.12). MemoryPro: one stable point (0.9976) and one
+  saddle (1.0024) on the ring, and one point with two unstable directions
+  (1.148 and 1.047) far from the ring (3.3 ring sizes from the ring's mean,
+  read-out amplitude 0.93); 236 of the 520 searches stop at slow points that
+  are not fixed points (|F(h) − h| of 1e-4 to 2e-4), and no exact fixed
+  point was found on the axis of this ring. This is the configuration our
+  tanh setting has, and none of our paper-like networks.
+- **The fixed points stored with the paper are the slow states of this
+  ring.** The two Response files hold 261 points (MemoryAnti input) and 260
+  points (interpolated input, 95% MemoryPro), found with a tolerance of 1e-6
+  on q: their q is 5e-15 to 4e-6, with a median of 2.7e-8 and 2.3e-8. 258
+  and 251 of them lie on the ring with a read-out amplitude of 1.00 to 1.03,
+  3 and 9 inside it. A Newton search started at each stored point moves a
+  median of 0.43 and 0.33 ring sizes to an exact fixed point (all 261 reach
+  one of six; 101 of 260 reach one of two and the others stop at slow
+  points). With their input held the stored points drift a median of 0.05
+  ring sizes in 2 s and 0.46 to 0.49 in 20 s, and gather at two points and
+  at one point within 1000 s. Over a Response of 0.3 to 0.7 s they barely
+  move, which is what the paper calls a fixed point ("approximate fixed
+  points, where the update is small on the timescale of our task").
+- **How the figure marks stability.** The paper's Fig. 2 notebook
+  (`analysis/fig2/fig2_BDFH.ipynb`) draws a point as unstable when the
+  largest real part of its eigenvalues exceeds a threshold: 1.05 in the
+  Memory panels and in the two task panels of the Response period, 2 in the
+  interpolation panel of the Response period. The stored Response points on
+  the ring have 0.997 to 1.003 (about half above 1), so the ring is drawn
+  stable, and the 3 and 9 points inside it (1.055 to 1.080) are drawn
+  unstable in the task panels. In the Memory period the 35 and 36 stored points inside the ring
+  have 1.009 to 1.014 and are drawn stable: the stable centre of the paper's
+  Memory ring is a point with two weakly unstable directions (exact fixed
+  point 1.010 and 1.009 under the MemoryAnti input, time constant 2 s), as
+  in our networks.
+- **Memory.** The Memory ring has the same structure as the Response ring:
+  98 to 99% of it is left after 20 s and 82 to 87% after 100 s, and the
+  trials end at two points and at one point after 1000 s. Newton searches
+  from the stored Memory points (283 and 289, median q 8.9e-9 and 4.8e-9)
+  reach one or two stable points and as many saddles on the ring, and the
+  centre.
+
+**What differs in the network.** The paper's network works at a much lower
+activity with much larger weights: on the test trials mean(h²) is 0.0044 to
+0.0045 against 0.044 to 0.067 in our eight paper-like networks, and the
+recurrent weight norm is 96 against 20 to 25 (input 21 against 10 to 15,
+read-out 7.8 against 3.4 to 4.2). Its units sit deeper in the tail of the
+softplus: on the Memory and Response rings the slope of the activation is
+below 0.1 in 89 to 91% of the unit-state pairs, against 48 to 70% in ours
+(mean slope 0.04 against 0.10 to 0.14; `rnn_response_gain_check.py`).
+
+Its two penalty terms are equal. On a training batch (64 trials of 125 to
+140 steps) the activity term 1e-6 × sum(h²)/2 is 0.0045 to 0.0052, and the
+term of the recurrent and read-out weights, 1e-6 × (96.4² + 7.8²)/2, is
+0.0047. The regularisation cost of its training log agrees with this
+estimate: 0.0077 on evaluation batches of 32 trials, against 0.0049 for all
+weights plus 0.0026 for the activity of 32 trials. In our networks the
+activity term is 15 to 31 times that weight term where the coefficient is
+0.1 (`rampdiagdt20`, seed 7: 0.1 × 0.052 = 5.2e-3 against 2.7e-4) and 210
+to 250 times where it is 1.0 (`ld3cold`, `loonoise`). In the paper's log
+the regularisation cost falls long after the task is learned: 0.021 to
+0.029 while the accuracy first rises (1.2 to 1.3 × 10⁷ trials), 0.0098 at
+2.3 × 10⁷ trials, 0.0080 at 3.2 × 10⁷, and flat at 0.0077 from 3.8 × 10⁷
+trials to the end.
+
+Suggested reading, not tested: for units in the exponential tail of the
+softplus, lowering every activity by a factor c through the biases and
+raising the recurrent and read-out weights by c leaves the dynamics and the
+output unchanged, and the sum of the two penalty terms is smallest where
+they are equal. The paper's training reached that point and ours stopped
+far from it. If the same scaling held for `ld3cold` and `loonoise`, which
+have the paper's coefficient, their balance point would be mean(h²) of about
+0.003 with a recurrent norm of about 77, near the paper's 0.0044 and 96.
+
+**Not established.** Which difference gives the Response ring. Our networks
+hold a ring under the Memory input, so they can make one; what they lack is
+specific to the Response input. There the largest eigenvalue at their
+single fixed point is 0.968 to 0.995, while the paper's network has
+eigenvalues within 0.004 of 1 along the ring and an unstable region on its
+axis (1.06 to 1.08 at the stored points there). Candidates, none tested:
+the training length (5.3 × 10⁷ trials, 3.0 × 10⁷ of them after the task was
+solved, against 1.3 to 1.9 × 10⁶ in total here) and the low-activity,
+large-weight regime it reaches; the weight of 25 on the squared response
+error (5 here); noise during training at the 20 ms step; 256 units; the
+learning rate of 3.16e-4.
+
+Figure `twotasks_rnn/paper_network/held_response_input.png`:
+for each task, the Response period in the plane of the trial ring with the
+stored and the exact fixed points (those off the plane are labelled with
+their distance from it), the trial states after 20, 100 and 1000 s of held
+Response input, and ring size, output amplitude and number of distinct
+states over time. Commands (the check takes 14 minutes on four CPU
+cores, the figure 2 minutes; the download commands are in
+`paper_network/README.md`):
+
+```bash
+NET=flexible_multitask/data/fig2/LeakyRNN_softplus_diag_2_tasks_256_n_rnn_lr7.0l2_w6.0_h6.0_delaygo_delayanti_0
+OUT=twotasks_rnn/paper_network
+python -I paper_network/held_input_check.py $NET | tee $OUT/held_input_check.log
+python -I paper_network/held_input_figure.py $NET --out $OUT
+# unit regime of our own networks
+python -u two_task_rnn/rnn_response_gain_check.py 'delaygofamily_seed7_rnnrampdiagdt20+hidden200'
+```
 
 ### What each component contributes
 
@@ -315,7 +712,9 @@ spread along the output axis.
   penalties cannot both be strong.
 - **Diagonal initialization (helps).** With Xavier (`looxavier`) the cosine
   reaches −0.74 and the transplant test passes (1.00 and 1.00), but
-  disagreeing Stimulus and Memory cues give mixed responses.
+  disagreeing Stimulus and Memory cues give mixed responses. Without noise
+  its removal costs more (−0.24 and −0.45 against −0.83 and −0.80, see
+  [The needed components in our setting](#the-needed-components-in-our-setting)).
 - **Noise (not needed).** Without any noise (`loonoise`) the result equals the
   full setting (−0.94, Stimulus cue alone in 16 of 16 combinations, gain on
   `D` about ±1.0). The paper's Extended Data also shows a 1024-unit two-task
@@ -329,6 +728,60 @@ spread along the output axis.
   (0.94). Adding noise to that (`tanh3noise`) moves the cosine to −0.34 but
   not to the paper's solution.
 
+### The needed components in our setting
+
+Four networks change only the needed components in our setting, with the
+penalty applied the way the paper applies it: constant from the first batch,
+at a constant learning rate of 1e-3, for 10000 batches, without noise.
+
+**Three components (`sp01fixlr`, seeds 7 and 8):** softplus, an activity
+penalty of 0.1 and a weight L2 of 1e-6, with random initialization. Both
+learn the task (validation accuracy 1.00 at the end, all 120 noise-free test
+trials correct), after staying at chance for the first 3000 batches. They
+move toward the paper's picture without reaching it:
+
+- The cosine at the end of Memory is −0.24 and −0.45. The shared and
+  task-specific parts of the ring are of similar size (`D` holds 0.62 and
+  0.73 of the ring variance), so the two tasks keep their memory rings in
+  largely different subspaces, neither at the same place nor at opposite
+  places. In the paper's view the MemoryPro ring is small and flattened in
+  the MemoryAnti Memory plane.
+- The Memory cue weighs most (0.78 and 0.69) and the Stimulus cue little
+  (0.50 and 0.56).
+- The response follows `D` (gain 0.84 to 1.12; on `S` at most 0.23), and a
+  transplanted ring keeps its response (1.00 and 1.00), as in the full
+  setting.
+- Their loss and activity were still falling at the end, so longer training
+  might move them further; this was not tested.
+
+**The same with diagonal initialization (`sp01fixlrdiag`, seeds 7 and 8):**
+`W_rec` starts at 0.8 × identity, nothing else changes. Both give the paper's
+solution:
+
+- The cosine at the end of Memory is −0.83 and −0.80 (`D` holds 0.92 and
+  0.90 of the ring variance), and −0.93 and −0.91 at the end of Response.
+- The Stimulus cue decides the response (0.91 and 0.95; the three other
+  periods 0.45 to 0.51). It is not as clean as the full setting: when the
+  Stimulus and Memory cues disagree the response amplitude roughly halves and
+  up to a third of the responses fall outside both answers.
+- The response has a gain of ±1.00 to ±1.08 on `D` and of at most 0.06 on
+  `S`; a transplanted ring keeps its response (1.00 and 1.00).
+- In the paper's view the MemoryPro ring is the MemoryAnti ring rotated by
+  180°, somewhat smaller.
+- They learn much faster: validation accuracy 0.98 and 0.95 at batch 2000,
+  with no plateau at chance.
+
+Fixed points converge at 64 of 64 points in all 22 probes of each of the four
+networks. All four have a memory ring (spectral radius 1.00). With diagonal
+initialization the MemoryPro stimulus fixed points collapse near the centre
+of the plane of the MemoryAnti Stimulus principal components, as in the full
+paper setting; without it they form a smaller ring there.
+
+So diagonal initialization is the fourth component in our setting. With noise
+its removal cost less (`looxavier`, −0.74), so noise and diagonal
+initialization partly stand in for each other; noise alone was not tested in
+this constant-penalty schedule.
+
 Suggested reading, not tested separately: the activity penalty removes the
 stimulus-coded activity that the readout does not need (mean(h²) falls from
 about 6 to about 0.04), which leaves the response-coded ring. A softplus unit
@@ -339,8 +792,9 @@ units, separate computations align to unit axes.
 
 ## Training recipe
 
-The scratch trainer `rnn_two_task_variant.py` reuses the task and training
-settings of `two_task/two_task.py` and changes only what its options name.
+The trainer `two_task_rnn/rnn_two_task_variant.py` reuses the task and
+training settings of `two_task/two_task.py` and changes only what its options
+name.
 The loss is `net.compute_loss` with separate coefficients for the two
 penalties, and the private noise goes through the existing noise input of
 `VanillaRNN.forward`:
@@ -381,35 +835,116 @@ class NoisyRNN(nets.VanillaRNN):
 the coefficient is set inside `compute_loss`; the two-task training draws one
 batch per dataset, so `net.hist['iter']` is the batch index.
 
-**The penalty has to be ramped.** Three networks trained from scratch at the
-full coefficient 1.0 for 10000 batches (`ld2`, `ld2tanh`, `ld2nonoise`) never
-learned the task: validation accuracy 0.10 to 0.14, a loss at the level of a
-silent network, activity close to zero, and in the tanh run stimulus input
-weights of norm 0.03. The paper notes a related "quenching" of activity in
-tanh networks. The runs above hold the coefficient at 1e-3 for 2000 batches,
-raise it geometrically to its target between batches 2000 and 8000, and hold
-it until batch 12000, with the learning rate halved every 3000 batches. The
-objective at the end is the paper's; the path to it is not (the paper trains
-at a constant coefficient for about 5 × 10⁷ trials).
+**A constant penalty from the first batch fails when the learning rate
+decays.** Five networks trained that way never learned the task:
+
+- `ld2`, `ld2tanh`, `ld2nonoise`: coefficient 1.0, 10000 batches, learning
+  rate halved every 2000. Validation accuracy 0.10 to 0.14, a loss at the
+  level of a silent network, activity close to zero, and in the tanh run
+  stimulus input weights of norm 0.03. The paper notes a related "quenching"
+  of activity in tanh networks.
+- `sp01const`, seeds 7 and 8: our setting with softplus, coefficient 0.1 and
+  weight L2 1e-6 (Xavier initialization, no noise), 6000 batches, learning
+  rate halved every 1000. Validation accuracy stayed at chance (0.08 and
+  0.20), the validation loss fell only from 0.175 to 0.169 and from 0.173 to
+  0.165 between batches 1000 and 6000, and the response amplitude is 0.01 or
+  less. Both respond to the stimulus with a ring that is the same in both
+  tasks and lose it during Memory (ring size 0.86, 0.07 and 0.009 at the end
+  of Stimulus, the middle and the end of Memory for seed 7). Their fixed
+  points converge at 64 of 64 points in every probe: one point in Context and
+  Memory (no memory ring), one stimulus-coded ring shared by both tasks, one
+  point in Response, all with spectral radius 0.84, so no slow direction
+  exists.
+
+**With a constant learning rate the same constant penalty trains.** The
+`sp01fixlr` networks repeat `sp01const` with the learning rate held at 1e-3
+for 10000 batches. They sit at chance for the first 3000 batches like
+`sp01const` (validation accuracy 0.08 and 0.15 at batch 3000) and then learn
+(0.98 and 0.87 at batch 5000, 1.00 at the end). With diagonal initialization
+(`sp01fixlrdiag`) there is no plateau. `sp01const` had a learning
+rate of 1.25e-4 by batch 3000, so its failure was the early decay, not the
+constant penalty. A constant 1.0 with a constant learning rate was not
+tested. The constant learning rate leaves the end of training noisy (seed 7
+dropped to 0.61 at batch 9800 and recovered).
+
+**At the 20 ms step the constant penalty fails even at a constant learning
+rate.** `sp01fixlrdiagdt20` (seeds 7 and 8) repeats `sp01fixlrdiag` with
+`--dt 20 --tau 100`. Both stay at chance for all 10000 batches (validation
+accuracy never above 0.18; 0.16 and 0.10 at the end), with the loss of a
+silent network (validation loss 0.178 and 0.179 at batch 1000, 0.163 and
+0.164 at the end) and an activity that keeps falling (mean(h²) 0.19 and 0.21
+at batch 500, 0.012 and 0.013 at the end). At 40 ms the same setting reached
+0.98 and 0.95 by batch 2000. Twice as many steps per period are enough to
+keep the network in the silent state under a constant penalty of 0.1;
+whether a longer training escapes it was not tested. The paper's own
+network, trained with a constant penalty from the first batch at a learning
+rate of 3.16e-4, stayed at chance for 1.1 × 10⁷ trials (1.7 × 10⁵ batches of
+64) before it learned, 8.5 times the trials these runs saw (see
+[The paper's own network](#the-papers-own-network)).
+
+**Two stages train at both time steps** (`run_two_stage.sh`). The first
+holds the penalty at 1e-3 for 5000 batches (`s1dt20`, `s1dt40`); the second
+starts from those weights, raises the penalty geometrically from 1e-3 to 0.1
+over 6000 batches and holds it until batch 10000 (`rampdiagdt20`,
+`rampdiagdt40`); the learning rate is 1e-3 throughout. The first stage
+reaches a validation accuracy of 0.95 at batch 2600 and 2800 at 20 ms and at
+batch 700 at 40 ms. In the second stage single evaluations dip (lowest 0.65,
+0.82 and 0.76) and the last 1000 batches are at 0.98 to 1.00.
+
+The runs of the results table, except `sp01fixlr` and `sp01fixlrdiag`, hold
+the coefficient at 1e-3 for 2000 batches, raise it geometrically to its
+target between batches 2000 and 8000, and hold it until batch 12000, with the
+learning rate halved every 3000 batches. The objective at the end is the
+paper's; the path to it is not (the paper trains at a constant coefficient
+and learning rate for about 5 × 10⁷ trials). `sp01fixlrdiag` follows the
+paper's path, over a much shorter training.
+
+`--dt` sets the time step of the task and `--tau` the unit time constant;
+the retention per step is 1 − Δt/τ. Both are needed for the paper's timing:
+the task set-up of the repository (`convert_and_init_multitask_params` in
+`core/mpn_tasks.py`) fixes the time constant at 200 ms and derives the
+retention from Δt, so a 20 ms step alone gives a retention of 0.9 and a
+Response that is no longer in units of the time constant.
 
 Commands, from the repository root on a GPU node (35 to 55 minutes per run on
-an A100):
+an A100 at 40 ms; the two stages take 13 and 27 minutes at 40 ms, 23 and 45
+to 49 minutes at 20 ms):
 
 ```bash
 PAPER="--activation softplus --rec-init diag --diag-scale 0.8 --input-noise 0.316 --rec-noise 0.158 --reg 1e-6"
 RAMP="--act-reg 1.0 --act-reg-start 1e-3 --ramp 2000 8000 --n-datasets 12000 --lr-step 3000"
 
 # full paper setting
-python -u ~/claude_preview/rnn_two_task_variant.py --seed 7 --tag ld3cold $PAPER $RAMP
-# smallest change from our setting that gives the paper's solution (no noise)
-python -u ~/claude_preview/rnn_two_task_variant.py --seed 7 --tag loonoise \
+python -u two_task_rnn/rnn_two_task_variant.py --seed 7 --tag ld3cold $PAPER $RAMP
+# the paper setting without noise, ramped penalty
+python -u two_task_rnn/rnn_two_task_variant.py --seed 7 --tag loonoise \
     --activation softplus --rec-init diag --diag-scale 0.8 --reg 1e-6 $RAMP
+
+# the needed components in our setting: constant penalty, constant learning rate
+python -u two_task_rnn/rnn_two_task_variant.py --seed 7 --tag sp01fixlr \
+    --activation softplus --reg 1e-6 --act-reg 0.1 --n-datasets 10000 --lr-step 1000000
+python -u two_task_rnn/rnn_two_task_variant.py --seed 7 --tag sp01fixlrdiag \
+    --activation softplus --rec-init diag --diag-scale 0.8 --reg 1e-6 --act-reg 0.1 \
+    --n-datasets 10000 --lr-step 1000000
+
+# the paper's time step: two stages and every analysis (seed, time step, time constant)
+bash two_task_rnn/run_two_stage.sh 7 20 100
+# the two stages by hand
+STEP="--activation softplus --rec-init diag --diag-scale 0.8 --reg 1e-6 --lr-step 1000000 --dt 20 --tau 100"
+python -u two_task_rnn/rnn_two_task_variant.py --seed 7 --tag s1dt20 $STEP \
+    --act-reg 1e-3 --n-datasets 5000
+python -u two_task_rnn/rnn_two_task_variant.py --seed 7 --tag rampdiagdt20 $STEP \
+    --init-from 'delaygofamily_seed7_rnns1dt20+hidden200' \
+    --act-reg 0.1 --act-reg-start 1e-3 --ramp 0 6000 --n-datasets 10000
 
 # causal tests, the paper's view and the fixed points of one network
 NAME='delaygofamily_seed7_rnnld3cold+hidden200'
-python -u ~/claude_preview/rnn_inversion_stage.py "$NAME"
-python -u ~/claude_preview/rnn_driscoll_view.py "$NAME" 'paper setting'
-python -u ~/claude_preview/rnn_two_task_fixed_points.py "$NAME" 1 _paper_setting
+python -u two_task_rnn/rnn_inversion_stage.py "$NAME"
+python -u two_task_rnn/rnn_driscoll_view.py "$NAME" 'paper setting'
+python -u two_task_rnn/rnn_two_task_fixed_points.py "$NAME" 1 _paper_setting
+# held inputs and the search for every Response fixed point (several networks at once)
+python -u two_task_rnn/rnn_held_period_check.py "$NAME"
+python -u two_task_rnn/rnn_response_fixed_point_search.py "$NAME"
 ```
 
 `--reg` is the weight coefficient and `--act-reg` the activity coefficient;
@@ -441,44 +976,104 @@ fixed points), so this is a lead, not a result.
 ## Caveats
 
 - One network per leave-one-out cell. The full setting is confirmed on two
-  seeds and four networks; "needed" and "helps" rest on one seed each.
+  seeds and four networks; "needed" and "helps" rest on one seed each. The
+  comparison with and without diagonal initialization in our setting has two
+  seeds per cell.
 - The paper's network differs from the "paper setting" run here in size (256
-  against 200 units), time step and time constant, batch size, cost mask,
-  training length (about 5 × 10⁷ against 1.5 × 10⁶ trials) and the constant
-  against ramped penalty. The paper's trained networks are deposited on the
-  Allen Institute Code Ocean and were not examined.
+  against 200 units), time step and time constant (except in
+  `rampdiagdt20`), batch size, cost mask, training length (about 5 × 10⁷
+  against 1.5 × 10⁶ trials) and, except in `sp01fixlr` and `sp01fixlrdiag`,
+  the constant against ramped penalty. Of the paper's trained networks only
+  the Fig. 2 network (one network, seed 0) was examined, from its published
+  weights; the others of the public deposit were not.
+- The comparison with the paper's network uses each network's own test
+  trials (the paper's: 80 trials, Memory 1000 ms, Response 500 ms; ours:
+  120 trials, Memory 1040 ms, Response 320 ms). Ring sizes are relative to
+  the end of the period in that test trial; the times of the held input are
+  in ms for both.
+- Which training difference gives the paper's Response ring is not known:
+  no network was trained to test it.
+- The time-step comparison has two networks at 20 ms and one control at
+  40 ms, all without noise.
 - Validation accuracy of the noisy runs is below 1 because the validation
   trials carry the training noise; the noise-free test trials are all correct.
 - The cosine alone can mislead (see [Measures](#measures)).
 
 ## Files
 
-Nothing of this study is tracked by git. Scripts, logs and networks are in
-`~/claude_preview/` (a home directory, not backed up with the repository);
-copies of the figures are in the gitignored `paper_plot_preview/`.
+The scripts are tracked by git since 2026-12-14, in `two_task_rnn/` (the
+networks trained here) and `paper_network/` (the paper's network). They are
+the working scripts of the study, copied from the scratch folder they were
+written in with only their paths changed. Run them from the repository root.
+Networks, pickles, figures and logs are in the gitignored `twotasks_rnn/`
+(144 MB), so they stay on this machine; the logs of the runs made before the
+move still name the old locations in the paths they print.
 
-| File in `~/claude_preview/` | Role |
+| File in `two_task_rnn/` | Role |
 |---|---|
-| `rnn_two_task_variant.py` | trainer with the options above; writes `savednet_{name}.pt` and `param_{name}_param.json` into `rnn_two_task/` |
+| `rnn_two_task_variant.py` | trainer with the options above; writes `savednet_{name}.pt` and `param_{name}_param.json` into `twotasks_rnn/` |
 | `rnn_two_task_feasibility.py` | trainer of the first network of our setting (`...rnnreg1e3+hidden200+steplr`) |
 | `rnn_inversion_stage.py` | measures 1 to 4 |
-| `rnn_driscoll_view.py` | measure 5, writes `rnn_two_task/driscoll_view_{name}.png` |
-| `rnn_two_task_fixed_points.py` | hidden fixed points and the two fixed-point figures |
+| `rnn_driscoll_view.py` | measure 5, writes `twotasks_rnn/driscoll_view_{name}.png` |
+| `rnn_two_task_fixed_points.py` | hidden fixed points (`fixed_points_hidden_{name}_{rule}.pkl` and `.npz`) and the two fixed-point figures |
+| `rnn_response_ring_check.py` | Response input held for 20 s: decay of the ring, against the solved Response fixed points |
+| `rnn_held_period_check.py` | Memory and Response input held for 20 s: q of the trial states, the ring left at each tolerance on q, stability of the ring's centre |
+| `rnn_response_fixed_point_search.py` | damped Newton search for every fixed point of the Response input from 450 starting states per task (log `rnn_response_fixed_point_search.log`) |
+| `rnn_response_gain_check.py` | activity, weight norms and the slope of the activation of every unit on the Memory and Response rings (log `rnn_response_gain_check.log`) |
+| `rnn_trials.py` | helper of the analysis scripts: the test trials at the network's time step (`test_trials_for`) |
+| `run_two_stage.sh` | the two-stage training at one time step followed by every analysis; logs into `twotasks_rnn/logs/` |
 | `rnn_pro_anti_coding_check.py`, `rnn_vs_mpn_representation.py` | first cosine check and the comparison with the MPN |
-| `d_combine_seeds.py` | helper the analysis scripts import (`normal_trials_of`) |
-| `rnn_variant_{tag}_seed{N}.log`, `..._analysis.log` | training and analysis logs of each run |
-| `rnn_two_task/` | networks, fixed-point pickles and figures |
+| `d_combine_seeds.py` | the `d_combine` matrices of every saved MPN two-task run (the saved `d_combine_seeds.pkl` holds the six runs that existed before 2026-12-13); the other scripts import its helpers (`normal_trials_of`, `d_combine_of`) |
+| `d_combine_cross.py`, `d_combine_ten.py` | the other matrices `rnn_vs_mpn_representation.py` reads: one MPN network on the test trials of another run (`d_combine_net21_trials593.pkl`), and the four runs of 2026-12-13 on their own and on the shared trials (`d_combine_new_{seed}.pkl`) |
 
-Run names are `delaygofamily_seed{seed}_rnn{tag}+hidden200`. The three
-networks trained at the full penalty from scratch (`ld2`, `ld2tanh`,
-`ld2nonoise`) are kept only as the record of the collapse.
-
-| Figure in `paper_plot_preview/` | Network |
+| File in `paper_network/` | Role |
 |---|---|
-| `rnn_driscoll_view_seed7_our_setting.png` | our setting, seed 7 |
-| `rnn_driscoll_view_seed7_paper_setting.png` | `ld3cold`, seed 7 |
-| `rnn_driscoll_view_seed7_paper_setting_no_noise.png` | `loonoise` |
-| `rnn_driscoll_view_seed7_paper_setting_weak_activity_penalty.png` | `ld` |
-| `rnn_driscoll_view_seed7_tanh_noise_activity_penalty.png` | `tanh3noise` |
+| `paper_network.py` | NumPy copy of the paper's network (update, Jacobian, read-out), its test trials and its performance measure; no TensorFlow, nothing of the paper's code is imported |
+| `held_input_check.py` | the check of [The paper's own network](#the-papers-own-network): the copy against the published performance and stored fixed points, the same-stimulus cosine, the Memory and Response input held up to 1000 s, the Newton search for the Response fixed points, and the fixed points stored with the paper |
+| `held_input_figure.py` | the figure `held_response_input.png` |
+| `README.md` | download and run commands |
+
+| Path in `twotasks_rnn/` (gitignored) | Contents |
+|---|---|
+| `savednet_{name}.pt`, `param_{name}_param.json` | the 34 trained networks and their settings (one more settings file belongs to a run stopped early, `...rnnreg1e3+hidden200+n12000`) |
+| `savednet_{name}@d{batch}.pt` | 23 snapshots during the training of six runs |
+| `fixed_points_hidden_{name}_{rule}.pkl`, `.npz` | solved hidden fixed points |
+| `driscoll_view_{name}.png`, `twotask_rnn_fixed_points_*.png` | figures (table below) |
+| `d_combine_*.pkl` | the MPN matrices of the `d_combine` scripts |
+| `logs/rnn_variant_{tag}_seed{N}.log`, `..._analysis.log` | training and analysis logs of each run |
+| `logs/two_stage_dt{20,40}_seed{N}.log`, `logs/rnn_held_period_check_{tag}_seed{N}.log`, `logs/rnn_response_ring_check_{tag}_seed{N}.log` | exit codes of each step and the held-input logs of the two-stage runs |
+| `logs/` (the other files) | logs of the remaining scripts, named after the script |
+| `paper_network/` | `held_input_check.log`, `held_input_figure.log`, `held_response_input.png` |
+
+The paper's code is cloned into `flexible_multitask/` in the repository root
+(`github.com/lauradriscoll/flexible_multitask`, commit `2482af0`; 1.3 GB
+with the downloads). The clone is not tracked: `/flexible_multitask/` is
+listed in `.git/info/exclude` of this repository, a local setting that is
+not pushed. Nothing of the paper's code was changed, and no script of this
+study imports it; the clone holds the network the check reads, in
+`flexible_multitask/data/fig2/LeakyRNN_softplus_diag_2_tasks_256_n_rnn_lr7.0l2_w6.0_h6.0_delaygo_delayanti_0/`
+(882 MB, downloaded from the public bucket `aind-trained-networks`):
+`hp.json`, `log.json`, `model_params.npz`, the TensorFlow checkpoint, and
+four fixed-point files of
+`interp_tasks_small_init_mov/delayanti_delaygo/tol_q_e_6.0/` (Memory and
+Response, interpolation steps 0 and 19).
+
+The copies of the figures once kept in the gitignored `paper_plot_preview/`
+were deleted on 2026-12-14. The six figures of the `sp01fixlrdiag` networks
+(the paper's view and the two fixed-point figures of seeds 7 and 8) were
+moved to the gitignored `paper_plot_temp/` in the repository root on the
+same day.
+
+Run names are `delaygofamily_seed{seed}_rnn{tag}+hidden200`. The seven
+networks that never learned at a constant penalty from scratch (`ld2`,
+`ld2tanh`, `ld2nonoise`, `sp01const` of seeds 7 and 8, and
+`sp01fixlrdiagdt20` of seeds 7 and 8) are kept only as the record of the
+failure to learn. `s1dt20` (seeds 7 and 8) and `s1dt40` (seed 7) are the
+first-stage networks of the two-stage runs.
+
+| Figure in `twotasks_rnn/` | Network |
+|---|---|
+| `driscoll_view_{run name}.png` | the paper's view of each network analysed with `rnn_driscoll_view.py` |
 | `twotask_rnn_fixed_points_3d_seed7_stimpc_hidden_n.png`, `twotask_rnn_fixed_points_seed7_stimpc_hidden_n.png` | our setting, seed 7 |
 | `twotask_rnn_fixed_points_3d_paper_setting_seed7_stimpc_hidden_n.png`, `twotask_rnn_fixed_points_paper_setting_seed7_stimpc_hidden_n.png` | `ld3cold`, seed 7 |
+| `twotask_rnn_fixed_points_3d_{tag}_seed{N}_stimpc_hidden_n.png`, `twotask_rnn_fixed_points_{tag}_seed{N}_stimpc_hidden_n.png` | `sp01const`, `sp01fixlr` and `rampdiagdt20` (seeds 7 and 8), `rampdiagdt40` (seed 7), and the two `sp01fixlrdiagdt20` networks that did not learn |

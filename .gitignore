@@ -40,6 +40,7 @@ onetask_data/
 onetask_rnn/
 twotasks/
 twotasks_data/
+twotasks_rnn/
 pretraining/
 pretraining_analysis/
 pretrain/fig/

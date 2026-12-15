@@ -67,6 +67,7 @@ through a small `_bootstrap.py` shim.
 | `multiple_task/` | Multi-task training, clustering analysis, lesions, state space, pipeline |
 | `pretrain/` | Pretraining → post-training transfer experiment and analysis |
 | `flex_task/` | Flexible-task (RNN/MPN) training and analysis |
+| `two_task_rnn/`, `paper_network/` | Working scripts of the two-task RNN study ([docs/two_task_rnn.md](docs/two_task_rnn.md)): RNN training variants with their analyses, and the held-input check of the published network of Driscoll et al. 2024 |
 | `figures/` | Publication figures (`paper_plot.py`) and schematic cartoons (`cartoon.py`) |
 | `biology/` | Biological reference figures: MICrONS connectivity, Allen Synaptic Physiology dynamics |
 | `docs/` | Per-analysis documentation (see [Documentation](#documentation)) |
@@ -164,6 +165,7 @@ with the λ tag when λ ≠ 0.99
 | `multiple_tasks_perf/`, `multiple_tasks_norm/`, `multiple_tasks_norm_responsive/` | Lesion results (with the activity-matched controls of `lesion_controls.py`), lesion plots with `lesion.py`'s controls and with the activity-matched ones |
 | `state_space/`, `two_in_multiples/` | State-space and sibling-task geometry caches |
 | `onetask/`, `twotasks/` | Single- and two-task runs and analyses |
+| `twotasks_rnn/` | Networks, fixed points, figures and logs of the two-task RNN study |
 | `pretraining/`, `pretraining_analysis/` | Pretraining runs and analysis caches |
 | `paper_plot/`, `paper_plot_responsive/` | Publication figures (the second holds the lesion figures rendered from the activity-matched controls) |
 | `cartoon_plot/` | Schematic cartoons (`figures/cartoon.py`) |
@@ -197,8 +199,9 @@ conversion was checked.
   each panel of the composed paper figures comes from.
 - [docs/two_task_rnn.md](docs/two_task_rnn.md): record of the two-task RNN
   study against Driscoll et al. 2024, Fig. 2: which training settings give
-  the stimulus-coded or the response-coded solution (run with scratch
-  scripts, not yet a repository script).
+  the stimulus-coded or the response-coded solution, and what the paper's
+  published network does (working scripts in `two_task_rnn/` and
+  `paper_network/`).
 - [SCHEME.md](SCHEME.md): timing convention and figure color scheme.
 
 ## Acknowledgements
