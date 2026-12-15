@@ -144,6 +144,11 @@ with Δt = 40 ms, so the hidden time constant is 200 ms. The networks of
 | Learning-rate schedule | halved every 1000 batches | constant | halved every 3000 batches |
 | Training length | 6000 batches (7.7 × 10⁵ trials) | until the loss stops falling, about 5 × 10⁷ trials (5.3 × 10⁷ for the Fig. 2 network) | 12000 batches (1.5 × 10⁶ trials) |
 | Weight on the squared response error | 5 (fixation output × 0.5) | 25 (fixation output × 4) | 5 (fixation output × 0.5) |
+| Stimulus directions | 8 (the drawn angle is replaced by the nearest of 8 directions) | any angle | 8 |
+| Fixation target before the response | 1.0 | 0.8 | 1.0 |
+| Period lengths and stimulus modality | drawn for each trial | one draw for the whole batch | drawn for each trial |
+| Rule of a batch | one rule, drawn with a probability that follows the validation error of each rule | one rule, both equally likely | as in our setting |
+| Gradient clipping | norm 10 | none | norm 10 |
 
 Notes on the table:
 
@@ -164,7 +169,25 @@ Notes on the table:
   √(2/α) = √10 in `network.py` and `task.py`).
 - The Methods give the training length as about 5 × 10⁷ "training steps";
   the code counts trials (`step * batch_size_train <= max_steps`, with
-  `max_steps = 1e8` in the script).
+  `max_steps = 1e8` in the script). The code has no stopping rule that can
+  be met: a run would end when the lowest task accuracy exceeds
+  `target_perf = 1.0`. The log of the Fig. 2 network ends after 47.9 hours
+  (84 evaluations, one every 6.4 × 10⁵ trials), with a lowest task accuracy
+  of 0.999.
+- The last five rows of the table come from the task and network code
+  (`stepnet/task.py`, `stepnet/network.py`): the stimulus is
+  `(sin θ, cos θ)` of the drawn angle itself, while `add_x_loc` in
+  `core/mpn_tasks.py` first replaces the angle by the nearest of
+  `n_eachring = 8` directions; the paper's batches come from the mode
+  `random` (one timing and one modality per batch), ours from
+  `random_batch`; the paper's `clip_grad` is switched off (`do_clip = 0`).
+- The public training script is not the exact script of the Fig. 2 run: it
+  does not parse (a comma is missing in its `hp` dictionary). The `hp.json`
+  of the Fig. 2 network has no `w_rec_coeff` entry; without it the public
+  `network.py` starts a softplus network from 0.6 × identity, while the
+  Methods give 0.8 and a comment in the cell says that all coefficients
+  were changed to 0.8 on 13/05/22. The coefficient that network started
+  from is therefore not recorded with it; the runs here use 0.8.
 - The released Fig. 2 network (`hp.json` and `log.json`, see
   [The paper's own network](#the-papers-own-network)) confirms the paper
   column: 256 softplus units, diagonal initialization, both L2 coefficients
@@ -174,9 +197,10 @@ Notes on the table:
   ("10⁻⁴ (tanh networks) to 10⁻³ (all other networks)"): 3.16e-4, the
   `lr7.0` of its folder name being −2 log₁₀ of it.
 - The default learning-rate scheduler of `two_task.py` (`ReduceLROnPlateau`)
-  practically never fires in these runs, so every RNN run here uses `StepLR`
+  practically never fires in these runs, so the RNN runs here use `StepLR`
   instead, stepped every 50 batches by `net.fit`. The MPN two-task runs keep
-  the default.
+  the default, and so does one RNN (`reg1e3` without `+steplr`), which is
+  therefore trained with every setting of `two_task.py` unchanged.
 
 ### The activity penalty is not the same number in the two codes
 
@@ -277,6 +301,7 @@ target in both tasks.
 | Tag | Seed | Setting | Cosine | Follows cue | mean(h²) | Validation accuracy |
 |---|---|---|---|---|---|---|
 | `reg1e3` (`+steplr`) | 7 | our setting | +0.95 / +0.95 / +0.94 / +0.94 | 0.86 / 0.57 / 0.57 / 0.50 | not logged | 1.00 |
+| `reg1e3` | 7 | our setting with the scheduler of `two_task.py` (the learning rate stays at 1e-3) | +0.94 / +0.93 / +0.92 / +0.93 | 0.80 / 0.68 / 0.68 / 0.53 | not logged | 1.00 |
 | `base` | 8 | our setting | +0.83 / +0.77 / +0.72 / +0.70 | 0.66 / 0.68 / 0.61 / 0.46 | not logged | 1.00 |
 | `reg1e6` | 7 | our setting, both L2 1e-6 | +0.88 / +0.84 / +0.81 / +0.80 | 0.83 / 0.62 / 0.56 / 0.49 | not logged | 1.00 |
 | `ld` | 7 | softplus, diagonal, input noise 0.1, private noise, both L2 1e-6, 6000 batches | +0.63 / +0.62 / +0.63 / +0.64 | 0.45 / 0.64 / 0.52 / 0.41 | not logged | 0.99 |
@@ -305,7 +330,8 @@ the ramp of the [training recipe](#training-recipe) over 12000 batches
 (`sp01fixlr` and `sp01fixlrdiag` use a constant penalty and a constant
 learning rate; `rampdiagdt20` and `rampdiagdt40` use the two-stage schedule
 of [The paper's time step](#the-papers-time-step)), and
-the first four rows use 6000 batches with the learning rate halved every 1000.
+the first five rows use 6000 batches, with the learning rate halved every 1000
+except in the second row.
 The cosines of the first row come from the earlier check
 `rnn_pro_anti_coding_check.py`, which uses the same fit.
 
@@ -328,9 +354,25 @@ Seed 7 (`delaygofamily_seed7_rnnreg1e3+hidden200+steplr`, validation accuracy
   reverse gives pro responses in 1.00. The inversion is therefore applied
   during the Response period, selected by the latched task offset.
 
+The network with every setting of `two_task.py` unchanged, its scheduler
+included (`delaygofamily_seed7_rnnreg1e3+hidden200`, validation accuracy
+1.000, analysed on 2026-12-14), has the same solution: cosine +0.92 to +0.94,
+`D` holds 4 % of the ring variance, the centres are 7.0 apart (1.5 times the
+ring radius), the response follows `S` with a gain of +0.78 to +0.86 at the
+MemoryPro centre and −0.64 to −0.85 at the MemoryAnti centre under either
+Response cue, and a transplanted ring takes the response of the centre it is
+moved to in 1.00 of the trials in both directions. The Context cue weighs
+most (0.80) and the Response cue has almost no influence (0.53).
+
 Seed 8 (`base`) and the weaker L2 of `reg1e6` give the same kind of solution
-with lower cosines (+0.72 and +0.81 at the end of Memory). The strength of the
-L2 penalty alone, within the tanh setting, does not change the solution.
+with lower cosines (+0.72 and +0.81 at the end of Memory). In `reg1e6` a
+transplanted ring also switches its response in 1.00 of the trials; in seed 8
+it does so in 0.25 and 0.38 of the trials and the other responses are neither
+pro nor anti. Its gains are ±0.6 to ±0.8 on `S` and 0.3 to 0.5 on `D` (0.2 to
+0.3 in the three seed-7 networks), with cross terms of 0.1 to 0.2 between the
+two output components (at most 0.06 in the seed-7 networks), so seed 8 is a
+less clean version of the solution. The strength of the L2 penalty alone,
+within the tanh setting, does not change the solution.
 
 ### Paper setting: response-coded ring, decided in the Stimulus period
 
@@ -461,8 +503,9 @@ ring holds when the input stays on, so the difference is one between the
 networks and not a matter of the tolerance on q (see
 [The paper's own network](#the-papers-own-network)). Not tested: the paper's
 training is about 30 to 40 times longer; the response error weighs five times more
-in its cost mask; its network has 256 units; and noise was never combined
-with the 20 ms step here. The paper notes that "the configuration of fixed
+in its cost mask; its network has 256 units; its stimulus takes any
+direction (8 directions here); and noise was never combined with the 20 ms
+step here. The paper notes that "the configuration of fixed
 points is not consistent" across its own networks, citing the Stimulus
 period; the Response ring attractor, however, is reported for both its
 single-task and its two-task network.
@@ -674,7 +717,8 @@ axis (1.06 to 1.08 at the stored points there). Candidates, none tested:
 the training length (5.3 × 10⁷ trials, 3.0 × 10⁷ of them after the task was
 solved, against 1.3 to 1.9 × 10⁶ in total here) and the low-activity,
 large-weight regime it reaches; the weight of 25 on the squared response
-error (5 here); noise during training at the 20 ms step; 256 units; the
+error (5 here); the stimulus directions (any angle in the paper's trials,
+8 directions here); noise during training at the 20 ms step; 256 units; the
 learning rate of 3.16e-4.
 
 Figure `twotasks_rnn/paper_network/held_response_input.png`:
@@ -973,6 +1017,129 @@ The paper-setting RNN has a Memory cosine near −0.95, the sign of the MPN's
 W⊙M. The two numbers come from different measures (trial states against
 fixed points), so this is a lead, not a result.
 
+### The MPN under the two penalties of the paper-setting RNN
+
+`mpn_two_task_variant.py` trains the two-task MPN with every setting of
+`two_task.py` (tanh, 200 units, 6000 batches, its scheduler, eight stimulus
+directions, no noise) except the two L2 coefficients, which `two_task.py`
+ties to one value (1e-3): weights 1e-6, hidden activity 0.1, both constant
+from the first batch (`--tag w1e6a01 --reg 1e-6 --act-reg 0.1`, seeds 7 and
+8).
+
+**The task is learned, at the speed of the standard setting.** Validation
+accuracy is 0.85 (seed 7) and 1.00 (seed 8) at batch 100 and 1.00 in both at
+batch 200 (standard run of seed 353: 0.90 and 1.00). Of the 60 monitored
+points, three (seed 7: 0.85, 0.97, 0.97) and one (seed 8: 0.82 at batch
+1900) lie below 0.99. On 200 fresh trials per rule both networks answer
+every trial of both rules correctly.
+
+There is no silent phase. The softplus RNNs under the same constant
+coefficient sit at chance for 3000 batches (`sp01fixlr`) or never leave it
+(`sp01const`, see [the training recipe](#training-recipe)). The MPN's hidden
+activity is low before any training: mean h² is 0.027 and 0.026 at the first
+batch, so the penalty starts at 0.003, a hundredth of the starting loss
+(0.29 in a 40-batch test run of seed 7).
+
+Against the ten standard two-task MPNs, each network on 200 test trials per
+rule drawn with one seed:
+
+| | standard (both 1e-3), ten networks | weights 1e-6, activity 0.1 (seeds 7, 8) |
+|---|---|---|
+| Accuracy | 0.997 to 1.000 | 1.000, 1.000 |
+| Mean h² | 0.011 to 0.015 | 0.0066, 0.0077 |
+| Mean \|M\| at the end of the trial | 0.14 to 0.23 | 0.15, 0.15 |
+| Share of M at its bound | 0.006 to 0.020 | 0.015, 0.011 |
+| Norm of `W_initial_linear` / `mp_layer1.W` / `W_output` | 2.5 to 3.1 / 2.4 to 2.6 / 1.8 | 5.4, 5.5 / 14.7, 14.8 / 2.9, 2.7 |
+
+The hidden activity is about half the standard value, although its
+coefficient is 100 times larger, and the modulation has the standard size.
+The weights stay at the scale of their initialization instead of shrinking:
+the sum of their squares is about 220 at the first batch and 255 at the
+end, against 15 to 20 in the standard networks. The weight scale is therefore the
+largest difference from the standard networks.
+
+The two networks are saved with their stage snapshots in the layout of
+`two_task.py`.
+Since 2026-12-15 the two-task figures of `paper_plot.py` are drawn from
+seed 7's network (`TWOTASK_ANAME`, see
+[docs/paper_figures.md](paper_figures.md#training-settings-of-the-single-task-and-two-task-example-networks)).
+
+#### Fixed points of the two networks
+
+The two runs were copied into `twotasks/` (the three files of a run:
+`savednet_`, `stages_`, `param_`) and analyzed by the unchanged
+`two_task/two_task_analysis.py --aname <run>` with its default of 500000
+Adam steps; seed 7's analysis took 9 h 26 min. `mpn_fixed_point_comparison.py`
+prints the numbers below from the saved pickles, with the standard network
+of seed 21 (`delaygofamily_seed21_reg1e3+hidden200`) beside them. Seed 8's
+MemoryAnti solve and interpolation pass were still running on 2026-12-15;
+what is given for seed 8 is its MemoryPro dense solve.
+
+**The dense solver does not find the fixed points of these networks.** That
+solver (64 stimulus angles per rule and period, seeded at the end of the
+period in a trial of normal length) is the source of the two-task
+fixed-point figures. Strict fixed points of 64 (normalized residual at most
+0.01), MemoryPro / MemoryAnti:
+
+| Period | standard, seed 21 | seed 7 | seed 8 (MemoryPro) |
+|---|---|---|---|
+| Context | 0 / 0 | 0 / 0 | 0 |
+| Stimulus | 2 / 0 | 0 / 0 | 0 |
+| Memory | 43 / 27 | 0 / 0 | 0 |
+| Response | 0 / 0 | 0 / 0 | 0 |
+| Median residual, Memory | 0.0075 / 0.015 | 0.104 / 0.075 | 0.086 |
+
+The loss of seed 7's MemoryPro Memory solve is flat from step 125000 on
+(5.8e-4), so more steps do not help: Adam stops in a minimum of the speed
+that is not a zero. Its end points are also not close to the fixed points
+found below: at the eight trained directions they lie 1.0 to 2.7 ring radii
+away in the hidden activity, as far as the other task's points (1.0 to 3.0),
+where seed 21's lie 0.09 to 0.19 radii from them. Seed 7's Response
+candidates collapse to one point (hidden ring radius 0.03 for MemoryPro,
+against 0.90 at the fixed points). The stability classes and spectral radii
+the analysis saves for these networks were computed at those candidates and
+say nothing about the networks' fixed points.
+
+**The fixed points exist.** The interpolation pass of the same analysis
+solves the eight trained directions from the end of the trials with one
+period stretched, at eleven mixtures of the two rule inputs (20000 Adam
+steps). For seed 7 it meets the strict criterion at 8 of 8 points of the
+Context period and at 7 or 8 of 8 of the Stimulus and Memory periods at
+every mixture (seed 21: the same counts); in the Response period at 8 of 8
+with the MemoryAnti input and 2 of 8 with the MemoryPro input (median
+residual 0.011, just over the criterion; seed 21: 8 and 8). The read-out at
+seed 7's Response points is the task's answer, opposite in the two tasks,
+at 0.67 to 0.75 where the target is ±1 (seed 21: 0.82 to 0.92). The
+difference from the dense solve is the starting point: the state at the end
+of a Memory period of normal length moves at a speed of 0.50 to 0.57 per
+step, the state at the end of the stretched one at 0.0007 to 0.006
+(`twotasks_rnn/logs/two_task_analysis_mpnw1e6a01_seed7_fp500k.log`).
+
+**The two tasks no longer share the Memory ring.** The two tasks' fixed
+points at the same stimulus, each ring centred on its own mean, from the
+interpolation pass (eight directions; MemoryPro input against MemoryAnti
+input), Stimulus / Memory / Response period:
+
+| | standard, seed 21 | seed 7 |
+|---|---|---|
+| Cosine, hidden | +0.97 / +0.98 / 0.00 | +0.77 / +0.27 / 0.00 |
+| Cosine, W⊙M | −0.23 / −0.52 / 0.00 | +0.53 / +0.06 / 0.00 |
+| Cosine, M | +0.69 / −0.10 / 0.00 | +0.59 / +0.13 / 0.00 |
+| Distance of the two ring centres / ring radius, hidden | 0.20 / 0.49 / 0.40 | 0.41 / 2.17 / 0.34 |
+| Ring radius, hidden (MemoryPro) | 1.86 / 0.82 / 1.21 | 0.86 / 0.38 / 0.90 |
+
+In the standard network the two tasks hold a stimulus in the same hidden
+ring during the Memory period (cosine +0.98) and differ in W⊙M (−0.52);
+under the two penalties the Memory rings are close to orthogonal (+0.27)
+and two ring radii apart, and W⊙M no longer has the opposite sign (+0.06).
+The Stimulus period keeps most of the shared code (+0.77) and the Response
+period is unchanged. The hidden rings of the Stimulus and Memory periods
+are about half as large.
+
+Not known: the stability of these fixed points (only the dense solver
+computes it); whether seed 8 gives the same geometry; the geometry between
+the eight trained directions. The cosines are from one network.
+
 ## Caveats
 
 - One network per leave-one-out cell. The full setting is confirmed on two
@@ -981,9 +1148,11 @@ fixed points), so this is a lead, not a result.
   seeds per cell.
 - The paper's network differs from the "paper setting" run here in size (256
   against 200 units), time step and time constant (except in
-  `rampdiagdt20`), batch size, cost mask, training length (about 5 × 10⁷
-  against 1.5 × 10⁶ trials) and, except in `sp01fixlr` and `sp01fixlrdiag`,
-  the constant against ramped penalty. Of the paper's trained networks only
+  `rampdiagdt20`), batch size, cost mask, stimulus directions (any angle
+  against 8), fixation target, the draw of the period lengths (per batch
+  against per trial), training length (about 5 × 10⁷ against 1.5 × 10⁶
+  trials) and, except in `sp01fixlr` and `sp01fixlrdiag`, the constant
+  against ramped penalty. Of the paper's trained networks only
   the Fig. 2 network (one network, seed 0) was examined, from its published
   weights; the others of the public deposit were not.
 - The comparison with the paper's network uses each network's own test
@@ -1012,7 +1181,7 @@ move still name the old locations in the paths they print.
 | File in `two_task_rnn/` | Role |
 |---|---|
 | `rnn_two_task_variant.py` | trainer with the options above; writes `savednet_{name}.pt` and `param_{name}_param.json` into `twotasks_rnn/` |
-| `rnn_two_task_feasibility.py` | trainer of the first network of our setting (`...rnnreg1e3+hidden200+steplr`) |
+| `rnn_two_task_feasibility.py` | trainer of the first networks of our setting (`...rnnreg1e3+hidden200` with the scheduler of `two_task.py`, `...+steplr` with the halved learning rate) |
 | `rnn_inversion_stage.py` | measures 1 to 4 |
 | `rnn_driscoll_view.py` | measure 5, writes `twotasks_rnn/driscoll_view_{name}.png` |
 | `rnn_two_task_fixed_points.py` | hidden fixed points (`fixed_points_hidden_{name}_{rule}.pkl` and `.npz`) and the two fixed-point figures |
@@ -1023,6 +1192,8 @@ move still name the old locations in the paths they print.
 | `rnn_trials.py` | helper of the analysis scripts: the test trials at the network's time step (`test_trials_for`) |
 | `run_two_stage.sh` | the two-stage training at one time step followed by every analysis; logs into `twotasks_rnn/logs/` |
 | `rnn_pro_anti_coding_check.py`, `rnn_vs_mpn_representation.py` | first cosine check and the comparison with the MPN |
+| `mpn_two_task_variant.py` | trainer of the two-task MPN with separate weight and activity coefficients (`--reg`, `--act-reg`), every other setting from `two_task.py`; writes `savednet_{name}.pt`, `stages_{name}.pt` and `param_{name}_param.json` into `twotasks_rnn/` and prints the accuracy on fresh trials |
+| `mpn_fixed_point_comparison.py` | prints the fixed points `two_task_analysis.py` saved for MPN runs in `twotasks/`, side by side: the dense solver per probe, the interpolation solver, the two tasks' rings at the same stimulus and the distance between the two solvers' points (log `mpn_fixed_point_comparison.log`) |
 | `d_combine_seeds.py` | the `d_combine` matrices of every saved MPN two-task run (the saved `d_combine_seeds.pkl` holds the six runs that existed before 2026-12-13); the other scripts import its helpers (`normal_trials_of`, `d_combine_of`) |
 | `d_combine_cross.py`, `d_combine_ten.py` | the other matrices `rnn_vs_mpn_representation.py` reads: one MPN network on the test trials of another run (`d_combine_net21_trials593.pkl`), and the four runs of 2026-12-13 on their own and on the shared trials (`d_combine_new_{seed}.pkl`) |
 
@@ -1035,8 +1206,9 @@ move still name the old locations in the paths they print.
 
 | Path in `twotasks_rnn/` (gitignored) | Contents |
 |---|---|
-| `savednet_{name}.pt`, `param_{name}_param.json` | the 34 trained networks and their settings (one more settings file belongs to a run stopped early, `...rnnreg1e3+hidden200+n12000`) |
+| `savednet_{name}.pt`, `param_{name}_param.json` | the 34 trained RNNs and their settings (one more settings file belongs to a run stopped early, `...rnnreg1e3+hidden200+n12000`) |
 | `savednet_{name}@d{batch}.pt` | 23 snapshots during the training of six runs |
+| `savednet_{name}.pt`, `stages_{name}.pt`, `param_{name}_param.json` with `mpn` in the name | the two MPN networks of `mpn_two_task_variant.py` (`delaygofamily_seed{7,8}_mpnw1e6a01+hidden200`), their five stage snapshots and settings; logs `logs/mpn_variant_w1e6a01_seed{N}.log`. Both runs are copied in `twotasks/`, where `two_task_analysis.py` wrote their analysis (logs `logs/two_task_analysis_mpnw1e6a01_seed{N}_fp500k.log`) |
 | `fixed_points_hidden_{name}_{rule}.pkl`, `.npz` | solved hidden fixed points |
 | `driscoll_view_{name}.png`, `twotask_rnn_fixed_points_*.png` | figures (table below) |
 | `d_combine_*.pkl` | the MPN matrices of the `d_combine` scripts |
@@ -1059,10 +1231,7 @@ four fixed-point files of
 Response, interpolation steps 0 and 19).
 
 The copies of the figures once kept in the gitignored `paper_plot_preview/`
-were deleted on 2026-12-14. The six figures of the `sp01fixlrdiag` networks
-(the paper's view and the two fixed-point figures of seeds 7 and 8) were
-moved to the gitignored `paper_plot_temp/` in the repository root on the
-same day.
+were deleted on 2026-12-14.
 
 Run names are `delaygofamily_seed{seed}_rnn{tag}+hidden200`. The seven
 networks that never learned at a constant penalty from scratch (`ld2`,
@@ -1076,4 +1245,4 @@ first-stage networks of the two-stage runs.
 | `driscoll_view_{run name}.png` | the paper's view of each network analysed with `rnn_driscoll_view.py` |
 | `twotask_rnn_fixed_points_3d_seed7_stimpc_hidden_n.png`, `twotask_rnn_fixed_points_seed7_stimpc_hidden_n.png` | our setting, seed 7 |
 | `twotask_rnn_fixed_points_3d_paper_setting_seed7_stimpc_hidden_n.png`, `twotask_rnn_fixed_points_paper_setting_seed7_stimpc_hidden_n.png` | `ld3cold`, seed 7 |
-| `twotask_rnn_fixed_points_3d_{tag}_seed{N}_stimpc_hidden_n.png`, `twotask_rnn_fixed_points_{tag}_seed{N}_stimpc_hidden_n.png` | `sp01const`, `sp01fixlr` and `rampdiagdt20` (seeds 7 and 8), `rampdiagdt40` (seed 7), and the two `sp01fixlrdiagdt20` networks that did not learn |
+| `twotask_rnn_fixed_points_3d_{tag}_seed{N}_stimpc_hidden_n.png`, `twotask_rnn_fixed_points_{tag}_seed{N}_stimpc_hidden_n.png` | `sp01const`, `sp01fixlr`, `sp01fixlrdiag` and `rampdiagdt20` (seeds 7 and 8), `rampdiagdt40` (seed 7), and the two `sp01fixlrdiagdt20` networks that did not learn |

@@ -67,7 +67,7 @@ through a small `_bootstrap.py` shim.
 | `multiple_task/` | Multi-task training, clustering analysis, lesions, state space, pipeline |
 | `pretrain/` | Pretraining → post-training transfer experiment and analysis |
 | `flex_task/` | Flexible-task (RNN/MPN) training and analysis |
-| `two_task_rnn/`, `paper_network/` | Working scripts of the two-task RNN study ([docs/two_task_rnn.md](docs/two_task_rnn.md)): RNN training variants with their analyses, and the held-input check of the published network of Driscoll et al. 2024 |
+| `two_task_rnn/`, `paper_network/` | Working scripts of the two-task RNN study ([docs/two_task_rnn.md](docs/two_task_rnn.md)): RNN training variants with their analyses, the two-task MPN trained under that study's two penalties, and the held-input check of the published network of Driscoll et al. 2024 |
 | `figures/` | Publication figures (`paper_plot.py`) and schematic cartoons (`cartoon.py`) |
 | `biology/` | Biological reference figures: MICrONS connectivity, Allen Synaptic Physiology dynamics |
 | `docs/` | Per-analysis documentation (see [Documentation](#documentation)) |

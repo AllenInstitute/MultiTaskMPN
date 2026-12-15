@@ -17,8 +17,8 @@ Figures are grouped into modes by the experiment they depend on:
     two_in_multiple  sibling-task delay geometry and rule-cue sweeps in the multi-task
                      network, and their statistics over the cohort
     pretraining      pretraining → post-training transfer analyses
-    two_task         two-task network (cross-task / cross-period PCA), and the
-                     cross-period variance over the runs of its setting
+    two_task         two-task network (example outputs, cross-task / cross-period
+                     PCA), and the cross-period variance over the runs of its setting
 
 Usage:
     python figures/paper_plot.py                       # generate every mode
@@ -458,10 +458,10 @@ TWO_IN_MULTIPLES_DIR = Path("two_in_multiples")
 TWOTASKS_DIR = Path("twotasks")
 # Cross-task / cross-period PCA figure (d_combine); data written by
 # two_task_analysis.py into twotasks/{TWOTASK_ANAME}/d_combine_{TWOTASK_ANAME}.pkl.
-TWOTASK_ANAME = "delaygofamily_seed21_reg1e3+hidden200"
+TWOTASK_ANAME = "delaygofamily_seed7_mpnw1e6a01+hidden200"
 # Attractor first-subplot figure (independent of TWOTASK_ANAME so it can come
 # from a different seed/regularization).
-TWOTASK_ATTRACTOR_ANAME = "delaygofamily_seed21_reg1e3+hidden200"
+TWOTASK_ATTRACTOR_ANAME = "delaygofamily_seed7_mpnw1e6a01+hidden200"
 
 # ── Single-task network ──
 ONETASK_DIR = Path("onetask")
@@ -608,11 +608,13 @@ def stim_color(k, n=ONETASK_N_STIM):
 # (0.07 -> 0.91, against 0.08 -> 0.71 for the (0.03, 0.82) truncation used
 # earlier). The known cost: HOLLOW (non-converged) markers are drawn in the ramp
 # color as an outline only, so a hollow point near alpha=1 is close to invisible
-# on white. Kept anyway because in the runs these figures are made from every
-# point converges (88/88 per period/representation on seed21), and the wider ramp
-# is what makes the sweep direction unmistakable. If a run does produce
-# non-converged points at high alpha, give the hollow markers their own truncated
-# stroke color rather than pulling this range back in — that keeps both.
+# on white. Kept anyway because in the standard run (seed21) every point
+# converges (88/88 per period/representation), and the wider ramp is what makes
+# the sweep direction unmistakable. The seed7 mpnw1e6a01 run that TWOTASK_ANAME
+# names since 2026-12-15 does have such points: 6 and 5 of its 8 Response points
+# at alpha 1.0 and 0.9 are hollow. If they have to be read, give the hollow
+# markers their own truncated stroke color rather than pulling this range back
+# in — that keeps both.
 _ALPHA_CMAP = "plasma"
 _ALPHA_CMAP_RANGE = (0.0, 1.0)           # dark indigo (alpha=0) → yellow (alpha=1)
 
@@ -888,6 +890,12 @@ _IO_RESPONSE = ("#7e3ff2", "#c4a3f5")  # purple (cos dark, sin light) = readout
 # task cue, and far from the grays (fixation), the green (stimulus) and the
 # purple (readout), so the emphasized "Combine" line never reads as a component.
 _IO_COMBINE = "#2166ac"               # deep blue = Fix + Task (+ bias) sum
+
+
+def _lighten(color, frac=0.55):
+    """Blend a color toward white by `frac` (for the faded target shadow)."""
+    r, g, b = mpl.colors.to_rgb(color)
+    return (r + (1 - r) * frac, g + (1 - g) * frac, b + (1 - b) * frac)
 
 # ─── Statistics-overlay style (association scatters) ─────────────────────────
 # Every x-y scatter that reports a saved association (state-space distance vs
@@ -11026,11 +11034,6 @@ def plot_onetask_example_trial():
                      "Response " + r"$\sin\theta$"]
     out_shortlabels = ["Fixation", r"$\cos\theta$", r"$\sin\theta$"]
 
-    def _lighten(color, frac=0.55):
-        """Blend a color toward white by `frac` (for the faded target shadow)."""
-        r, g, b = mpl.colors.to_rgb(color)
-        return (r + (1 - r) * frac, g + (1 - g) * frac, b + (1 - b) * frac)
-
     # Group output channels into panels: Fixation (channel 0) on its own, and
     # the response cos/sin channels (1, 2) together on a single panel so the
     # readout's two components share a figure. Extra channels fall back to their
@@ -17759,6 +17762,207 @@ def plot_two_task_attractor_first():
     _save_fig(fig, out_path)
 
 
+# ─── Two-task example outputs ─────────────────────────────────────────────────
+# The one two-task figure that runs a network instead of reading an analysis
+# cache: it needs only the saved network of the run.
+TWOTASK_EXAMPLE_N_TRIALS = 5
+
+
+def _import_network_code():
+    """The trial, model and state-recording modules of core/. They import each
+    other by bare name (`import helper`), so core/ itself has to be on the
+    path, as the experiment scripts' _bootstrap shim arranges."""
+    import sys
+    core_dir = str(Path(__file__).resolve().parent.parent / "core")
+    if core_dir not in sys.path:
+        sys.path.insert(0, core_dir)
+    import evaluation_trials
+    import mpn
+    import stage_snapshots
+    return evaluation_trials, mpn, stage_snapshots
+
+
+def _twotask_example_picks(label_task_comb, n_stim, n_trials):
+    """Rows of `n_trials` example trials of a two-task test set whose trials
+    are labeled [stimulus direction, rule]: the rules in turn, each trial at
+    another direction, the directions spread over the ring. A direction that
+    was not drawn for its rule is left out."""
+    labels = np.asarray(label_task_comb, dtype=int)
+    rules = np.unique(labels[:, 1])
+    picks = []
+    for k in range(n_trials):
+        rows = np.flatnonzero((labels[:, 0] == (k * n_stim) // n_trials)
+                              & (labels[:, 1] == rules[k % len(rules)]))
+        if rows.size:
+            picks.append(int(rows[0]))
+    return picks
+
+
+def _twotask_trial_periods(trial_input, shift_index):
+    """(start step, end step, color) of the four periods of one two-task
+    trial, read from its input (time, channels): the stimulus lasts while its
+    four channels carry it, and the response starts where the fixation input
+    drops. `shift_index` is 1 for a run without the fixation-off channel
+    (its stimulus block starts one channel earlier), else 0. Empty if the
+    trial has no stimulus or no response."""
+    stimulus_on = np.flatnonzero(
+        np.abs(trial_input[:, 2 - shift_index:6 - shift_index]).sum(axis=1) > 0.5)
+    fixation_off = np.flatnonzero(trial_input[:, 0] < 0.5)
+    if stimulus_on.size == 0 or fixation_off.size == 0:
+        return []
+    stimulus_start, stimulus_end = int(stimulus_on[0]), int(stimulus_on[-1]) + 1
+    response_start = int(fixation_off[0])
+    context_c, stimulus_c, memory_c, response_c = _ONETASK_PERIOD_COLORS
+    return [(0, stimulus_start, context_c),
+            (stimulus_start, stimulus_end, stimulus_c),
+            (stimulus_end, response_start, memory_c),
+            (response_start, None, response_c)]
+
+
+def _twotask_stimulus_angle(trial_input, shift_index):
+    """Stimulus direction (degrees in [0, 360)) of one two-task trial, from
+    the (cos, sin) pair of the modality that carries the stimulus."""
+    block = trial_input[:, 2 - shift_index:6 - shift_index]
+    pairs = block[int(np.argmax(np.abs(block).sum(axis=1)))].reshape(2, 2)
+    cos, sin = pairs[int(np.argmax(np.abs(pairs).sum(axis=1)))]
+    return float(np.round(np.degrees(np.arctan2(sin, cos))) % 360)
+
+
+def _twotask_example_outputs(aname, n_trials=TWOTASK_EXAMPLE_N_TRIALS):
+    """Target and network output on example trials of two-task run `aname`.
+
+    The saved network runs on trials of the test set the run's analysis uses
+    (`evaluation_trials.two_task_test_sets`: the set a migrated run carries,
+    otherwise the one drawn from the run's task seed), so the trials are the
+    same at every call. Returns None, after a "Skipped" line, for a run it
+    cannot evaluate, else
+        {"dt": ms per step,
+         "trials": [{"rule", "stimulus_angle", "periods", "target", "output"}]}
+    with target and output as (time, 3) arrays: fixation, response cos and
+    response sin.
+    """
+    import torch
+    evaluation_trials, mpn, stage_snapshots = _import_network_code()
+
+    run_dir = TWOTASKS_DIR / aname
+    stages_file = stage_snapshots.stages_path(run_dir, aname)
+    if not stages_file.exists():
+        print(f"  Skipped {aname}: {stages_file.name} not found.")
+        return None
+    checkpoint = torch.load(run_dir / f"savednet_{aname}.pt", map_location="cpu",
+                            weights_only=False)
+    net_params, task_params = checkpoint["net_params"], checkpoint["task_params"]
+    if net_params["net_type"] != "dmpn":
+        print(f"  Skipped {aname}: its network type is {net_params['net_type']}, "
+              "not the two-task MPN (dmpn).")
+        return None
+    net = mpn.DeepMultiPlasticNet(net_params, verbose=False)
+    net.load_state_dict(checkpoint["state_dict"])
+    net.eval()
+
+    test_set = evaluation_trials.two_task_test_sets(
+        task_params, checkpoint["train_params"],
+        stage_snapshots.load_stages(stages_file))["normal"]
+    labels = np.asarray(test_set["label_task_comb"], dtype=int)
+    picks = _twotask_example_picks(labels, int(task_params["n_eachring"]), n_trials)
+    if not picks:
+        print(f"  Skipped {aname}: no trial to draw in its test set.")
+        return None
+    inputs = np.asarray(test_set["input"])[picks]
+    targets = np.asarray(test_set["output"])[picks]
+    outputs, _ = stage_snapshots.record_states(net, inputs, keys=())
+
+    shift_index = 0 if task_params["fixate_off"] else 1
+    rules = task_params["rules"]
+    return {
+        "dt": int(task_params.get("dt", 40)),
+        "trials": [{
+            "rule": _TASK_DISPLAY.get(rules[labels[pick, 1]], rules[labels[pick, 1]]),
+            "stimulus_angle": _twotask_stimulus_angle(inputs[k], shift_index),
+            "periods": _twotask_trial_periods(inputs[k], shift_index),
+            "target": targets[k],
+            "output": outputs[k],
+        } for k, pick in enumerate(picks)],
+    }
+
+
+def _draw_twotask_example_output(example, out_path):
+    """One column per example trial: the fixation output above the response
+    (cos, sin) output, each target as a faded band under the network's trace.
+    Titles name the rule and the stimulus direction; the strip above a column
+    and the dashed lines mark the trial periods."""
+    trials, dt = example["trials"], example["dt"]
+    # (y label, output channels, legend corner). The corners are where no trace
+    # runs: under the fixation trace, and above the response traces before the
+    # response starts.
+    panels = (("Fixation", (0,), "lower left"), ("Response", (1, 2), "upper left"))
+    colors = (_IO_FIXATION, *_IO_RESPONSE)
+    labels = ("Fixation", r"$\cos\theta$", r"$\sin\theta$")
+    # One y range for every panel, widened if a network overshoots the targets.
+    limit = max(1.2, 1.05 * max(float(np.abs(trial[key]).max())
+                                for trial in trials for key in ("target", "output")))
+
+    fig, axs = plt.subplots(len(panels), len(trials),
+                            figsize=(1.7 * len(trials) + 0.5, 3.0),
+                            sharex="col", sharey=True, squeeze=False)
+    for col, trial in enumerate(trials):
+        t_ms = np.arange(trial["target"].shape[0]) * dt
+        # Period boundaries in ms, like the time axis (see SCHEME.md).
+        spans = [(start * dt, None if end is None else end * dt, color)
+                 for start, end, color in trial["periods"]]
+        for row, (ylabel, channels, _) in enumerate(panels):
+            ax = axs[row, col]
+            ax.axhline(0, color="0.6", lw=0.6, linestyle="--", zorder=1)
+            for start, _, _ in spans[1:]:
+                ax.axvline(start, color="0.5", lw=0.8, linestyle="--", zorder=1.5)
+            for channel in channels:
+                ax.plot(t_ms, trial["target"][:, channel], color=_lighten(colors[channel]),
+                        linewidth=4, alpha=0.7, zorder=2, label="_nolegend_")
+                ax.plot(t_ms, trial["output"][:, channel], color=colors[channel],
+                        zorder=3, label=labels[channel])
+            ax.set_xlim(0, t_ms[-1])
+            ax.set_ylim(-limit, limit)
+            ax.set_yticks([-1, 1])
+            ax.xaxis.set_major_locator(mticker.MaxNLocator(3))
+            ax.spines[["top", "right"]].set_visible(False)
+            if col == 0:
+                ax.set_ylabel(ylabel, fontsize=9)
+        axs[-1, col].set_xlabel("Time (ms)", fontsize=9)
+        axs[0, col].set_title(f"{trial['rule']}\nstimulus {trial['stimulus_angle']:.0f}°",
+                              fontsize=8, pad=9)
+        if spans:
+            _add_period_strip(axs[0, col], spans, xmax=t_ms[-1])
+    for row, (_, _, legend_corner) in enumerate(panels):
+        _legend(axs[row, -1], fontsize=6, frameon=True, loc=legend_corner, ncol=2)
+    fig.tight_layout()
+    _save_fig(fig, out_path)
+
+
+def plot_two_task_example_output():
+    """
+    Figure: target and network output on example trials of the two-task
+    network (TWOTASK_ANAME). TWOTASK_EXAMPLE_N_TRIALS trials side by side:
+    the two rules in turn, each trial at another stimulus direction, the
+    target as a faded band under the network's output (fixation above, the
+    response cos and sin below).
+
+    Unlike the other two-task figures this one reads no analysis cache: it
+    runs the saved network on trials of the run's own test set
+    (`_twotask_example_outputs`), so it needs torch and the run's
+    savednet_*.pt and stages_*.pt.
+    """
+    _ensure_out_dir()
+    run_dir = TWOTASKS_DIR / TWOTASK_ANAME
+    if not (run_dir / f"savednet_{TWOTASK_ANAME}.pt").exists():
+        print(f"  Skipped: no saved network in {run_dir}. Run two_task.py first.")
+        return
+    example = _twotask_example_outputs(TWOTASK_ANAME)
+    if example is None:
+        return
+    _draw_twotask_example_output(
+        example, OUT_DIR / f"twotask_example_output_{_twotask_seed_tag()}.png")
+
+
 # ─── Figures grouped by mode ──────────────────────────────────────────────────
 # Each mode maps a figure name → its plotting function. Figures only depend on
 # the data produced by their corresponding experiment, so a mode can be run in
@@ -17935,6 +18139,7 @@ FIGURES_BY_MODE = {
         "aggregate_cve_response": plot_aggregate_cve_response,
     },
     "two_task": {
+        "twotask_example_output": plot_two_task_example_output,
         "twotask_d_combine": plot_two_task_d_combine,
         "twotask_d_combine_seeds": plot_two_task_d_combine_seeds,
         "twotask_pc_cumvar": plot_two_task_pc_cumvar,

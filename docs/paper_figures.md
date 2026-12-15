@@ -33,10 +33,34 @@ the basis "Memory PC", matching the trial bars and
 ## Training settings of the single-task and two-task example networks
 
 The single-task figures (`ONETASK_ANAME`, seed 395) and the two-task figures
-(`TWOTASK_ANAME = delaygofamily_seed21_reg1e3+hidden200`) are drawn from
-networks of one architecture trained with different settings. The values
-below were read on 2026-12-12 from the two checkpoints (`savednet_<run>.pt`:
-`net_params`, `train_params`, `state_dict`) and their parameter files.
+of the standard setting (`delaygofamily_seed21_reg1e3+hidden200`) are drawn
+from networks of one architecture trained with different settings. The
+values below were read on 2026-12-12 from the two checkpoints
+(`savednet_<run>.pt`: `net_params`, `train_params`, `state_dict`) and their
+parameter files.
+
+**Which network `paper_plot.py` draws now.** Since 2026-12-15 `TWOTASK_ANAME`
+and `TWOTASK_ATTRACTOR_ANAME` name `delaygofamily_seed7_mpnw1e6a01+hidden200`:
+the two-task MPN trained with the weight L2 at 1e-6 and the activity L2 at
+0.1, every other setting as in the two-task column of the table below
+([docs/two_task_rnn.md](two_task_rnn.md#the-mpn-under-the-two-penalties-of-the-paper-setting-rnn)).
+`python figures/paper_plot.py two_task` draws that network; what this file
+says about seed 21 describes the figures drawn with both constants at
+`delaygofamily_seed21_reg1e3+hidden200`, and setting them back redraws
+those. With the constants at the seed 7 network:
+
+- `twotask_d_combine_seeds` shows the two runs of its setting (seeds 7 and
+  8), not the ten runs of the standard setting described
+  [below](#the-cross-period-variance-across-the-two-task-runs-twotask_d_combine_seeds).
+- `twotask_fixed_point_stability` is not drawn: it draws the strict fixed
+  points of the dense solver, this network has none, and the figure stops
+  with an error while the rest of the mode is drawn.
+- `twotask_grad_fixed_points`, its 3D version and
+  `twotask_fixed_point_classification` show candidates that are not fixed
+  points. The network's fixed points are those of the interpolation pass
+  (`twotask_interp_fixed_points`, `twotask_interp_alpha_fixed_points_2d` and
+  `_3d`); see
+  [the fixed points of the two networks](two_task_rnn.md#fixed-points-of-the-two-networks).
 
 | Setting | Single-task, seed 395 | Two-task, seed 21 |
 |---|---|---|
@@ -180,12 +204,14 @@ and interquartile range over the runs are in red.
 
 - **Which runs.** The cohort is found by name (`TWOTASK_ANAME` with any
   seed), so the figure, its file name and its values stay the same when the
-  other two-task figures are pointed at another seed; only the outlined
+  other two-task figures are pointed at another seed of that setting (a run
+  of another setting brings its own cohort); only the outlined
   "Example run", the run `TWOTASK_ANAME` names, changes. A run without the
   cache is named in the log and left out;
   `two_task_analysis.py --aname <run> --no-fixed-points` writes the cache
   (about 15 minutes on four CPUs).
-- **Values** (range of the ten runs, printed when the figure is drawn):
+- **Values** (range of the ten runs of the standard setting, printed when
+  the figure is drawn):
 
 | Mean over the pair type | Hidden | Modulation | Eff. modulation |
 |---|---|---|---|
@@ -243,3 +269,22 @@ figure holds on either.
   0.11.
 - **Training.** Seed 21 ends training at an accuracy of 0.976 (test MSE
   0.0013); the other nine reach 1.0 (test MSE 0.0001 to 0.0007).
+
+## Example outputs of the two-task network (`twotask_example_output`)
+
+`twotask_example_output` (mode `two_task`) shows five trials of the run
+`TWOTASK_ANAME` names side by side, the two rules in turn (MemoryPro,
+MemoryAnti, ...) and each trial at another stimulus direction (90°, 45°,
+315°, 270° and 180°: the direction labels 0, 1, 3, 4 and 6 of the eight
+trained ones). The upper row is the fixation output, the lower row the
+response cos and sin; the target is the faded band under the network's
+trace, and the strip above a column marks the trial periods. The column
+title gives the stimulus direction in degrees, read from the stimulus input
+of the trial.
+
+It is the one two-task figure that reads no analysis cache. It loads
+`savednet_<run>.pt`, redraws the test set the run's analysis uses
+(`core/evaluation_trials.py`: the set a migrated run carries in its stages
+file, otherwise the one drawn from the run's task seed) and runs the network
+on the five trials, so it needs torch and no pass of `two_task_analysis.py`.
+The trials of a run are the same at every call.
