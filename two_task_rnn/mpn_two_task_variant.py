@@ -7,7 +7,9 @@ Everything is two_task.py's setting (task, network, optimizer, scheduler,
 hidden activity). Here the weight coefficient is --reg and the activity
 coefficient is --act-reg, both constant from the first batch.
 
-Run from the repository root; writes only into twotasks_rnn/:
+Run from the repository root; writes only into twotasks_rnn/ (the network,
+its stage snapshots, its settings and, in training_history_{run}.json, the
+loss and its terms at every monitored point; see mpn_training_history.py):
 
     python -u two_task_rnn/mpn_two_task_variant.py --seed 7 --tag w1e6a01 --reg 1e-6 --act-reg 0.1
 """
@@ -25,6 +27,7 @@ import two_task as mpn_script  # noqa: E402  -- the source of the settings
 import helper  # noqa: E402
 import mpn  # noqa: E402
 import mpn_tasks  # noqa: E402
+import mpn_training_history  # noqa: E402
 import net_helpers  # noqa: E402
 import stage_snapshots  # noqa: E402
 
@@ -77,6 +80,8 @@ print(f"Rules: {task_params['rules']}; using {device}")
 
 REPORT_EVERY = 100  # training batches between two reports of the penalty terms
 _reported = set()
+# The loss terms of every report after the first, saved after the training.
+_history = {"iteration": [], **{key: [] for key in mpn_training_history.TERM_KEYS}}
 
 
 class SplitPenaltyMPN(mpn.DeepMultiPlasticNet):
@@ -90,18 +95,32 @@ class SplitPenaltyMPN(mpn.DeepMultiPlasticNet):
         return self.weight_coef * sum(p.pow(2.0).sum() for p in weights) / 2
 
     def compute_loss(self, output, labels, output_mask, hidden):
+        """The loss, reported once per REPORT_EVERY training batches. The first
+        call at such a count is the monitor's, on the validation batch (at
+        batch 0 it is the first training batch, which the history leaves out)."""
         iteration = 0 if self.hist is None else int(self.hist["iter"])
-        if self.training and iteration % REPORT_EVERY == 0 and iteration not in _reported:
+        report = (self.training and iteration % REPORT_EVERY == 0
+                  and iteration not in _reported)
+        loss, loss_components, error_term = super().compute_loss(
+            output, labels, output_mask, hidden)
+        if report:
             _reported.add(iteration)
             activity = float(hidden.detach().pow(2).mean())
+            weight_term = float(self.compute_reg_term())
             modulation = self.mp_layers[0].M.detach()
             at_bound = float((modulation.abs() >= 1.0 - 1e-5).float().mean())
             print(f"batch {iteration}: mean h^2 {activity:.4g}, "
                   f"activity term {self.reg_lambda * activity:.4g}, "
-                  f"weight term {float(self.compute_reg_term()):.4g}, "
+                  f"weight term {weight_term:.4g}, "
                   f"end-of-trial |M| mean {float(modulation.abs().mean()):.4g}, "
                   f"at the bound {at_bound:.3f}", flush=True)
-        return super().compute_loss(output, labels, output_mask, hidden)
+            if iteration > 0:
+                _history["iteration"].append(iteration)
+                _history["valid_loss"].append(float(loss))
+                _history["output_term"].append(float(loss_components[0]))
+                _history["activity_term"].append(float(self.reg_lambda * activity))
+                _history["weight_term"].append(weight_term)
+        return loss, loss_components, error_term
 
 
 start = time.time()
@@ -124,6 +143,12 @@ stages_file = stage_snapshots.stages_path(out_dir, aname)
 stage_snapshots.save_stages(stages_file, counter_lst, stage_state_dicts,
                             loss_lst=np.asarray(loss_lst), acc_lst=np.asarray(acc_lst))
 print(f"Saved {len(stage_state_dicts)} stage snapshots: {stages_file}")
+# The training batch's total loss at the same points, where the monitor kept it.
+monitored_train_loss = dict(zip(net.hist["iters_monitor"], net.hist["train_loss"]))
+if all(iteration in monitored_train_loss for iteration in _history["iteration"]):
+    _history["train_loss"] = [float(monitored_train_loss[iteration])
+                              for iteration in _history["iteration"]]
+print(f"Saved {mpn_training_history.save_history(out_dir, aname, _history)}")
 
 # Accuracy on fresh trials of each rule (period lengths drawn per trial, as in
 # training; two_task.py's trials carry no noise).

@@ -61,6 +61,12 @@ those. With the constants at the seed 7 network:
   (`twotask_interp_fixed_points`, `twotask_interp_alpha_fixed_points_2d` and
   `_3d`); see
   [the fixed points of the two networks](two_task_rnn.md#fixed-points-of-the-two-networks).
+  In the Response row of the 3D version the 64 candidates form a vertical
+  line: they lie on one point of the x-y plane, and z is the target cos θ of
+  each candidate's stimulus, not the network's output. It is not a ring.
+- `twotask_training_loss` is drawn for this network and skipped for the
+  standard runs, which have no training history
+  ([below](#training-loss-of-the-two-task-network-twotask_training_loss)).
 
 | Setting | Single-task, seed 395 | Two-task, seed 21 |
 |---|---|---|
@@ -282,9 +288,46 @@ trace, and the strip above a column marks the trial periods. The column
 title gives the stimulus direction in degrees, read from the stimulus input
 of the trial.
 
-It is the one two-task figure that reads no analysis cache. It loads
+It reads no analysis cache. It loads
 `savednet_<run>.pt`, redraws the test set the run's analysis uses
 (`core/evaluation_trials.py`: the set a migrated run carries in its stages
 file, otherwise the one drawn from the run's task seed) and runs the network
 on the five trials, so it needs torch and no pass of `two_task_analysis.py`.
 The trials of a run are the same at every call.
+
+## Training loss of the two-task network (`twotask_training_loss`)
+
+`twotask_training_loss` (mode `two_task`) shows the loss of the run
+`TWOTASK_ANAME` names against the training batches done, on a log axis:
+
+| Curve | What it is |
+|---|---|
+| Total | loss of the validation batch at a monitored point |
+| Task output | its output (MSE) term |
+| Activity penalty | its activity term, coefficient × mean h² |
+| Weight penalty | its weight term, coefficient × Σ W² / 2 |
+| Total, training batch (dashed) | loss of the training batch of that update |
+
+The first four belong to one batch, so the three terms add up to the total.
+The training batch is another batch and has only its total. A point is
+drawn every 100 training batches, from batch 100 on.
+
+It reads `twotasks/<run>/training_history_<run>.json` and is skipped for a
+run without that file. Only the runs of
+`two_task_rnn/mpn_two_task_variant.py` have one: `two_task.py` keeps the
+loss of a run as a figure (`loss_<run>.png`) and at the monitored stages of
+its stages file, not as a curve, so the standard runs (seed 21 and the nine
+others) are skipped. The files of the two runs of 2026-12-14 (seeds 7 and 8
+of `mpnw1e6a01`) were converted from their training logs by
+`two_task_rnn/mpn_training_history.py`; there the task term is the total
+minus the two penalties, at the four digits the log prints. The trainer
+writes the file itself for a run trained after 2026-12-15.
+
+For seed 7 the two penalties are the larger part of the total at 50 of the
+60 points. The task term is the larger part at batches 100 and 200 and at
+eight points of its spikes (600, 1200 and 1300, 2200 and 2300, 3700, 4100
+and 4200; the highest are 8.6e-3 at batch 2200, 8.3e-3 at 600 and 6.1e-3 at
+4100), which the total follows; after the spike of batch 4100 the activity
+penalty rises from 8.9e-4 to 1.2e-3. At batch 6000 the validation loss is
+9.5e-4: activity penalty 6.8e-4, weight penalty 1.3e-4, task term 1.5e-4.
+The weight penalty stays between 1.17e-4 and 1.30e-4.

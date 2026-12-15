@@ -17,8 +17,9 @@ Figures are grouped into modes by the experiment they depend on:
     two_in_multiple  sibling-task delay geometry and rule-cue sweeps in the multi-task
                      network, and their statistics over the cohort
     pretraining      pretraining → post-training transfer analyses
-    two_task         two-task network (example outputs, cross-task / cross-period
-                     PCA), and the cross-period variance over the runs of its setting
+    two_task         two-task network (example outputs, training loss, cross-task /
+                     cross-period PCA), and the cross-period variance over the runs
+                     of its setting
 
 Usage:
     python figures/paper_plot.py                       # generate every mode
@@ -17946,10 +17947,9 @@ def plot_two_task_example_output():
     target as a faded band under the network's output (fixation above, the
     response cos and sin below).
 
-    Unlike the other two-task figures this one reads no analysis cache: it
-    runs the saved network on trials of the run's own test set
-    (`_twotask_example_outputs`), so it needs torch and the run's
-    savednet_*.pt and stages_*.pt.
+    This figure reads no analysis cache: it runs the saved network on trials
+    of the run's own test set (`_twotask_example_outputs`), so it needs torch
+    and the run's savednet_*.pt and stages_*.pt.
     """
     _ensure_out_dir()
     run_dir = TWOTASKS_DIR / TWOTASK_ANAME
@@ -17961,6 +17961,66 @@ def plot_two_task_example_output():
         return
     _draw_twotask_example_output(
         example, OUT_DIR / f"twotask_example_output_{_twotask_seed_tag()}.png")
+
+
+# ─── Two-task training loss ───────────────────────────────────────────────────
+# (legend label, key of the history, color, line style, line width) of the
+# curves. The first four belong to one validation batch per monitored point:
+# the total and the three terms it is the sum of. The last is the total of the
+# training batch of that update: the same quantity on another batch, so the
+# total's hue, lighter and dashed.
+_TWOTASK_LOSS_CURVES = (
+    ("Total", "valid_loss", c_vals[1], "-", 1.8),
+    ("Task output", "output_term", c_vals[2], "-", 1.2),
+    ("Activity penalty", "activity_term", c_vals[6], "-", 1.2),
+    ("Weight penalty", "weight_term", c_vals[9], "-", 1.2),
+    ("Total, training batch", "train_loss", _lighten(c_vals[1]), "--", 1.0),
+)
+
+
+def _draw_twotask_training_loss(history, out_path):
+    """The loss of a two-task run against the training batches done, on a log
+    axis: one curve per entry of `_TWOTASK_LOSS_CURVES` the history holds."""
+    batches = np.asarray(history["iteration"], dtype=float)
+    fig, ax = plt.subplots(figsize=(3.4, 2.6))
+    for label, key, color, style, width in _TWOTASK_LOSS_CURVES:
+        if key not in history:
+            continue
+        values = np.asarray(history[key], dtype=float)
+        # A term that is not positive has no place on a log axis.
+        ax.plot(batches, np.where(values > 0, values, np.nan), color=color,
+                linestyle=style, linewidth=width, label=label)
+    ax.set_yscale("log")
+    ax.set_xlim(0, batches[-1])
+    ax.set_xlabel("Training batch", fontsize=9)
+    ax.set_ylabel("Loss", fontsize=9)
+    ax.spines[["top", "right"]].set_visible(False)
+    _legend(ax, fontsize=6, frameon=False)
+    fig.tight_layout()
+    _save_fig(fig, out_path)
+
+
+def plot_two_task_training_loss():
+    """
+    Figure: the loss of the two-task network (TWOTASK_ANAME) along its
+    training, with the terms it is the sum of: the task (output) term, the
+    activity penalty and the weight penalty of the validation batch at every
+    monitored point, and the total of the training batch.
+
+    Reads twotasks/{aname}/training_history_{aname}.json, which
+    two_task_rnn/mpn_two_task_variant.py writes (mpn_training_history.py of
+    that folder converts the training log of an earlier run). A run without
+    the file is skipped: two_task.py saves no history of its loss.
+    """
+    path = TWOTASKS_DIR / TWOTASK_ANAME / f"training_history_{TWOTASK_ANAME}.json"
+    if not path.exists():
+        print(f"  Skipped: no {path.name} in {path.parent}. Only the runs of "
+              "two_task_rnn/mpn_two_task_variant.py have a training history.")
+        return
+    _ensure_out_dir()
+    _draw_twotask_training_loss(
+        json.loads(path.read_text()),
+        OUT_DIR / f"twotask_training_loss_{_twotask_seed_tag()}.png")
 
 
 # ─── Figures grouped by mode ──────────────────────────────────────────────────
@@ -18140,6 +18200,7 @@ FIGURES_BY_MODE = {
     },
     "two_task": {
         "twotask_example_output": plot_two_task_example_output,
+        "twotask_training_loss": plot_two_task_training_loss,
         "twotask_d_combine": plot_two_task_d_combine,
         "twotask_d_combine_seeds": plot_two_task_d_combine_seeds,
         "twotask_pc_cumvar": plot_two_task_pc_cumvar,

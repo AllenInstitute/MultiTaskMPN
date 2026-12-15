@@ -1060,6 +1060,26 @@ largest difference from the standard networks.
 
 The two networks are saved with their stage snapshots in the layout of
 `two_task.py`.
+**Most of the loss is penalty, outside the spikes of the task term.** The
+loss of the validation batch is recorded every 100 batches with its three
+terms (60 points per run). The two penalties are the larger part at 50
+(seed 7) and 53 (seed 8) of the points; the task term is the larger part at
+batches 100 and 200 and at its spikes (up to 8.6e-3 in seed 7 and 3.2e-2 in
+seed 8). The weight penalty stays between 1.16e-4 and 1.32e-4. At the last
+point (batch 6000, after which the network is saved):
+
+| | loss | activity penalty | weight penalty | task term |
+|---|---|---|---|---|
+| seed 7 | 9.5e-4 | 6.8e-4 | 1.3e-4 | 1.5e-4 |
+| seed 8 | 2.5e-3 | 7.9e-4 | 1.3e-4 | 1.6e-3 |
+
+Seed 8's last point is a jump of its task term (2.5e-4 to 8.7e-4 at the
+eleven points before it), so its saved network is the one of that batch;
+it answers the 200 fresh trials per rule correctly all the same. The curves
+are in `training_history_{name}.json`, and `paper_plot.py` draws them for
+the network it is pointed at
+([`twotask_training_loss`](paper_figures.md#training-loss-of-the-two-task-network-twotask_training_loss)).
+
 Since 2026-12-15 the two-task figures of `paper_plot.py` are drawn from
 seed 7's network (`TWOTASK_ANAME`, see
 [docs/paper_figures.md](paper_figures.md#training-settings-of-the-single-task-and-two-task-example-networks)).
@@ -1067,7 +1087,8 @@ seed 7's network (`TWOTASK_ANAME`, see
 #### Fixed points of the two networks
 
 The two runs were copied into `twotasks/` (the three files of a run:
-`savednet_`, `stages_`, `param_`) and analyzed by the unchanged
+`savednet_`, `stages_`, `param_`; `training_history_` was added there on
+2026-12-15) and analyzed by the unchanged
 `two_task/two_task_analysis.py --aname <run>` with its default of 500000
 Adam steps; seed 7's analysis took 9 h 26 min. `mpn_fixed_point_comparison.py`
 prints the numbers below from the saved pickles, with the standard network
@@ -1192,7 +1213,8 @@ move still name the old locations in the paths they print.
 | `rnn_trials.py` | helper of the analysis scripts: the test trials at the network's time step (`test_trials_for`) |
 | `run_two_stage.sh` | the two-stage training at one time step followed by every analysis; logs into `twotasks_rnn/logs/` |
 | `rnn_pro_anti_coding_check.py`, `rnn_vs_mpn_representation.py` | first cosine check and the comparison with the MPN |
-| `mpn_two_task_variant.py` | trainer of the two-task MPN with separate weight and activity coefficients (`--reg`, `--act-reg`), every other setting from `two_task.py`; writes `savednet_{name}.pt`, `stages_{name}.pt` and `param_{name}_param.json` into `twotasks_rnn/` and prints the accuracy on fresh trials |
+| `mpn_two_task_variant.py` | trainer of the two-task MPN with separate weight and activity coefficients (`--reg`, `--act-reg`), every other setting from `two_task.py`; writes `savednet_{name}.pt`, `stages_{name}.pt` and `param_{name}_param.json` into `twotasks_rnn/`, with the loss and its terms at every monitored point in `training_history_{name}.json`, and prints the accuracy on fresh trials |
+| `mpn_training_history.py` | the format of `training_history_{name}.json` (total loss of the validation batch, its task, activity and weight terms, total loss of the training batch, every 100 batches) and the conversion of the training log of a run trained before the trainer wrote the file (`python two_task_rnn/mpn_training_history.py LOG DIR [DIR ...]`) |
 | `mpn_fixed_point_comparison.py` | prints the fixed points `two_task_analysis.py` saved for MPN runs in `twotasks/`, side by side: the dense solver per probe, the interpolation solver, the two tasks' rings at the same stimulus and the distance between the two solvers' points (log `mpn_fixed_point_comparison.log`) |
 | `d_combine_seeds.py` | the `d_combine` matrices of every saved MPN two-task run (the saved `d_combine_seeds.pkl` holds the six runs that existed before 2026-12-13); the other scripts import its helpers (`normal_trials_of`, `d_combine_of`) |
 | `d_combine_cross.py`, `d_combine_ten.py` | the other matrices `rnn_vs_mpn_representation.py` reads: one MPN network on the test trials of another run (`d_combine_net21_trials593.pkl`), and the four runs of 2026-12-13 on their own and on the shared trials (`d_combine_new_{seed}.pkl`) |
@@ -1208,7 +1230,7 @@ move still name the old locations in the paths they print.
 |---|---|
 | `savednet_{name}.pt`, `param_{name}_param.json` | the 34 trained RNNs and their settings (one more settings file belongs to a run stopped early, `...rnnreg1e3+hidden200+n12000`) |
 | `savednet_{name}@d{batch}.pt` | 23 snapshots during the training of six runs |
-| `savednet_{name}.pt`, `stages_{name}.pt`, `param_{name}_param.json` with `mpn` in the name | the two MPN networks of `mpn_two_task_variant.py` (`delaygofamily_seed{7,8}_mpnw1e6a01+hidden200`), their five stage snapshots and settings; logs `logs/mpn_variant_w1e6a01_seed{N}.log`. Both runs are copied in `twotasks/`, where `two_task_analysis.py` wrote their analysis (logs `logs/two_task_analysis_mpnw1e6a01_seed{N}_fp500k.log`) |
+| `savednet_{name}.pt`, `stages_{name}.pt`, `param_{name}_param.json` with `mpn` in the name | the two MPN networks of `mpn_two_task_variant.py` (`delaygofamily_seed{7,8}_mpnw1e6a01+hidden200`), their five stage snapshots and settings, and `training_history_{name}.json` (converted from the logs on 2026-12-15); logs `logs/mpn_variant_w1e6a01_seed{N}.log`. Both runs are copied in `twotasks/`, where `two_task_analysis.py` wrote their analysis (logs `logs/two_task_analysis_mpnw1e6a01_seed{N}_fp500k.log`) |
 | `fixed_points_hidden_{name}_{rule}.pkl`, `.npz` | solved hidden fixed points |
 | `driscoll_view_{name}.png`, `twotask_rnn_fixed_points_*.png` | figures (table below) |
 | `d_combine_*.pkl` | the MPN matrices of the `d_combine` scripts |
