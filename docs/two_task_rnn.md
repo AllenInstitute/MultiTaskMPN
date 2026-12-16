@@ -1090,11 +1090,10 @@ The two runs were copied into `twotasks/` (the three files of a run:
 `savednet_`, `stages_`, `param_`; `training_history_` was added there on
 2026-12-15) and analyzed by the unchanged
 `two_task/two_task_analysis.py --aname <run>` with its default of 500000
-Adam steps; seed 7's analysis took 9 h 26 min. `mpn_fixed_point_comparison.py`
-prints the numbers below from the saved pickles, with the standard network
-of seed 21 (`delaygofamily_seed21_reg1e3+hidden200`) beside them. Seed 8's
-MemoryAnti solve and interpolation pass were still running on 2026-12-15;
-what is given for seed 8 is its MemoryPro dense solve.
+Adam steps; the analysis took 9 h 26 min for seed 7 and 18 h 17 min for
+seed 8. `mpn_fixed_point_comparison.py` prints the numbers below from the
+saved pickles, with the standard network of seed 21
+(`delaygofamily_seed21_reg1e3+hidden200`) beside them.
 
 **The dense solver does not find the fixed points of these networks.** That
 solver (64 stimulus angles per rule and period, seeded at the end of the
@@ -1102,22 +1101,23 @@ period in a trial of normal length) is the source of the two-task
 fixed-point figures. Strict fixed points of 64 (normalized residual at most
 0.01), MemoryPro / MemoryAnti:
 
-| Period | standard, seed 21 | seed 7 | seed 8 (MemoryPro) |
+| Period | standard, seed 21 | seed 7 | seed 8 |
 |---|---|---|---|
-| Context | 0 / 0 | 0 / 0 | 0 |
-| Stimulus | 2 / 0 | 0 / 0 | 0 |
-| Memory | 43 / 27 | 0 / 0 | 0 |
-| Response | 0 / 0 | 0 / 0 | 0 |
-| Median residual, Memory | 0.0075 / 0.015 | 0.104 / 0.075 | 0.086 |
+| Context | 0 / 0 | 0 / 0 | 0 / 0 |
+| Stimulus | 2 / 0 | 0 / 0 | 0 / 0 |
+| Memory | 43 / 27 | 0 / 0 | 0 / 0 |
+| Response | 0 / 0 | 0 / 0 | 0 / 0 |
+| Median residual, Memory | 0.0075 / 0.015 | 0.104 / 0.075 | 0.086 / 0.067 |
 
 The loss of seed 7's MemoryPro Memory solve is flat from step 125000 on
 (5.8e-4), so more steps do not help: Adam stops in a minimum of the speed
 that is not a zero. Its end points are also not close to the fixed points
 found below: at the eight trained directions they lie 1.0 to 2.7 ring radii
 away in the hidden activity, as far as the other task's points (1.0 to 3.0),
-where seed 21's lie 0.09 to 0.19 radii from them. Seed 7's Response
-candidates collapse to one point (hidden ring radius 0.03 for MemoryPro,
-against 0.90 at the fixed points). The stability classes and spectral radii
+where seed 21's lie 0.09 to 0.19 radii from them (seed 8: 0.8 to 2.2 radii,
+the other task's points 0.9 to 3.0). The Response candidates of MemoryPro
+collapse to one point in both networks (hidden ring radius 0.03, against
+0.90 and 0.93 at the fixed points). The stability classes and spectral radii
 the analysis saves for these networks were computed at those candidates and
 say nothing about the networks' fixed points.
 
@@ -1128,9 +1128,14 @@ steps). For seed 7 it meets the strict criterion at 8 of 8 points of the
 Context period and at 7 or 8 of 8 of the Stimulus and Memory periods at
 every mixture (seed 21: the same counts); in the Response period at 8 of 8
 with the MemoryAnti input and 2 of 8 with the MemoryPro input (median
-residual 0.011, just over the criterion; seed 21: 8 and 8). The read-out at
-seed 7's Response points is the task's answer, opposite in the two tasks,
-at 0.67 to 0.75 where the target is ±1 (seed 21: 0.82 to 0.92). The
+residual 0.011, just over the criterion; seed 21: 8 and 8). Seed 8 meets it
+at 8 of 8 points of the Context and Stimulus periods and at 7 or 8 of 8 of
+the Memory period at every mixture; in the Response period at 8 of 8 with
+the MemoryPro input, 6 of 8 with the MemoryAnti input and 1 to 8 of 8 at
+the mixtures between them (median residual 0.003 to 0.014). The read-out at
+the Response points is the task's answer, opposite in the two tasks, at
+0.67 to 0.75 (seed 7) and 0.67 to 0.69 (seed 8) where the target is ±1
+(seed 21: 0.82 to 0.92). The
 difference from the dense solve is the starting point: the state at the end
 of a Memory period of normal length moves at a speed of 0.50 to 0.57 per
 step, the state at the end of the stretched one at 0.0007 to 0.006
@@ -1141,25 +1146,31 @@ points at the same stimulus, each ring centred on its own mean, from the
 interpolation pass (eight directions; MemoryPro input against MemoryAnti
 input), Stimulus / Memory / Response period:
 
-| | standard, seed 21 | seed 7 |
-|---|---|---|
-| Cosine, hidden | +0.97 / +0.98 / 0.00 | +0.77 / +0.27 / 0.00 |
-| Cosine, W⊙M | −0.23 / −0.52 / 0.00 | +0.53 / +0.06 / 0.00 |
-| Cosine, M | +0.69 / −0.10 / 0.00 | +0.59 / +0.13 / 0.00 |
-| Distance of the two ring centres / ring radius, hidden | 0.20 / 0.49 / 0.40 | 0.41 / 2.17 / 0.34 |
-| Ring radius, hidden (MemoryPro) | 1.86 / 0.82 / 1.21 | 0.86 / 0.38 / 0.90 |
+| | standard, seed 21 | seed 7 | seed 8 |
+|---|---|---|---|
+| Cosine, hidden | +0.97 / +0.98 / 0.00 | +0.77 / +0.27 / 0.00 | +0.85 / +0.32 / 0.00 |
+| Cosine, W⊙M | −0.23 / −0.52 / 0.00 | +0.53 / +0.06 / 0.00 | +0.52 / +0.08 / 0.00 |
+| Cosine, M | +0.69 / −0.10 / 0.00 | +0.59 / +0.13 / 0.00 | +0.58 / +0.14 / 0.00 |
+| Distance of the two ring centres / ring radius, hidden | 0.20 / 0.49 / 0.40 | 0.41 / 2.17 / 0.34 | 0.33 / 1.84 / 0.32 |
+| Ring radius, hidden (MemoryPro) | 1.86 / 0.82 / 1.21 | 0.86 / 0.38 / 0.90 | 1.11 / 0.42 / 0.93 |
 
 In the standard network the two tasks hold a stimulus in the same hidden
 ring during the Memory period (cosine +0.98) and differ in W⊙M (−0.52);
-under the two penalties the Memory rings are close to orthogonal (+0.27)
-and two ring radii apart, and W⊙M no longer has the opposite sign (+0.06).
-The Stimulus period keeps most of the shared code (+0.77) and the Response
-period is unchanged. The hidden rings of the Stimulus and Memory periods
-are about half as large.
+under the two penalties the Memory rings are close to orthogonal (+0.27 and
++0.32) and about two ring radii apart, and W⊙M no longer has the opposite
+sign (+0.06 and +0.08). In the Stimulus period the hidden activity keeps
+most of the shared code (+0.77 and +0.85) and W⊙M changes sign (−0.23 in
+the standard network, +0.53 and +0.52 here). The Response period is
+unchanged. The hidden rings of the Stimulus and Memory periods are 0.46 to
+0.60 of the standard size. The two networks of the setting differ by at
+most 0.08 in these cosines.
 
 Not known: the stability of these fixed points (only the dense solver
-computes it); whether seed 8 gives the same geometry; the geometry between
-the eight trained directions. The cosines are from one network.
+computes it); the geometry between the eight trained directions. The
+comparison is two networks of the new setting against one standard network
+(the other nine standard networks have no fixed points solved), and the
+seeds differ between the settings. Seed 8's saved network is the one of a
+jump of its task loss (see above).
 
 ## Caveats
 
