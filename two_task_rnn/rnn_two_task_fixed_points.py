@@ -6,6 +6,11 @@ trial template from the first rule of the run. Until it takes a `rule`
 argument, the task generator is wrapped here so the template is drawn for the
 rule being solved (the way grad_fixed_points.build_dense_stimulus_template
 does for the MPN). The figure is drawn by paper_plot's own two-task renderer.
+
+After the solve it prints, per probe, how many candidates meet the solver's
+relative criterion and how many have q = 0.5 |F(h) - h|^2 at or below the
+tolerance of the fixed points stored with Driscoll et al. 2024 (PAPER_TOL_Q),
+and the two tasks' rings at the same stimulus.
 """
 import json
 import pickle
@@ -24,6 +29,10 @@ RUN_DIR = Path("twotasks_rnn")
 ANAME = sys.argv[1] if len(sys.argv) > 1 else "delaygofamily_seed7_rnnreg1e3+hidden200"
 N_SEEDS = int(sys.argv[2]) if len(sys.argv) > 2 else 1
 N_INTERP, REL_TOL = 64, 0.05
+# Tolerance on q of the paper's stored fixed points (folder tol_q_e_6.0 of its deposit).
+# The solver's own criterion, |F(h) - h| / |h| <= REL_TOL, is about 1000 times looser in q
+# for a state of unit length, so both counts are printed.
+PAPER_TOL_Q = 1e-6
 
 FIG_TAG = sys.argv[3] if len(sys.argv) > 3 else ""  # keeps one variant's figures apart
 
@@ -66,14 +75,42 @@ for rule in cfg["task_params"]["rules"]:
     print(f"Saved {out_pkl}", flush=True)
     export_fixed_point_pca(out_pkl)
 
+solved = {}
 for rule, path in paths:
     with open(path, "rb") as f:
-        results = pickle.load(f)["results"]
+        results = solved[rule] = pickle.load(f)["results"]
     for name, entry in results.items():
         out = np.asarray(entry["hidden_out"], dtype=float)
+        q = np.asarray(entry["final_speeds"], dtype=float)   # 0.5 |F(h) - h|^2 of each candidate
         print(f"{rule:10s} {name:26s} fixed {int(np.sum(entry['is_fixed'])):3d}/"
               f"{len(entry['is_fixed'])}  spread {entry['across_angle_spread']:.3f}  "
-              f"|output| max {np.abs(out).max():.2f}")
+              f"|output| max {np.abs(out).max():.2f}  q median {np.median(q):.1e} max {q.max():.1e}, "
+              f"{int(np.sum(q <= PAPER_TOL_Q)):3d}/{q.size} at q <= {PAPER_TOL_Q:g}")
+
+
+def centred_ring(entry):
+    """Fixed points of one probe in the order of their stimulus angle, minus their mean."""
+    points = np.asarray(entry["fixed_hidden"], dtype=float)
+    points = points[np.argsort(np.asarray(entry["stim"], dtype=int))]
+    return points - points.mean(axis=0)
+
+
+def mean_cosine(a, b):
+    return float(np.mean(np.sum(a * b, axis=1)
+                         / (np.linalg.norm(a, axis=1) * np.linalg.norm(b, axis=1) + 1e-12)))
+
+
+# The two tasks at the same stimulus angle, the content of the 3D figure: cosine between
+# the two rings of fixed points, each centred on its own mean (the measure of
+# mpn_fixed_point_comparison.py); 'opposite' pairs a stimulus with the one 180 degrees away.
+if len(solved) == 2:
+    first, second = solved.values()
+    for name in ("longstimulus", "longdelay", "longresponse"):
+        ring, other = centred_ring(first[name]), centred_ring(second[name])
+        radii = [float(np.sqrt(np.mean(np.sum(r ** 2, axis=1)))) for r in (ring, other)]
+        print(f"same stimulus in the two tasks, {name:13s} cosine {mean_cosine(ring, other):+.2f}"
+              f"  opposite stimulus {mean_cosine(ring, np.roll(other, -len(ring) // 2, axis=0)):+.2f}"
+              f"  ring radius {radii[0]:.3f} / {radii[1]:.3f}")
 
 sys.path[:0] = [".", "figures"]  # paper_plot imports core.* from the repository root
 import paper_plot  # noqa: E402

@@ -11,6 +11,7 @@ attracting states when the input of the period simply stays on.
 | `paper_network.py` | The trained network in NumPy, from `hp.json` and `model_params.npz`: the noise-free update of the paper's `LeakyRNNCell`, the read-out, the test trials of `delaygo_` and the performance of `get_perf`. No TensorFlow, and nothing of the paper's code is imported. |
 | `held_input_check.py` | The check: the copy against the published performance and the stored fixed points, the same-stimulus cosine of the two tasks, the held Memory and Response input (20 s to 1000 s), a multi-start Newton search for the fixed points of the Response input, and the fixed points stored with the paper (their q, position, eigenvalues, and where a Newton search and a simulation take them). |
 | `held_input_figure.py` | Figure of the Response period: state space with the stored and the exact fixed points, and the ring over time. |
+| `convert_to_project_rnn.py` | The same network written as a `VanillaRNN` of this project, so the fixed-point solver and the figures of the RNNs trained here run on it. It keeps the 7 inputs of the two-task layout and stops if the converted network does not reproduce the NumPy copy on the test trials. |
 
 ## Data
 
@@ -51,6 +52,20 @@ python -I paper_network/held_input_figure.py $NET --out $OUT
 The check takes about 14 minutes on four cores and the figure 2 minutes;
 `--skip-search` leaves out the Newton searches (parts D and E) and finishes
 in half a minute.
+
+The fixed points with this project's solver, and their paper figures
+(`convert_to_project_rnn.py` needs PyTorch and the project's modules; the
+solve takes 11 minutes on eight cores and the rule-cue sweep 3 minutes):
+
+```bash
+python -I paper_network/convert_to_project_rnn.py $NET | tee $OUT/convert_to_project_rnn.log
+python -u two_task_rnn/rnn_two_task_fixed_points.py 'delaygofamily_seed0_rnndriscoll+hidden256' 1 _driscoll
+python -u two_task_rnn/rnn_two_task_interp_fixed_points.py 'delaygofamily_seed0_rnndriscoll+hidden256' _driscoll
+for F in twotask_driscoll_fixed_points twotask_driscoll_fixed_points_3d \
+         twotask_driscoll_interp_alpha_fixed_points_2d twotask_driscoll_interp_alpha_fixed_points_3d; do
+    python figures/paper_plot.py --only $F
+done
+```
 
 ## Result (2026-12-14)
 

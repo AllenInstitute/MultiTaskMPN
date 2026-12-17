@@ -87,15 +87,19 @@ def dense_probes(dense):
             print(f"-- {rule}: pickle not there yet")
             continue
         print(f"-- {rule}: template {d['selected_seed']} of {d['n_seeds']}, "
-              f"score {d['selection_score']:.3f}")
+              f"score {d['selection_score']:.3f}, input held for "
+              f"{d.get('settle_ms', 0.0):g} ms before the period-seeded solves")
         for name, e in d["results"].items():
             step = np.asarray(e["rel_step_undamped"], float)
             radius = np.asarray(e.get("spectral_radius_undamped", np.nan), float)
+            # No Adam step is taken from states that already meet the criterion.
+            loss = np.asarray(e["loss_hist"], float)
+            last_loss = f"{loss[-1]:.2e}" if loss.size else "no Adam"
             print(f"   {name:24s} strict {int(np.asarray(e['is_fixed'], bool).sum()):2d}  "
                   f"approx {int((step <= d['approx_rel_tol_undamped']).sum()):2d}  "
                   f"step median {np.median(step):.2e} min {step.min():.2e}  "
                   f"spread {e['across_angle_spread']:.3f}  radius {np.nanmedian(radius):.3f}  "
-                  f"loss {np.asarray(e['loss_hist'], float)[-1]:.2e}")
+                  f"loss {last_loss}")
 
 
 def dense_pairs(dense):

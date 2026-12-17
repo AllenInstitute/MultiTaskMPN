@@ -14,7 +14,9 @@ For each trial period (fixation / stimulus / delay / response) it:
      overwriting its stimulus channels with (sin θ, cos θ);
   2. runs that batch once through the trained network to record M(t);
   3. seeds the optimizer at the end-of-period M and relaxes it while holding the
-     period-midpoint input fixed, giving a TRUE fixed point M*;
+     period-midpoint input fixed, giving a TRUE fixed point M* (with `settle_ms`
+     the network is first run on that input from the end-of-period M, and the
+     optimizer starts where it arrives; see `settle_on_held_input`);
   4. saves M*, its derived views (W⊙M*, hidden(M*), cos-output at M*), both the
      raw and leak-normalized scale-free residuals, and an `is_fixed` mask based
      on the normalized residual so slow decay cannot manufacture convergence.
@@ -63,7 +65,8 @@ import numpy as np
 import torch
 
 import mpn_tasks  # resolved via each experiment's _bootstrap (core/ on sys.path)
-from fixed_point import (find_modulation_fixed_points,
+from fixed_point import (ModulationFixedPointNetwork,
+                         find_modulation_fixed_points,
                          characterize_fixed_point_stability)
 
 
@@ -417,6 +420,41 @@ def _decay_factor(mp):
     return lam_med, max(1.0 - lam_med, 1e-12)
 
 
+def settle_on_held_input(net, init_M, const_input, n_steps, device=None):
+    """Run the network for `n_steps` steps on a held input, starting at `init_M`.
+
+    The state at the end of a trial period is not near a fixed point when the
+    period is short against the modulation time constant (0.2 to 1.6 s against
+    4 s in the two-task runs), and the optimizer then stops in a minimum of the
+    speed that is not a zero. Leaving the period's input on carries the state
+    to the fixed point its own dynamics reach (two-task networks: every state
+    within 13 to 45 s, see docs/two_task_rnn.md), which is where the optimizer
+    should start.
+
+    net         : trained (Deep)MultiPlasticNet, left untouched (a frozen copy
+                  is stepped). Its plastic layer must hold a modulation state,
+                  as it does after any forward run.
+    init_M      : (n, post, pre) starting modulation matrices.
+    const_input : (n, n_input) input held on.
+    n_steps     : number of network steps; 0 returns `init_M`.
+
+    Returns (M, rel_step_undamped): the (n, post, pre) modulation after the
+    steps and its leak-normalized relative step (n,), the solver's convergence
+    measure, so the caller sees which states already meet the criterion."""
+    fpn = ModulationFixedPointNetwork(net, init_M)
+    if device is not None:
+        fpn.to(device)
+        fpn.states.data = fpn.states.data.to(device)
+    held = torch.as_tensor(np.asarray(const_input), dtype=torch.float,
+                           device=fpn.states.device)
+    states = fpn.states.detach()
+    with torch.no_grad():
+        for _ in range(int(n_steps)):
+            states = fpn(held, current_states=states)
+    return (states.cpu().numpy(),
+            fpn.relative_residuals(held, current_states=states))
+
+
 def _annotate_ring_distance(results, probe_name, ref_names):
     """Record where a naive-seeded probe's points LANDED, relative to the fixed
     points the trial itself visits under the same input.
@@ -686,7 +724,7 @@ def solve_period_modulation_fixed_points(
         marginal_tol_undamped=DEFAULT_MARGINAL_TOL_UNDAMPED,
         cross_seed_probes=True, naive_seed_probes=True,
         traj_seed_probes=True, traj_noise_frac=0.25, naive_rng_seed=0,
-        rescue_lbfgs_steps=0):
+        rescue_lbfgs_steps=0, settle_ms=0.0):
     """
     Solve TRUE gradient fixed points of the modulation matrix M per trial period.
 
@@ -722,6 +760,20 @@ def solve_period_modulation_fixed_points(
                   Each proposal is retained only if it lowers that candidate's
                   normalized residual. Disabled by default; the two-task analysis
                   explicitly enables 200 steps.
+    settle_ms   : before the optimisation, run the network for this much trial
+                  time (ms, rounded to steps of dt) on the probe's held input,
+                  starting at the recorded end-of-period M
+                  (settle_on_held_input); the optimizer starts where that
+                  arrives. A probe whose settled states all meet
+                  ``rel_tol_undamped`` skips Adam, whose first step would move
+                  every entry by the learning rate, and is only L-BFGS-polished.
+                  Applies to the probes seeded from a recorded period state (the
+                  diagonal ones and the memory-seed probe); the synthesized-seed
+                  probes look for fixed points off the trajectory and start
+                  where they did. 0 (default) keeps the historical solve. With
+                  it ``init_M`` holds the settled states, and each entry records
+                  ``settle_steps`` and ``settle_rel_step_undamped`` (the
+                  residual after settling, before the optimisation).
     periods     : restrict the solve to these period keys (a subset of
                   longfixation / longstimulus / longdelay / longresponse), in
                   canonical order regardless of the order given. None (default)
@@ -807,6 +859,9 @@ def solve_period_modulation_fixed_points(
     rel_tol = raw_tolerance(rel_tol_undamped, decay_leak)
     marginal_tol = raw_tolerance(marginal_tol_undamped, decay_leak)
     dt_ms = float(cfg.get("task_params", {}).get("dt", 40.0))
+    if not np.isfinite(settle_ms) or settle_ms < 0:
+        raise ValueError(f"settle_ms must be finite and >= 0, got {settle_ms}")
+    settle_steps = int(round(float(settle_ms) / dt_ms))
     if stim_magnitudes is None:
         stimulus_magnitude_levels = np.array([1.0], dtype=float)
     else:
@@ -952,6 +1007,24 @@ def solve_period_modulation_fixed_points(
                 t_seed = min(qe - 1, T - 1)
                 init_M = M_all[:, t_seed, :, :]
 
+            # Period-seeded probes only: leave the input on first (settle_ms).
+            settled_step = None
+            adam_steps, adam_tol = steps, loss_tol
+            if settle_steps > 0 and t_seed >= 0:
+                init_M, settled_step = settle_on_held_input(
+                    net, init_M, const_input, settle_steps, device=device)
+                n_settled = int(np.sum(settled_step <= rel_tol_undamped))
+                print(f"  {tag} seed={task_seed} {name}: input held for "
+                      f"{settle_steps * dt_ms:g} ms ({settle_steps} steps) before "
+                      f"the solve: {n_settled}/{settled_step.size} states meet "
+                      f"the criterion, normalized rel_step median "
+                      f"{np.median(settled_step):.2e} max {settled_step.max():.2e}")
+                if n_settled == settled_step.size:
+                    # Already at fixed points: Adam's first step moves every
+                    # entry by the learning rate whatever the gradient, so only
+                    # the L-BFGS polish runs.
+                    adam_steps, adam_tol = 0, 0
+
             seed_desc = (f"{seed_src} t={t_seed}" if t_seed >= 0
                          else f"{seed_src} (rng {naive_rng_seed})")
             print(f"  {tag} seed={task_seed} {name}: solving {n_points} fixed "
@@ -959,8 +1032,9 @@ def solve_period_modulation_fixed_points(
                   f"{stimulus_magnitude_levels.size} magnitudes; input "
                   f"{in_period} t={t_mid}, seed {seed_desc})")
             fixed_M, loss_hist, final_speeds = find_modulation_fixed_points(
-                net, init_M, const_input, steps=steps, learningRate=learningRate,
-                printPeriod=max(steps // 20, 1), loss_tol=loss_tol,
+                net, init_M, const_input, steps=adam_steps,
+                learningRate=learningRate,
+                printPeriod=max(steps // 20, 1), loss_tol=adam_tol,
                 lbfgs_steps=lbfgs_steps, device=device)
 
             fixed_WM = (fixed_M * np.asarray(W)[None, :, :]) if W is not None else None
@@ -1024,7 +1098,14 @@ def solve_period_modulation_fixed_points(
                 "period": (int(ps), int(pe)),
                 "t_seed": int(t_seed),
                 "t_input": int(t_mid),
+                # Where the optimizer started: the recorded (or synthesized)
+                # seed, or with settle_ms the state the held input carried the
+                # recorded seed to.
                 "init_M": np.asarray(init_M, dtype=np.float32),
+                "settle_steps": int(settle_steps if settled_step is not None else 0),
+                "settle_rel_step_undamped": (
+                    np.asarray(settled_step, dtype=float)
+                    if settled_step is not None else None),
                 "fixed_M": np.asarray(fixed_M, dtype=np.float32),
                 "fixed_WM": (np.asarray(fixed_WM, dtype=np.float32)
                              if fixed_WM is not None else None),
@@ -1275,6 +1356,10 @@ def solve_period_modulation_fixed_points(
                      "approx_rel_tol_undamped": float(
                          DEFAULT_APPROX_REL_TOL_UNDAMPED),
                      "rescue_lbfgs_steps": int(rescue_lbfgs_steps),
+                     # Steps the held input was left on before each
+                     # period-seeded solve (0: the historical solve).
+                     "settle_steps": int(settle_steps),
+                     "settle_ms": float(settle_steps * dt_ms),
                      "marginal_tol": float(marginal_tol),
                      "marginal_tol_undamped": float(marginal_tol_undamped),
                      "dt_ms": dt_ms,

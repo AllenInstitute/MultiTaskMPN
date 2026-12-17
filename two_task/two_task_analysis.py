@@ -819,7 +819,7 @@ def _rebuild_net(net_params):
 
 
 def main(aname, fp_n_seeds=5, fp_steps=500_000, interp_n_alpha=10,
-         run_fixed_points=True):
+         run_fixed_points=True, fp_settle_ms=0.0):
     # two_task.py saves each trial in a self-contained subfolder twotasks/{aname}/.
     run_dir = OUT_DIR / aname
     ckpt_path = run_dir / f"savednet_{aname}.pt"
@@ -2318,7 +2318,11 @@ def main(aname, fp_n_seeds=5, fp_steps=500_000, interp_n_alpha=10,
                     # off the recorded path, including the interior of a ring.
                     # After seed selection, candidates above the strict residual
                     # cutoff receive an independent 200-step L-BFGS rescue pass.
-                    traj_seed_probes=True, rescue_lbfgs_steps=200)
+                    traj_seed_probes=True, rescue_lbfgs_steps=200,
+                    # Off (0) by default: the period-seeded probes start at the
+                    # end of the trial period. --fp-settle-ms leaves the period's
+                    # input on that long first.
+                    settle_ms=fp_settle_ms)
                 export_fixed_point_pca(fixed_point_path)
             except Exception as exc:
                 print(f"  [grad-fp/{_rule}] failed: {exc}")
@@ -2483,6 +2487,14 @@ if __name__ == "__main__":
                              "fixed-point "
                              "optimization (default 500000; early stopping still "
                              "applies when the normalized loss reaches 1e-8).")
+    parser.add_argument("--fp-settle-ms", type=float, default=0.0,
+                        help="Before each period-seeded dense solve, run the "
+                             "network this long (ms of trial time) on the period's "
+                             "held input, so the optimizer starts where the "
+                             "end-of-period state settles (e.g. 100000; the "
+                             "modulation time constant is 4000). Default 0: start "
+                             "at the end of the trial period. The pickles record "
+                             "the value (settle_ms).")
     parser.add_argument("--interp-n-alpha", type=int, default=10,
                         help="Number of pro<->anti interpolation intervals for the "
                              "task-interpolation fixed points; yields n+1 alpha steps "
@@ -2503,7 +2515,8 @@ if __name__ == "__main__":
         try:
             main(a, fp_n_seeds=args.fp_n_seeds, fp_steps=args.fp_steps,
                  interp_n_alpha=args.interp_n_alpha,
-                 run_fixed_points=args.run_fixed_points)
+                 run_fixed_points=args.run_fixed_points,
+                 fp_settle_ms=args.fp_settle_ms)
         except Exception as exc:
             print(f"  FAILED {a}: {exc}")
             import traceback

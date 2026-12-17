@@ -739,6 +739,105 @@ python -I paper_network/held_input_figure.py $NET --out $OUT
 python -u two_task_rnn/rnn_response_gain_check.py 'delaygofamily_seed7_rnnrampdiagdt20+hidden200'
 ```
 
+**The same solver as our networks.** `paper_network/convert_to_project_rnn.py`
+writes the published weights as a `VanillaRNN` of this project
+(`delaygofamily_seed0_rnndriscoll+hidden256` in `twotasks_rnn/`): the update
+is the same (retention 0.8 per 20 ms step, softplus, zero initial state),
+and of the paper's 20 inputs the 7 of this project's two-task layout are
+kept (fixation, the two stimulus modalities, the rule inputs of MemoryPro
+and MemoryAnti). On the paper's test trials the converted network's hidden
+states differ from the NumPy copy by 6e-7 of the largest state and every
+trial is answered. `rnn_two_task_fixed_points.py` then solves it like the
+networks trained here (64 angles per rule, each period's input held from the
+state at the end of that period in a trial of this project's task generator,
+criterion ‖F(h) − h‖ / ‖h‖ ≤ 0.05):
+
+| | The paper's network | `ld3cold`, seed 7 (ours) |
+|---|---|---|
+| Candidates meeting the criterion, every period | 64 / 64 of 64 | 64 / 64 of 64 |
+| Candidates at q ≤ 1e-6, Context, Stimulus, Memory, Response | 0, 64, 64, 64 / 0, 64, 64, 64 | 64, 48, 29, 45 / 64, 45, 35, 36 |
+| Largest q of these candidates | 1.2e-6 / 1.2e-6 | 7.7e-6 / 4.7e-6 |
+| Ring radius of the candidates, Stimulus | 0.67 / 0.65 | 2.18 / 2.18 |
+| Memory | 0.62 / 0.63 | 0.94 / 1.03 |
+| Response | 0.69 / 0.69 | 0.13 / 0.12 |
+| Largest output at the Response candidates | 1.03 / 1.04 | 0.35 / 0.24 |
+| Cosine of the two tasks' centred rings at the same stimulus, Stimulus / Memory / Response | −0.38 / −0.77 / −0.83 | −0.01 / −0.89 / −0.77 |
+| at the stimulus 180° away | +0.63 / +0.99 / +0.99 | +0.06 / +0.94 / +0.96 |
+
+Values are MemoryPro / MemoryAnti. The criterion is relative; in
+q = ½‖F(h) − h‖² it is about 1e-3 for the paper's network, a thousand times
+the tolerance of the paper's stored fixed points (q ≤ 1e-6, the
+`tol_q_e_6.0` folder of its deposit), so the script also counts the
+candidates within that tolerance. The paper's network meets it in the
+Stimulus, Memory and Response periods; its 64 Context candidates are one
+state at q = 1.2e-6. Of our network's candidates 29 to 48 of 64 meet it
+outside the Context period, and the others are within a factor 8 of it. The
+solver's first stage stops when the mean squared residual of the batch
+reaches 1e-8, a mean q of 1.0e-6 for 200 units and 1.3e-6 for 256, so a
+batch can stop with part of its candidates above 1e-6.
+
+The Response candidates of the paper's
+network stay on the ring at the size of the Memory ring, and ours collapse
+toward one point, as the held-input checks above found. The candidates on
+the paper's ring are its slow states (median residual 2.1e-4 and 2.5e-4),
+not 64 exact fixed points. Under a held Stimulus input the paper's network
+already places the same stimulus at partly opposite states in the two tasks
+(−0.38; +0.63 against the stimulus 180° away), where ours has no relation
+between the two rings (−0.01, +0.06).
+
+**The rule cue between the two tasks.** `rnn_two_task_interp_fixed_points.py`
+repeats the solve on the paper's network while the rule cue goes from
+MemoryAnti (α = 0) to MemoryPro (α = 1) in 11 steps, at 8 stimulus
+directions: the trial is run with the mixed cue, and each period's input is
+held from the state at the end of that period (the RNN counterpart of the
+task-interpolation pass of `two_task_analysis.py`). The network was not
+trained on a mixed cue.
+
+| α | 0 | 0.2 | 0.3 | 0.4 | 0.5 | 0.6 | 0.7 | 0.8 | 1 |
+|---|---|---|---|---|---|---|---|---|---|
+| Stimulus: ring radius | 0.649 | 0.626 | 0.665 | 0.685 | 0.683 | 0.702 | 0.639 | 0.658 | 0.667 |
+| cosine to the ring at α = 0 | +1.00 | +0.96 | +0.85 | +0.69 | +0.43 | +0.06 | −0.17 | −0.35 | −0.38 |
+| Memory: ring radius | 0.632 | 0.625 | 0.600 | 0.481 | 0.400 | 0.519 | 0.617 | 0.623 | 0.625 |
+| cosine to the ring at α = 0 | +1.00 | +1.00 | +0.90 | +0.63 | −0.07 | −0.65 | −0.78 | −0.78 | −0.77 |
+| Response: ring radius | 0.694 | 0.689 | 0.683 | 0.663 | 0.549 | 0.676 | 0.690 | 0.691 | 0.692 |
+| cosine to the ring at α = 0 | +1.00 | +1.00 | +1.00 | +0.65 | −0.04 | −0.72 | −0.83 | −0.83 | −0.83 |
+| output along the MemoryPro answer | −1.02 | −1.02 | −1.01 | −0.64 | +0.16 | +0.86 | +1.02 | +1.02 | +1.02 |
+
+The cosine pairs the same direction in the two rings, each centred on its
+own mean; the output is the mean over the directions of the read-out along
+the stimulus direction (+1 the answer of MemoryPro, −1 of MemoryAnti). All
+8 candidates meet the solver's criterion at every α and period, and the
+Context candidates are one state at every α.
+
+- The ring is kept across the sweep in every period. Its size stays between
+  0.63 and 0.70 in the Stimulus period and falls to 0.40 (Memory) and 0.55
+  (Response) at α = 0.5.
+- In the Memory and Response periods the candidates stay where they are up
+  to α = 0.2 and 0.3, cross to the other side of the ring, and stay from
+  α = 0.7 on; the answer read out at the Response candidates changes from
+  MemoryAnti's to MemoryPro's between α = 0.3 and 0.7. In the Stimulus
+  period the change is spread over the sweep (α = 0.1 to 0.9).
+- The ends of the sweep reproduce the solve of the 64 angles (−0.38, −0.77
+  and −0.83 at α = 1).
+- By the tolerance of the paper's stored fixed points (q ≤ 1e-6) all 8
+  candidates are within it at α ≤ 0.1 and α ≥ 0.9 in every period. Between,
+  3 to 8 of the Stimulus, Memory and Response candidates are, and none of
+  the Context candidates at α = 0.4 to 0.8, which stop at 1.2e-6 to 1.3e-6;
+  the largest q of the sweep is 1.0e-5.
+
+`paper_plot.py` draws these fixed points as the four
+[`twotask_driscoll_*` figures](paper_figures.md#fixed-points-of-the-published-two-task-rnn).
+
+```bash
+python -I paper_network/convert_to_project_rnn.py $NET
+python -u two_task_rnn/rnn_two_task_fixed_points.py 'delaygofamily_seed0_rnndriscoll+hidden256' 1 _driscoll
+python -u two_task_rnn/rnn_two_task_interp_fixed_points.py 'delaygofamily_seed0_rnndriscoll+hidden256' _driscoll
+for F in twotask_driscoll_fixed_points twotask_driscoll_fixed_points_3d \
+         twotask_driscoll_interp_alpha_fixed_points_2d twotask_driscoll_interp_alpha_fixed_points_3d; do
+    python figures/paper_plot.py --only $F
+done
+```
+
 ### What each component contributes
 
 - **Activity penalty (needed).** Without it (`ld3noact`) the cosine stays
@@ -1080,8 +1179,9 @@ are in `training_history_{name}.json`, and `paper_plot.py` draws them for
 the network it is pointed at
 ([`twotask_training_loss`](paper_figures.md#training-loss-of-the-two-task-network-twotask_training_loss)).
 
-Since 2026-12-15 the two-task figures of `paper_plot.py` are drawn from
-seed 7's network (`TWOTASK_ANAME`, see
+The two-task figures of `paper_plot.py` were drawn from seed 7's network on
+2026-12-15 and 2026-12-16 and are drawn from the standard network of seed 21
+again since (`TWOTASK_ANAME`, see
 [docs/paper_figures.md](paper_figures.md#training-settings-of-the-single-task-and-two-task-example-networks)).
 
 #### Fixed points of the two networks
@@ -1115,7 +1215,12 @@ that is not a zero. Its end points are also not close to the fixed points
 found below: at the eight trained directions they lie 1.0 to 2.7 ring radii
 away in the hidden activity, as far as the other task's points (1.0 to 3.0),
 where seed 21's lie 0.09 to 0.19 radii from them (seed 8: 0.8 to 2.2 radii,
-the other task's points 0.9 to 3.0). The Response candidates of MemoryPro
+the other task's points 0.9 to 3.0). For seeds 7 and 8 this distance mixes
+two things: the dense solver's trial and the trials of the interpolation
+pass show the stimulus in different modalities there (seed 7: ring 1 against
+ring 2; seed 8: the reverse; seed 21: ring 1 in both), so only seed 21's
+distance compares the two solvers on one input (found on 2026-12-16 by
+`mpn_settle_check.py`, below). The Response candidates of MemoryPro
 collapse to one point in both networks (hidden ring radius 0.03, against
 0.90 and 0.93 at the fixed points). The stability classes and spectral radii
 the analysis saves for these networks were computed at those candidates and
@@ -1141,6 +1246,118 @@ of a Memory period of normal length moves at a speed of 0.50 to 0.57 per
 step, the state at the end of the stretched one at 0.0007 to 0.006
 (`twotasks_rnn/logs/two_task_analysis_mpnw1e6a01_seed7_fp500k.log`).
 
+**Leaving the input on reaches fixed points from the dense solver's own
+starting states.** `mpn_settle_check.py` (2026-12-16) takes the 64 starting
+states and the held input of each period from the dense solver's files and
+steps the network forward for 100 s with that input on; nothing is
+optimised. Per network, MemoryPro / MemoryAnti where two values are given:
+
+| | standard, seed 21 | seed 7 | seed 8 |
+|---|---|---|---|
+| States of 64 meeting the criterion at the start, after 10 s, after 100 s (every period) | 0, 0, 64 | 0, 0, 64 | 0, 0, 64 |
+| Normalized step at the start, median of a period (criterion 0.01) | 0.8 to 8.6 | 2.1 to 13.9 | 1.1 to 6.9 |
+| Time to the criterion, median of a period | 14.6 to 20.7 s | 14.8 to 32.6 s | 13.3 to 25.9 s |
+| Time to the criterion, slowest state | 34.8 s | 43.1 s | 45.2 s |
+| Distinct states at 100 s, Stimulus | 64 / 64 | 64 / 64 | 64 / 64 |
+| Distinct states at 100 s, Memory | 15 / 18 | 21 / 29 | 30 / 27 |
+| Distinct states at 100 s, Response | 8 / 10 | 26 / 32 | 22 / 20 |
+| Ring radius of M at 100 s over the start, Stimulus | 1.76 / 1.73 | 3.19 / 3.16 | 1.27 / 1.30 |
+| the same, Memory | 0.73 / 0.77 | 1.26 / 1.33 | 0.80 / 0.75 |
+| the same, Response | 0.65 / 0.69 | 1.45 / 1.66 | 0.91 / 0.90 |
+| Answer read out in the Response period, start → 100 s | +0.91 → +0.80 / −0.93 → −0.83 | +0.92 → +0.67 / −0.91 → −0.69 | +0.96 → +0.63 / −0.97 → −0.67 |
+
+Two states count as one where neighbouring stimulus angles end within 0.01
+ring radii of each other.
+
+- **Every state reaches a fixed point, and no starting state is near one.**
+  In all three networks, the standard one included, no state at the end of
+  a trial period meets the criterion (the periods last 0.2 to 1.6 s, the
+  modulation time constant is 4 s), and all 64 meet it after 13 to 45 s of
+  the input. What fails in the dense solve of the new setting is the
+  optimisation from these states, not the existence of fixed points.
+- **On one input, the held states are the fixed points of the interpolation
+  pass.** In seed 21 the held states of the eight trained directions lie
+  0.001 to 0.16 ring radii (M) and 0.000 to 0.10 (hidden) from the
+  interpolation pass's points in the Stimulus, Memory and Response periods,
+  the dense solver's candidates 0.22 to 0.59 and 0.09 to 0.19. The Context
+  point, which no stimulus enters, lies 0.03 to 0.15 of its norm from the
+  interpolation pass's in the three networks (the candidates: 0.54 to
+  0.99). In seeds 7 and 8 the other periods cannot be compared (different
+  modality, above).
+- **The Stimulus period has a ring of fixed points, the Memory and Response
+  periods separate ones.** With the stimulus on, the 64 angles end in 64
+  distinct states (neighbouring angles 0.09 to 0.44 ring radii apart).
+  Without it the radius of the ring stays, but neighbouring angles end in
+  one state: at least half of the 64 neighbour pairs coincide, and the
+  largest step between two neighbours is 0.85 to 1.03 ring radii. In the
+  MemoryPro Response period of the standard network the 64 angles end in
+  eight states, each holding the seven to nine angles around one trained
+  direction (the boundaries lie at 22°, 68°, 107°, 158°, 208°, 259°, 298°
+  and 338°, the trained directions at the multiples of 45°). In the new
+  setting 20 to 32 states remain: the largest hold six to nine angles, and
+  6 to 21 of them hold one angle (43 to 58 of the 64 angles share their
+  state with a neighbour, against 62 to 64 in the standard network). Whether
+  those single states are separate fixed points or states still creeping is
+  not decided by the check (median normalized step at 100 s: 0 to 9e-5).
+  The ring of the Memory and Response periods within a trial is thus a set
+  of states in passage; the interpolation pass solves the eight trained
+  directions only and cannot show the difference.
+- **The answer is kept at a lower amplitude**, the one of the interpolation
+  pass's Response points (last row of the table).
+- **The dense solver's Response candidates of the new setting are
+  elsewhere**: ring radius of M 0.9 to 11.4 against 39 to 49 in the held
+  states, read-out 0.00 to −0.06.
+- **Meeting the criterion is not yet rest.** Taken at the first step they
+  meet the criterion, the Memory states of MemoryAnti are 27 (seed 21) and
+  32 (seed 8) distinct states, against 18 and 27 at 100 s. The Context state
+  of seed 8's MemoryAnti meets the criterion after 14.4 s, leaves it
+  (normalized step 0.041 at 40 s) and rests at 100 s (2e-7), 0.10 of its
+  norm from the interpolation pass's point where it was at 0.04.
+
+**The dense solver can start from the held states.**
+`solve_period_modulation_fixed_points` (`core/grad_fixed_points.py`) takes
+`settle_ms`, 0 by default (the solve as before), and
+`two_task_analysis.py --fp-settle-ms` passes it. Each probe seeded from a
+recorded period state (the four periods and the memory-seed probe) first
+runs the network that long on its held input, and the optimizer starts
+where that arrives. Where every settled state meets the criterion, Adam is
+skipped (its first step moves every entry by the learning rate) and only
+the L-BFGS polish runs. The probes with synthesized seeds look for fixed
+points off the trajectory and start where they did. The files record
+`settle_ms`, and per probe the residual after the hold
+(`settle_rel_step_undamped`); `init_M` then holds the settled states.
+
+```bash
+python two_task/two_task_analysis.py --aname delaygofamily_seed7_mpnw1e6a01+hidden200 --fp-settle-ms 100000
+```
+
+Tried on seed 7 with one template and the four period probes (2026-12-16,
+into a scratch folder; log `settled_dense_smoke_seed7.log`): 64 of 64
+strict fixed points in every period of both tasks (normalized step at most
+1.2e-4), no Adam step, the polish moving a state by at most 4.5e-4 at a
+norm of 53 to 90, in 100 s per task on eight CPU cores; the solve from the
+period ends gave 0 of 64 after 9 h 26 min.
+
+The full analysis with the option has not been completed on any network.
+It was started on the ten standard networks on 2026-12-16 (16 CPU cores
+each) and stopped after five hours, before any fixed-point file was
+written; the run folders were put back as they were and the logs were not
+kept. What it showed:
+
+- The settled probes take under a minute each, and the 131 counted in the
+  ten logs after 15 minutes (MemoryPro; 5 to 21 of a network's 21) all had
+  64 of 64 states at the criterion after the hold.
+- The time goes to the probes with synthesized seeds, six per rule, each up
+  to 500 000 Adam steps: 16 ms a step on 16 CPU cores (2.2 h a probe; up
+  to twice that where three jobs shared a node), against at most 1.2 to
+  2.4 ms on an A100 (total time over total steps of the runs of seeds 7
+  and 8). The first of them had ended at 0 of 64 in the four networks that
+  reached its end, its loss flat near 1e-2 from step 25 000 on.
+- A full analysis deletes the figures and analysis files of the run's
+  folder when it starts, the `fixed_points_grad_` and
+  `interp_fixed_points_` files included, and writes them back stage by
+  stage. Copy them aside before starting one on a run that has them.
+
 **The two tasks no longer share the Memory ring.** The two tasks' fixed
 points at the same stimulus, each ring centred on its own mean, from the
 interpolation pass (eight directions; MemoryPro input against MemoryAnti
@@ -1165,8 +1382,11 @@ unchanged. The hidden rings of the Stimulus and Memory periods are 0.46 to
 0.60 of the standard size. The two networks of the setting differ by at
 most 0.08 in these cosines.
 
-Not known: the stability of these fixed points (only the dense solver
-computes it); the geometry between the eight trained directions. The
+Not known: the spectra of these fixed points (the analysis computes them at
+the dense solver's candidates only; the held states are reached by running
+the network, so they attract the states of a trial); the same-stimulus
+cosines above at the held states of all 64 angles; both come with the full
+analysis under `--fp-settle-ms`, not completed yet. The
 comparison is two networks of the new setting against one standard network
 (the other nine standard networks have no fixed points solved), and the
 seeds differ between the settings. Seed 8's saved network is the one of a
@@ -1216,7 +1436,8 @@ move still name the old locations in the paths they print.
 | `rnn_two_task_feasibility.py` | trainer of the first networks of our setting (`...rnnreg1e3+hidden200` with the scheduler of `two_task.py`, `...+steplr` with the halved learning rate) |
 | `rnn_inversion_stage.py` | measures 1 to 4 |
 | `rnn_driscoll_view.py` | measure 5, writes `twotasks_rnn/driscoll_view_{name}.png` |
-| `rnn_two_task_fixed_points.py` | hidden fixed points (`fixed_points_hidden_{name}_{rule}.pkl` and `.npz`) and the two fixed-point figures |
+| `rnn_two_task_fixed_points.py` | hidden fixed points (`fixed_points_hidden_{name}_{rule}.pkl` and `.npz`), the two fixed-point figures, and a printout of each probe (candidates meeting the solver's criterion, and candidates within the tolerance q ≤ 1e-6 of the paper's stored fixed points) and of the two tasks' rings at the same stimulus |
+| `rnn_two_task_interp_fixed_points.py` | hidden fixed points of the rule-cue sweep between the two tasks (`interp_fixed_points_{name}.pkl`; 8 directions, 11 values of α, same solver and criterion), the two α figures, and a table per period (candidates meeting the criterion and the paper's tolerance, ring radius, cosine to the ring at α = 0, answer read out); needs the fixed points of `rnn_two_task_fixed_points.py` |
 | `rnn_response_ring_check.py` | Response input held for 20 s: decay of the ring, against the solved Response fixed points |
 | `rnn_held_period_check.py` | Memory and Response input held for 20 s: q of the trial states, the ring left at each tolerance on q, stability of the ring's centre |
 | `rnn_response_fixed_point_search.py` | damped Newton search for every fixed point of the Response input from 450 starting states per task (log `rnn_response_fixed_point_search.log`) |
@@ -1226,7 +1447,8 @@ move still name the old locations in the paths they print.
 | `rnn_pro_anti_coding_check.py`, `rnn_vs_mpn_representation.py` | first cosine check and the comparison with the MPN |
 | `mpn_two_task_variant.py` | trainer of the two-task MPN with separate weight and activity coefficients (`--reg`, `--act-reg`), every other setting from `two_task.py`; writes `savednet_{name}.pt`, `stages_{name}.pt` and `param_{name}_param.json` into `twotasks_rnn/`, with the loss and its terms at every monitored point in `training_history_{name}.json`, and prints the accuracy on fresh trials |
 | `mpn_training_history.py` | the format of `training_history_{name}.json` (total loss of the validation batch, its task, activity and weight terms, total loss of the training batch, every 100 batches) and the conversion of the training log of a run trained before the trainer wrote the file (`python two_task_rnn/mpn_training_history.py LOG DIR [DIR ...]`) |
-| `mpn_fixed_point_comparison.py` | prints the fixed points `two_task_analysis.py` saved for MPN runs in `twotasks/`, side by side: the dense solver per probe, the interpolation solver, the two tasks' rings at the same stimulus and the distance between the two solvers' points (log `mpn_fixed_point_comparison.log`) |
+| `mpn_fixed_point_comparison.py` | prints the fixed points `two_task_analysis.py` saved for MPN runs in `twotasks/`, side by side: the dense solver per probe, the interpolation solver, the two tasks' rings at the same stimulus and the distance between the two solvers' points (log `mpn_fixed_point_comparison.log`; that distance is on one input only where the two solvers' trials share the stimulus modality, which `mpn_settle_check.py` prints) |
+| `mpn_settle_check.py` | forward check of the dense solver's starting states: holds each period's input for 100 s from the states saved in `fixed_points_grad_{name}_{rule}.pkl` and prints when they meet the solver's criterion, the ring they end in (radius, distinct states, answer) and their distance to the interpolation pass's points; writes nothing (log `mpn_settle_check.log`) |
 | `d_combine_seeds.py` | the `d_combine` matrices of every saved MPN two-task run (the saved `d_combine_seeds.pkl` holds the six runs that existed before 2026-12-13); the other scripts import its helpers (`normal_trials_of`, `d_combine_of`) |
 | `d_combine_cross.py`, `d_combine_ten.py` | the other matrices `rnn_vs_mpn_representation.py` reads: one MPN network on the test trials of another run (`d_combine_net21_trials593.pkl`), and the four runs of 2026-12-13 on their own and on the shared trials (`d_combine_new_{seed}.pkl`) |
 
@@ -1235,20 +1457,22 @@ move still name the old locations in the paths they print.
 | `paper_network.py` | NumPy copy of the paper's network (update, Jacobian, read-out), its test trials and its performance measure; no TensorFlow, nothing of the paper's code is imported |
 | `held_input_check.py` | the check of [The paper's own network](#the-papers-own-network): the copy against the published performance and stored fixed points, the same-stimulus cosine, the Memory and Response input held up to 1000 s, the Newton search for the Response fixed points, and the fixed points stored with the paper |
 | `held_input_figure.py` | the figure `held_response_input.png` |
+| `convert_to_project_rnn.py` | writes the published weights as a `VanillaRNN` of this project (`savednet_` and `param_` files of `delaygofamily_seed0_rnndriscoll+hidden256` in `twotasks_rnn/`) after checking the converted network against the NumPy copy on the paper's test trials |
 | `README.md` | download and run commands |
 
 | Path in `twotasks_rnn/` (gitignored) | Contents |
 |---|---|
-| `savednet_{name}.pt`, `param_{name}_param.json` | the 34 trained RNNs and their settings (one more settings file belongs to a run stopped early, `...rnnreg1e3+hidden200+n12000`) |
+| `savednet_{name}.pt`, `param_{name}_param.json` | the 34 trained RNNs and their settings (one more settings file belongs to a run stopped early, `...rnnreg1e3+hidden200+n12000`), and the paper's network converted by `convert_to_project_rnn.py` (`delaygofamily_seed0_rnndriscoll+hidden256`, not trained here) |
 | `savednet_{name}@d{batch}.pt` | 23 snapshots during the training of six runs |
 | `savednet_{name}.pt`, `stages_{name}.pt`, `param_{name}_param.json` with `mpn` in the name | the two MPN networks of `mpn_two_task_variant.py` (`delaygofamily_seed{7,8}_mpnw1e6a01+hidden200`), their five stage snapshots and settings, and `training_history_{name}.json` (converted from the logs on 2026-12-15); logs `logs/mpn_variant_w1e6a01_seed{N}.log`. Both runs are copied in `twotasks/`, where `two_task_analysis.py` wrote their analysis (logs `logs/two_task_analysis_mpnw1e6a01_seed{N}_fp500k.log`) |
 | `fixed_points_hidden_{name}_{rule}.pkl`, `.npz` | solved hidden fixed points |
-| `driscoll_view_{name}.png`, `twotask_rnn_fixed_points_*.png` | figures (table below) |
+| `interp_fixed_points_{name}.pkl` | hidden fixed points of the rule-cue sweep (the paper's network only) |
+| `driscoll_view_{name}.png`, `twotask_rnn_fixed_points_*.png`, `twotask_rnn_interp_alpha_fixed_points_*.png` | figures (table below) |
 | `d_combine_*.pkl` | the MPN matrices of the `d_combine` scripts |
 | `logs/rnn_variant_{tag}_seed{N}.log`, `..._analysis.log` | training and analysis logs of each run |
 | `logs/two_stage_dt{20,40}_seed{N}.log`, `logs/rnn_held_period_check_{tag}_seed{N}.log`, `logs/rnn_response_ring_check_{tag}_seed{N}.log` | exit codes of each step and the held-input logs of the two-stage runs |
 | `logs/` (the other files) | logs of the remaining scripts, named after the script |
-| `paper_network/` | `held_input_check.log`, `held_input_figure.log`, `held_response_input.png` |
+| `paper_network/` | `held_input_check.log`, `held_input_figure.log`, `held_response_input.png`, `convert_to_project_rnn.log` |
 
 The paper's code is cloned into `flexible_multitask/` in the repository root
 (`github.com/lauradriscoll/flexible_multitask`, commit `2482af0`; 1.3 GB
@@ -1278,4 +1502,6 @@ first-stage networks of the two-stage runs.
 | `driscoll_view_{run name}.png` | the paper's view of each network analysed with `rnn_driscoll_view.py` |
 | `twotask_rnn_fixed_points_3d_seed7_stimpc_hidden_n.png`, `twotask_rnn_fixed_points_seed7_stimpc_hidden_n.png` | our setting, seed 7 |
 | `twotask_rnn_fixed_points_3d_paper_setting_seed7_stimpc_hidden_n.png`, `twotask_rnn_fixed_points_paper_setting_seed7_stimpc_hidden_n.png` | `ld3cold`, seed 7 |
+| `twotask_rnn_fixed_points_3d_driscoll_seed0_stimpc_hidden_n.png`, `twotask_rnn_fixed_points_driscoll_seed0_stimpc_hidden_n.png` | the paper's network (`rnndriscoll`, 256 units) |
+| `twotask_rnn_interp_alpha_fixed_points_2d_driscoll_seed0_hidden_n.png`, `twotask_rnn_interp_alpha_fixed_points_3d_driscoll_seed0_hidden_n.png` | the paper's network, rule-cue sweep |
 | `twotask_rnn_fixed_points_3d_{tag}_seed{N}_stimpc_hidden_n.png`, `twotask_rnn_fixed_points_{tag}_seed{N}_stimpc_hidden_n.png` | `sp01const`, `sp01fixlr`, `sp01fixlrdiag` and `rampdiagdt20` (seeds 7 and 8), `rampdiagdt40` (seed 7), and the two `sp01fixlrdiagdt20` networks that did not learn |

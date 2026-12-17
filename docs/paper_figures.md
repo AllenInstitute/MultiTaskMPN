@@ -39,15 +39,16 @@ values below were read on 2026-12-12 from the two checkpoints
 (`savednet_<run>.pt`: `net_params`, `train_params`, `state_dict`) and their
 parameter files.
 
-**Which network `paper_plot.py` draws now.** Since 2026-12-15 `TWOTASK_ANAME`
-and `TWOTASK_ATTRACTOR_ANAME` name `delaygofamily_seed7_mpnw1e6a01+hidden200`:
-the two-task MPN trained with the weight L2 at 1e-6 and the activity L2 at
-0.1, every other setting as in the two-task column of the table below
+**Which network `paper_plot.py` draws now.** `TWOTASK_ANAME` and
+`TWOTASK_ATTRACTOR_ANAME` name the standard network
+`delaygofamily_seed21_reg1e3+hidden200` again since 2026-12-16, and
+`python figures/paper_plot.py two_task` draws it. On 2026-12-15 and
+2026-12-16 they named `delaygofamily_seed7_mpnw1e6a01+hidden200`: the
+two-task MPN trained with the weight L2 at 1e-6 and the activity L2 at 0.1,
+every other setting as in the two-task column of the table below
 ([docs/two_task_rnn.md](two_task_rnn.md#the-mpn-under-the-two-penalties-of-the-paper-setting-rnn)).
-`python figures/paper_plot.py two_task` draws that network; what this file
-says about seed 21 describes the figures drawn with both constants at
-`delaygofamily_seed21_reg1e3+hidden200`, and setting them back redraws
-those. With the constants at the seed 7 network:
+Setting both constants to that network redraws its figures, with these
+differences:
 
 - `twotask_d_combine_seeds` shows the two runs of its setting (seeds 7 and
   8), not the ten runs of the standard setting described
@@ -57,7 +58,9 @@ those. With the constants at the seed 7 network:
   with an error while the rest of the mode is drawn.
 - `twotask_grad_fixed_points`, its 3D version and
   `twotask_fixed_point_classification` show candidates that are not fixed
-  points. The network's fixed points are those of the interpolation pass
+  points (the solve started at the end of the trial periods; the analysis
+  rerun with `--fp-settle-ms` starts it from settled states, see the link
+  below). The network's fixed points are those of the interpolation pass
   (`twotask_interp_fixed_points`, `twotask_interp_alpha_fixed_points_2d` and
   `_3d`); see
   [the fixed points of the two networks](two_task_rnn.md#fixed-points-of-the-two-networks).
@@ -331,3 +334,117 @@ and 4200; the highest are 8.6e-3 at batch 2200, 8.3e-3 at 600 and 6.1e-3 at
 penalty rises from 8.9e-4 to 1.2e-3. At batch 6000 the validation loss is
 9.5e-4: activity penalty 6.8e-4, weight penalty 1.3e-4, task term 1.5e-4.
 The weight penalty stays between 1.17e-4 and 1.30e-4.
+
+## Fixed points of the published two-task RNN
+
+Four figures of mode `two_task` draw the hidden-state fixed points of the
+MemoryPro / MemoryAnti RNN of Driscoll et al. 2024 (their Fig. 2 network,
+from its published weights) with the renderers of the MPN figures, so each
+can be laid beside its MPN counterpart:
+
+| Figure | Renderer of | File in `paper_plot/` |
+|---|---|---|
+| `twotask_driscoll_fixed_points` | `twotask_grad_fixed_points` | `twotask_driscoll_fixed_points_stimpc_hidden` |
+| `twotask_driscoll_fixed_points_3d` | `twotask_grad_fixed_points_3d` | `twotask_driscoll_fixed_points_3d_stimpc_hidden` |
+| `twotask_driscoll_interp_alpha_fixed_points_2d` | `twotask_interp_alpha_fixed_points_2d` | `twotask_driscoll_interp_alpha_fixed_points_2d_hidden` |
+| `twotask_driscoll_interp_alpha_fixed_points_3d` | `twotask_interp_alpha_fixed_points_3d` | `twotask_driscoll_interp_alpha_fixed_points_3d_hidden` |
+
+An RNN has no modulation, so each is one figure where the MPN has three.
+None depends on `TWOTASK_ANAME`.
+
+**`twotask_driscoll_fixed_points_3d`** has the two rules in
+columns, the Stimulus and Response periods in rows, x-y the first two PCs of
+the MemoryAnti Stimulus fixed points, z the target cos θ of each point's
+stimulus (0 outside the Response period; it is not the network's output),
+every candidate drawn solid. The gray points of the Response row are the
+candidates reached under the Response input from seeds that carry no
+stimulus; the black path is the trial of stimulus 0.
+
+**`twotask_driscoll_fixed_points`** shows the same candidates in the same
+plane without the z axis: one row per rule, one panel per period (Context
+and Memory included), with every probe of the solve drawn: the period's own
+candidates as filled points in the stimulus colours, the Context candidates
+seeded from the Memory states as open circles in those colours, and the
+candidates from seeds that carry no stimulus in gray.
+
+**`twotask_driscoll_interp_alpha_fixed_points_2d`** and **`_3d`** show the
+candidates while the rule cue goes from MemoryAnti (α = 0) to MemoryPro
+(α = 1): Stimulus and Response rows, one line per stimulus direction, in
+the first two PCs of the MemoryAnti Memory fixed points (the plane of the
+MPN's α figures), coloured by α.
+
+Where the data comes from:
+
+- `paper_network/convert_to_project_rnn.py` writes the published weights as
+  a `VanillaRNN` of this project
+  (`twotasks_rnn/savednet_delaygofamily_seed0_rnndriscoll+hidden256.pt`).
+  The two networks have the same update (retention 0.8 per 20 ms step,
+  softplus, zero initial state); 7 of the paper's 20 inputs are kept, the
+  other 13 being the rule inputs of tasks this network was not trained on.
+  On the paper's 80 test trials per rule the converted network's hidden
+  states differ from the NumPy copy of `paper_network.py` by 6e-7 of the
+  largest state, and it answers every trial.
+- `two_task_rnn/rnn_two_task_fixed_points.py` solves it as it solves the
+  RNNs trained here: 64 stimulus angles per rule on a trial of this
+  project's task generator at the 20 ms step, each period's input held from
+  the state at the end of that period, criterion ‖F(h) − h‖ / ‖h‖ ≤ 0.05
+  (11 minutes on 8 CPU cores).
+- `two_task_rnn/rnn_two_task_interp_fixed_points.py` solves the rule-cue
+  sweep with the same solver and criterion: 8 directions, α = 0, 0.1, ..., 1
+  as the weight of the MemoryPro trial in the mixed input, the trial run
+  with the mixed cue and each period's input held from the state at the end
+  of that period (3 minutes on 8 CPU cores). The MPN's sweep seeds from the
+  end of 10 s periods; here the periods keep their trial length, as in the
+  solve above.
+
+The two fixed-point figures read
+`twotasks_rnn/fixed_points_hidden_<run>_<rule>.pkl` of both rules with the
+saved PCA basis of the MemoryAnti file, and are skipped when one of them is
+missing. The two α figures read `twotasks_rnn/interp_fixed_points_<run>.pkl`
+and the MemoryAnti file, and are skipped when either is missing.
+
+What the fixed-point figures show
+(`twotasks_rnn/logs/rnn_two_task_fixed_points_driscoll.log` and
+`..._summary.log`):
+
+- All 64 candidates of every period meet the criterion in both rules
+  (median residual 4e-5 to 2.5e-4 in the Stimulus, Memory and Response
+  periods, 2e-3 in the Context period).
+- By the tolerance of the paper's stored fixed points
+  (q = ½‖F(h) − h‖² ≤ 1e-6) the stimulus-coloured candidates of both rows
+  are all within it (largest q 6.6e-8 in the Stimulus row, 3.5e-7 in the
+  Response row). The gray candidates are partly above it: 24 and 14 of 64
+  are within it in MemoryPro and 51 and 62 of 64 in MemoryAnti, the largest
+  q being 1.3e-5.
+- The Response candidates keep the ring: its radius is 0.69 in both tasks,
+  against 0.62 and 0.63 in the Memory period, and the largest output is 1.03
+  and 1.04. In the paper-setting RNN trained here (`ld3cold`, seed 7) the
+  same solver gives 0.13 and 0.12 against 0.94 and 1.03.
+- The 64 Response candidates are slow states of that ring, not 64 exact
+  fixed points: a Newton search finds one or two stable points and as many
+  saddles on it
+  ([the paper's own network](two_task_rnn.md#the-papers-own-network)).
+- The same stimulus sits at opposite places in the two tasks. The cosine
+  between the two tasks' centred rings is −0.38 / −0.77 / −0.83 (Stimulus /
+  Memory / Response) at the same stimulus and +0.63 / +0.99 / +0.99 at the
+  stimulus 180° away (`ld3cold`, seed 7: −0.01 / −0.89 / −0.77 and +0.06 /
+  +0.94 / +0.96).
+
+What the α figures show
+(`twotasks_rnn/logs/rnn_two_task_interp_fixed_points_driscoll.log` and
+`..._summary.log`; the table is in
+[the two-task RNN study](two_task_rnn.md#the-papers-own-network)):
+
+- All 8 candidates meet the criterion at every α in every period.
+- Each period keeps its ring across the sweep (radius 0.63 to 0.70 in the
+  Stimulus period; 0.69 in the Response period, 0.55 at α = 0.5).
+- In the Response row the lines are flat up to α = 0.3 and from α = 0.7 on
+  and cross between: the cosine between the ring at α and the ring at α = 0
+  is +1.00, +0.65, −0.04, −0.72, −0.83 at α = 0.3 to 0.7, and the answer
+  read out along the stimulus direction goes from −1.01 (MemoryAnti's) to
+  +1.02 (MemoryPro's) over the same range.
+- In the Stimulus row the lines change over the whole sweep (cosine +0.96 at
+  α = 0.2, +0.06 at 0.6, −0.38 at 1).
+- The network was not trained on a mixed rule cue, and the candidates
+  between the two ends are held less exactly: at α = 0.2 to 0.7, 3 to 8 of
+  the 8 are within the paper's tolerance q ≤ 1e-6 (largest q 1.0e-5).

@@ -18,8 +18,9 @@ Figures are grouped into modes by the experiment they depend on:
                      network, and their statistics over the cohort
     pretraining      pretraining → post-training transfer analyses
     two_task         two-task network (example outputs, training loss, cross-task /
-                     cross-period PCA), and the cross-period variance over the runs
-                     of its setting
+                     cross-period PCA), the cross-period variance over the runs
+                     of its setting, and the fixed points of the published
+                     two-task RNN of Driscoll et al. 2024
 
 Usage:
     python figures/paper_plot.py                       # generate every mode
@@ -459,10 +460,21 @@ TWO_IN_MULTIPLES_DIR = Path("two_in_multiples")
 TWOTASKS_DIR = Path("twotasks")
 # Cross-task / cross-period PCA figure (d_combine); data written by
 # two_task_analysis.py into twotasks/{TWOTASK_ANAME}/d_combine_{TWOTASK_ANAME}.pkl.
-TWOTASK_ANAME = "delaygofamily_seed7_mpnw1e6a01+hidden200"
+TWOTASK_ANAME = "delaygofamily_seed21_reg1e3+hidden200"
 # Attractor first-subplot figure (independent of TWOTASK_ANAME so it can come
 # from a different seed/regularization).
-TWOTASK_ATTRACTOR_ANAME = "delaygofamily_seed7_mpnw1e6a01+hidden200"
+TWOTASK_ATTRACTOR_ANAME = "delaygofamily_seed21_reg1e3+hidden200"
+
+# ── Published two-task RNN of Driscoll et al. 2024 (their Fig. 2 network) ──
+# Its weights are written as an RNN of this project by
+# paper_network/convert_to_project_rnn.py and solved by
+# two_task_rnn/rnn_two_task_fixed_points.py and
+# rnn_two_task_interp_fixed_points.py, which write
+# twotasks_rnn/fixed_points_hidden_{aname}_{rule}.pkl and
+# interp_fixed_points_{aname}.pkl in the schema of the MPN's fixed_points_grad
+# and interp_fixed_points pickles, so the two-task renderers draw them unchanged.
+TWOTASK_RNN_DIR = Path("twotasks_rnn")
+TWOTASK_DRISCOLL_ANAME = "delaygofamily_seed0_rnndriscoll+hidden256"
 
 # ── Single-task network ──
 ONETASK_DIR = Path("onetask")
@@ -612,10 +624,10 @@ def stim_color(k, n=ONETASK_N_STIM):
 # on white. Kept anyway because in the standard run (seed21) every point
 # converges (88/88 per period/representation), and the wider ramp is what makes
 # the sweep direction unmistakable. The seed7 mpnw1e6a01 run that TWOTASK_ANAME
-# names since 2026-12-15 does have such points: 6 and 5 of its 8 Response points
-# at alpha 1.0 and 0.9 are hollow. If they have to be read, give the hollow
-# markers their own truncated stroke color rather than pulling this range back
-# in — that keeps both.
+# named on 2026-12-15 and 2026-12-16 does have such points: 6 and 5 of its 8
+# Response points at alpha 1.0 and 0.9 are hollow. If they have to be read,
+# give the hollow markers their own truncated stroke color rather than pulling
+# this range back in — that keeps both.
 _ALPHA_CMAP = "plasma"
 _ALPHA_CMAP_RANGE = (0.0, 1.0)           # dark indigo (alpha=0) → yellow (alpha=1)
 
@@ -13884,6 +13896,124 @@ def plot_two_task_grad_fixed_points_3d():
         _render_two_task_grad_fp_3d_combined)
 
 
+def _two_task_driscoll_fixed_points(rules):
+    """Fixed-point pickles of the published network of Driscoll et al. 2024 as
+    [(rule, data)] in the order of `rules`, or None (after a "Skipped" message)
+    when one of them is missing."""
+    rule_data = []
+    for rule in rules:
+        d = _load_pkl_or_skip(
+            TWOTASK_RNN_DIR / f"fixed_points_hidden_{TWOTASK_DRISCOLL_ANAME}_{rule}.pkl",
+            "Run paper_network/convert_to_project_rnn.py and "
+            "two_task_rnn/rnn_two_task_fixed_points.py first.")
+        if d is None:
+            return None
+        rule_data.append((rule, d))
+    return rule_data
+
+
+def _plot_two_task_driscoll_grad_fp(stem, render_fn):
+    """Shared driver of the published network's fixed-point figures (2D and 3D):
+    both rules through `render_fn`, the combined renderer of the MPN figure, in
+    the MemoryAnti stimulus-period plane of h*. Saves {stem}_stimpc_hidden.png.
+
+    The RNN has no modulation matrix, so `fixed_hidden` is its only
+    representation. Skipped when a rule's pickle or the saved plane is missing."""
+    rule_data = _two_task_driscoll_fixed_points(_TWOTASK_FP_RULE_ORDER)
+    if rule_data is None:
+        return
+    period, infix, pc_label = _TWOTASK_FP_BASIS
+    basis = _load_period_grad_fp_basis(dict(rule_data)[_TWOTASK_FP_BASIS_RULE],
+                                       "fixed_hidden", period=period)
+    if basis is None:
+        return
+    _ensure_out_dir()
+    render_fn(rule_data, "fixed_hidden", OUT_DIR / f"{stem}_{infix}_hidden.png", basis,
+              pc_label=pc_label)
+
+
+def plot_two_task_driscoll_fixed_points():
+    """
+    2D hidden-state fixed points of the published MemoryPro / MemoryAnti RNN of
+    Driscoll et al. 2024 (their Fig. 2 network), drawn by the renderer of
+    twotask_grad_fixed_points_{seed}_stimpc_hidden: one row per rule, one panel
+    per period, all in the MemoryAnti stimulus-period PCA of h*.
+
+      twotask_driscoll_fixed_points_stimpc_hidden.png
+    Reads twotasks_rnn/fixed_points_hidden_{aname}_{rule}.pkl.
+    """
+    _plot_two_task_driscoll_grad_fp("twotask_driscoll_fixed_points",
+                                    _render_two_task_grad_fp_2d_combined)
+
+
+def plot_two_task_driscoll_fixed_points_3d():
+    """
+    3D hidden-state fixed points of the published MemoryPro / MemoryAnti RNN of
+    Driscoll et al. 2024 (their Fig. 2 network), drawn by the renderer of
+    twotask_grad_fixed_points_3d_{seed}_stimpc_hidden so the two can be laid side
+    by side: rules in columns, the Stimulus and Response periods in rows, x-y =
+    the MemoryAnti stimulus-period PCA of h*, z = the ideal cos-output target,
+    every candidate drawn solid.
+
+      twotask_driscoll_fixed_points_3d_stimpc_hidden.png
+    Reads twotasks_rnn/fixed_points_hidden_{aname}_{rule}.pkl.
+    """
+    _plot_two_task_driscoll_grad_fp("twotask_driscoll_fixed_points_3d",
+                                    _render_two_task_grad_fp_3d_combined)
+
+
+def _plot_two_task_driscoll_interp_alpha_fp(stem, render_fn):
+    """Shared driver of the published network's task-interpolation figures (3D
+    and its 2D view): the fixed points of the rule-cue sweep through `render_fn`,
+    the alpha renderer of the MPN figure, in the MemoryAnti Memory-period plane
+    of h* (the plane those figures use). Saves {stem}_hidden.png.
+
+    Skipped when the sweep, the MemoryAnti fixed points or their saved plane are
+    missing."""
+    d = _load_pkl_or_skip(
+        TWOTASK_RNN_DIR / f"interp_fixed_points_{TWOTASK_DRISCOLL_ANAME}.pkl",
+        "Run two_task_rnn/rnn_two_task_interp_fixed_points.py first.")
+    if d is None:
+        return
+    reference = _two_task_driscoll_fixed_points([_TWOTASK_FP_BASIS_RULE])
+    if reference is None:
+        return
+    basis = _load_period_grad_fp_basis(reference[0][1], "fixed_hidden", period="longdelay")
+    if basis is None:
+        return
+    render_fn(d, "fixed_hidden", OUT_DIR / f"{stem}_hidden.png", basis)
+
+
+def plot_two_task_driscoll_interp_alpha_fixed_points_2d():
+    """
+    2D view of the task-interpolation fixed points of the published RNN of
+    Driscoll et al. 2024, drawn by the renderer of
+    twotask_interp_alpha_fixed_points_2d_{seed}_hidden: per trial period,
+    x = the rule-cue level alpha (0 MemoryAnti, 1 MemoryPro), y = PC1 of the
+    MemoryAnti Memory-period plane, one line per stimulus direction.
+
+      twotask_driscoll_interp_alpha_fixed_points_2d_hidden.png
+    Reads twotasks_rnn/interp_fixed_points_{aname}.pkl.
+    """
+    _plot_two_task_driscoll_interp_alpha_fp(
+        "twotask_driscoll_interp_alpha_fixed_points_2d", _render_interp_alpha_fp_2d)
+
+
+def plot_two_task_driscoll_interp_alpha_fixed_points_3d():
+    """
+    3D task-interpolation fixed points of the published RNN of Driscoll et al.
+    2024, drawn by the renderer of
+    twotask_interp_alpha_fixed_points_3d_{seed}_hidden: per trial period, x = the
+    rule-cue level alpha (0 MemoryAnti, 1 MemoryPro), y/z = the two PCs of the
+    MemoryAnti Memory-period plane, one line per stimulus direction.
+
+      twotask_driscoll_interp_alpha_fixed_points_3d_hidden.png
+    Reads twotasks_rnn/interp_fixed_points_{aname}.pkl.
+    """
+    _plot_two_task_driscoll_interp_alpha_fp(
+        "twotask_driscoll_interp_alpha_fixed_points_3d", _render_interp_alpha_fp_3d)
+
+
 # ═════════════════════════════════════════════════════════════════════════════
 # Multi-task sibling-family fixed-point geometry
 # ═════════════════════════════════════════════════════════════════════════════
@@ -18210,6 +18340,12 @@ FIGURES_BY_MODE = {
         "twotask_outputsubspace_cancel": plot_two_task_outputsubspace_cancel,
         "twotask_grad_fixed_points": plot_two_task_grad_fixed_points,
         "twotask_grad_fixed_points_3d": plot_two_task_grad_fixed_points_3d,
+        "twotask_driscoll_fixed_points": plot_two_task_driscoll_fixed_points,
+        "twotask_driscoll_fixed_points_3d": plot_two_task_driscoll_fixed_points_3d,
+        "twotask_driscoll_interp_alpha_fixed_points_2d":
+            plot_two_task_driscoll_interp_alpha_fixed_points_2d,
+        "twotask_driscoll_interp_alpha_fixed_points_3d":
+            plot_two_task_driscoll_interp_alpha_fixed_points_3d,
         "twotask_interp_fixed_points": plot_two_task_interp_fixed_points,
         "twotask_alpha_colorscheme": plot_two_task_alpha_colorscheme,
         "twotask_interp_alpha_fixed_points_2d": plot_two_task_interp_alpha_fixed_points_2d,
