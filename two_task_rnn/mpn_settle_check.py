@@ -34,7 +34,7 @@ Per rule and period it prints
 
 Nothing is written but the printout. Run from the repository root:
 
-    python -u two_task_rnn/mpn_settle_check.py [run ...]
+    python -u two_task_rnn/mpn_settle_check.py [run ...] [--allow-cpu]
 """
 import pickle
 import sys
@@ -48,9 +48,11 @@ import _bootstrap  # noqa: E402,F401  -- puts core/ on the path
 import evaluation_trials  # noqa: E402
 import mpn  # noqa: E402
 import stage_snapshots  # noqa: E402
+from compute_device import fixed_point_device, split_allow_cpu  # noqa: E402
 from fixed_point import ModulationFixedPointNetwork  # noqa: E402
 
-RUNS = sys.argv[1:] or ["delaygofamily_seed7_mpnw1e6a01+hidden200"]
+ARGS, ALLOW_CPU = split_allow_cpu(sys.argv[1:])   # --allow-cpu: run without a GPU
+RUNS = ARGS or ["delaygofamily_seed7_mpnw1e6a01+hidden200"]
 RUN_DIR = Path("twotasks")                 # runs and their analysis pickles (gitignored)
 RULES = ("delaygo", "delayanti")           # alpha = 1 and alpha = 0 of the interpolation solver
 PERIODS = ("longfixation", "longstimulus", "longdelay", "longresponse")
@@ -301,7 +303,7 @@ def check_run(run, device):
 
 
 def main():
-    device = torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
+    device = fixed_point_device(allow_cpu=ALLOW_CPU)
     for run in RUNS:
         check_run(run, device)
 

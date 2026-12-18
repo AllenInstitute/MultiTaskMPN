@@ -20,7 +20,7 @@ two-task example network's and from the current single-task script's; see
 | a | `onetask_example_trial` (`_input.png`, `_output.png`) | example-trial pickle | Inputs: fixation, modality 1 cos/sin, modality 2 cos/sin, rule cues; outputs: fixation and response cos θ / sin θ with their targets. The network drawing between them is hand-drawn. |
 | b | `onetask_modulation_snapshot_single` (`onetask_emodulation_snapshot_single.png`, `onetask_hidden_snapshot_single.png`, each with a `_cbar.png`) | `modulation_snapshot_<run>.pkl` | Stimulus 1 at the middle of the response period (`t_mid_resp`): the effective modulation W ⊙ M (hidden × input) and the hidden-state vector, each on a symmetric scale clipped at the 99th percentile of its own values (W ⊙ M: ±0.091; hidden: ±0.77). The raw M of the same step saturates at the bound ±1, so a ±0.77 bar belongs to the hidden strip, not to the matrix. |
 | c | `onetask_d_combine` (left) and `onetask_pc_cumvar` (right) | `d_combine_<run>.pkl` (`cross_period_dimensionality`) | Left: for each pair of periods, the fraction of the "Test" period's variance captured by the top two PCs fitted on the "Fit" period (`top_k = 2` in the pickle; exact SVD of the period's states, no centering), for hidden activity and W ⊙ M. Right: each period's own cumulative variance curve over 1–11 PCs, period colors as in the trial bar. |
-| e–h | `onetask_grad_fixed_points_3d` (`_hidden.png`, top row; `_emodulation.png`, bottom row) | `fixed_points_grad_<run>.pkl` (+ `.pca.npz` sidecar) | Fixed points M* = F(M*; x) solved by gradient descent (`core/grad_fixed_points.py`) under each period's constant input for 64 stimulus angles, drawn as hidden(M*) and W ⊙ M*. x–y: the two-PC basis fitted on the memory-period ("longdelay") fixed points; z: the target cos-output of the point's stimulus (0 outside Response). Points colored by stimulus; grey points carry no stimulus identity: the Context panel's own solve (one point, all seeds alike) plus its memory-seeded ring and naive-seeded probes, the Memory panel's fixation-trajectory and naive probes (`_GRAD_FP_3D_OVERLAY_PROBES`). Black path: the recorded within-period trajectory of stimulus 0, anchored at the previous period's fixed point (×) and ending at this period's (arrowhead). Dashed ring: strict fixed points joined in stimulus order. Every candidate is drawn solid (`ONETASK_GRAD_FP_3D_SOLID_CANDIDATES = True`, as in the two-task 3D figures); convergence is reported by `onetask_interp_fixed_points` (residual per angle) and `onetask_fixed_point_classification`. In this run all context, memory and response candidates and the memory-seeded ring are strict fixed points (leak-normalized residual ≤ 0.01), 20 of the 64 stimulus-period candidates are approximate (0.011–0.043) and the random-seeded probes do not converge (0.11). The hidden row's x–y content is rotated 90° (`_rotate_hidden_3d_content`). |
+| e–h | `onetask_grad_fixed_points_3d` (`_hidden.png`, top row; `_emodulation.png`, bottom row) | `fixed_points_grad_<run>.pkl` (+ `.pca.npz` sidecar) | Fixed points M* = F(M*; x) solved by gradient descent (`core/grad_fixed_points.py`) under each period's constant input for 64 stimulus angles, drawn as hidden(M*) and W ⊙ M*. x–y: the two-PC basis fitted on the memory-period ("longdelay") fixed points; z: the target cos-output of the point's stimulus (0 outside Response). Points colored by stimulus; grey points carry no stimulus identity: the Context panel's own solve (one point, all seeds alike) plus its memory-seeded ring and naive-seeded probes, the Memory panel's fixation-trajectory and naive probes (`_GRAD_FP_3D_OVERLAY_PROBES`). Black path: the recorded within-period trajectory of stimulus 0, from the state the trial is in when the period begins (×, the last recorded frame of the previous period; the first panel starts at its own first frame) to this period's fixed point (arrowhead); a figure drawn before 2026-12-17 starts the path at the previous period's fixed point. Dashed ring: strict fixed points joined in stimulus order. Every candidate is drawn solid (`ONETASK_GRAD_FP_3D_SOLID_CANDIDATES = True`, as in the two-task 3D figures); convergence is reported by `onetask_interp_fixed_points` (residual per angle) and `onetask_fixed_point_classification`. In this run all context, memory and response candidates and the memory-seeded ring are strict fixed points (leak-normalized residual ≤ 0.01), 20 of the 64 stimulus-period candidates are approximate (0.011–0.043) and the random-seeded probes do not converge (0.11). The hidden row's x–y content is rotated 90° (`_rotate_hidden_3d_content`). |
 | color wheel | `onetask_stimulus_colorwheel` | none | The stimulus-direction colors (`stim_color`). |
 | i | `onetask_show` | `show_<run>.pkl` (`plot_trajectory_by_index`) | Stimuli 5 and 2. Each trace is the cos-output readout row applied to the modulated layer's linear response to one input component, `y_cos · (W + W ⊙ M(t)) · W_input x_component(t)`: the fixation input (grey), the rule input plus the layer bias (orange) and their sum (blue). The drawing of the two input pathways is hand-drawn. |
 
@@ -70,6 +70,13 @@ differences:
 - `twotask_training_loss` is drawn for this network and skipped for the
   standard runs, which have no training history
   ([below](#training-loss-of-the-two-task-network-twotask_training_loss)).
+
+Since 2026-12-17 the dense fixed-point figures of seed 21
+(`twotask_grad_fixed_points`, its 3D version,
+`twotask_fixed_point_classification`, `twotask_fixed_point_stability`) are
+drawn from a solve that starts at settled states
+(`two_task_analysis.py --fp-settle-ms 100000`), see
+[the rerun of 2026-12-17](#the-full-analysis-of-2026-12-17) below.
 
 | Setting | Single-task, seed 395 | Two-task, seed 21 |
 |---|---|---|
@@ -144,10 +151,12 @@ on 2026-12-12 after that check. Three points for a later review:
 
 Saved two-task runs (`twotasks/`): seeds 21 (2026-06-30), 593, 597, 613, 665
 and 922 (2026-09-20) and 353, 487, 591 and 800 (2026-12-13) have identical
-parameter files (η fixed at 1.0, λ = 0.99, L2 = 1e-3). Seed 21 has the full
-analysis of `two_task_analysis.py`; the other nine were analyzed on
-2026-12-13 with `--no-fixed-points`, so their folders hold every cache but
-the fixed points (the figure across runs,
+parameter files (η fixed at 1.0, λ = 0.99, L2 = 1e-3). All ten have the
+full analysis of `two_task_analysis.py` since 2026-12-17
+([below](#the-full-analysis-of-2026-12-17)); until then seed 21 had it and
+the other nine had been analyzed on 2026-12-13 with `--no-fixed-points`, so
+their folders held every cache but the fixed points (the figure across
+runs,
 [`twotask_d_combine_seeds`](#the-cross-period-variance-across-the-two-task-runs-twotask_d_combine_seeds),
 reads their `d_combine` caches). The six runs of June and September were
 trained when `two_task.py` still wrote a state bundle;
@@ -179,9 +188,10 @@ so the differences below come from that choice. For a later review:
   largest coordinate (correlation at least 0.9999); the modulation magnitude
   by at most 0.4% of its largest mean. The weight-pruning accuracies
   (`w_hurt`) are identical.
-- **Fixed points.** `fixed_points_grad_*` and `interp_fixed_points_*` are
-  still the solves of 2026-09-20 (about ten hours); they read the final
-  checkpoint and their own trials in the old and the new analysis.
+- **Fixed points.** `fixed_points_grad_*` and `interp_fixed_points_*`
+  stayed the solves of 2026-09-20 (about ten hours) until 2026-12-17; they
+  read the final checkpoint and their own trials in the old and the new
+  analysis.
   `fixed_point_classification_*` was rebuilt from them and is identical, and
   the eighteen fixed-point figures are pixel-identical to the previous ones.
 - **"Diff Stim" curves of `attractor_first`.** Their trial pairs are drawn
@@ -193,10 +203,65 @@ so the differences below come from that choice. For a later review:
 - **Files the rerun did not touch.** `m_pca_attractor_cycle_*` and
   `m_pca_ring_ALL_*` in the run folder (2026-09-20) come from a section that
   commit `e99e016` removed from the analysis; a `--no-fixed-points` run does
-  not clear the folder, so they remain. No figure reads them.
+  not clear the folder, so they remained until the full rerun of 2026-12-17
+  cleared it. No figure reads them.
 - **dPCA.** The stimulus component of `dpca_*.pkl` changed sign (correlation
   −0.9999 with the old one); the sign of a component is arbitrary and no
   paper figure reads this cache.
+
+### The full analysis of 2026-12-17
+
+The ten runs were analyzed again in full on 2026-12-16 and 2026-12-17 with
+the dense solver started from settled states (`two_task_analysis.py --aname
+<run> --fp-settle-ms 100000`; results and timing in
+[docs/two_task_rnn.md](two_task_rnn.md#the-ten-standard-networks-solved-from-settled-states)).
+A full run clears the run's folder and rewrites every cache, and the
+two-task figures were redrawn (`python figures/paper_plot.py two_task`).
+These runs ran every synthesized-seed probe for all of its Adam steps; the
+analysis now stops those probes on a loss plateau (`--fp-plateau-window`,
+default 5000; 0 gives the setting of these runs), which found the same
+fixed points on the three rules it was checked on (see the link above).
+For seed 21:
+
+- **Dense fixed points.** `fixed_points_grad_*` hold 64 of 64 strict fixed
+  points in every period of both tasks, where the solve of 2026-09-20 from
+  the period ends had 0 to 43. The nine figures drawn from them changed:
+  every period point is a filled marker; the Memory and Response panels
+  show the 15 and the 8 or 9 distinct points the 64 angles end in, where
+  they showed a ring of 64 candidates; the Context point lies on the Memory
+  ring, where the unconverged candidate of the old solve lay at its centre;
+  the classification and stability figures count every period point as
+  stable but 1 unstable (MemoryPro) and 4 marginal (MemoryAnti) Stimulus
+  points. The files of 2026-09-20 are kept in
+  `twotasks_rnn/dense_unsettled/`, the 36 two-task figures as they were
+  before the rerun in its `paper_plot_before/`.
+- **Start of the drawn paths.** The path of the exemplar stimulus in a
+  panel of `twotask_grad_fixed_points` and `twotask_grad_fixed_points_3d`
+  starts at the state the trial is in when the period begins (×, the last
+  recorded frame of the period before) and ends at the period's own fixed
+  point (arrowhead). It started at the fixed point of the period before
+  until 2026-12-17, which the settled solve moved onto the Memory ring for
+  the Context period, although the trial enters the Stimulus period at the
+  centre of the ring (see
+  [the record of the ten networks](two_task_rnn.md#the-ten-standard-networks-solved-from-settled-states)).
+  The six figures and the two of the published network
+  (`twotask_driscoll_fixed_points`, `_3d`) were redrawn with `--only`; the
+  one-task figures of the same renderers follow at their next redraw.
+- **Interpolation pass.** `interp_fixed_points_*` was solved again and
+  reproduces the solve of 2026-09-20: the same count of strict fixed points
+  at every mixture and period, the points within 0.003 ring radii (Context:
+  6e-4 of the norm). Its eight figures were redrawn from those points.
+- **Other caches.** `cancel`, `d_combine`, `m_pca_normal`,
+  `modulation_magnitude`, `pc_cumvar`, `w_gram_matrix`, `w_hurt` and
+  `w_stim_corr` equal those of 2026-12-13 to a relative difference of at
+  most 1e-5 (this run computed them on a GPU). As at every run, the "Diff
+  Stim" curves of `attractor_first` and the random-direction control of
+  `outputsubspace_cancel` (0.8%) were drawn anew; `dpca` moved by 0.4%.
+  Of the 36 figures 11 are byte-identical to the previous ones.
+- **Across runs.** The values of `twotask_d_combine_seeds` printed at the
+  redraw are those of the table below.
+- **Files removed.** The `m_pca_attractor_cycle_*` and `m_pca_ring_ALL_*`
+  files of 2026-09-20 (copies in `twotasks_rnn/dense_unsettled/`).
 
 ## The cross-period variance across the two-task runs (`twotask_d_combine_seeds`)
 

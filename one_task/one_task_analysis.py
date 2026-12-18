@@ -90,6 +90,7 @@ from grad_fixed_points import (
     DEFAULT_MARGINAL_TOL_UNDAMPED,
 )
 from fixed_point_pca import export_fixed_point_pca
+from compute_device import add_allow_cpu_argument, fixed_point_device
 
 # Match the plotting style used in multiple_task_analysis.py
 mpl.rcParams.update({
@@ -1828,7 +1829,12 @@ if __name__ == "__main__":
                         help="Skip the time-consuming gradient fixed-point solver "
                              "(fixed_points_grad_*). On by default.")
     parser.set_defaults(run_fixed_points=True)
+    add_allow_cpu_argument(parser)
     args = parser.parse_args()
+    # The fixed-point solves run on the GPU. Without one, stop here, before a
+    # run folder is cleared, instead of solving on the CPU (--allow-cpu).
+    if args.run_fixed_points:
+        fixed_point_device(allow_cpu=args.allow_cpu)
 
     anames = [args.aname] if args.aname else _discover_anames()
     print(f"Analyzing {len(anames)} run(s).")

@@ -67,10 +67,16 @@ def main():
     parser.add_argument("--no-fixed-points", action="store_true",
                         help="Pass --no-fixed-points to the analysis step, skipping "
                              "the time-consuming gradient fixed-point solver.")
+    parser.add_argument("--allow-cpu", action="store_true",
+                        help="Pass --allow-cpu to the analysis step, which "
+                             "otherwise stops when it sees no GPU for the "
+                             "fixed-point solves.")
     args = parser.parse_args()
 
     # Extra args forwarded to every analysis invocation.
     analysis_args = ["--no-fixed-points"] if args.no_fixed_points else []
+    if args.allow_cpu:
+        analysis_args.append("--allow-cpu")
 
     print(f"{'='*60}\n  Single-task pipeline\n{'='*60}")
     t0 = time.time()

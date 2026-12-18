@@ -213,7 +213,8 @@ class CueInterpArtifactTests(unittest.TestCase):
             sibling.main([
                 "--seed", "408", "--feature", "L21e4", "--families", "dmcgo",
                 "--method", "gradient"])
-        run.assert_called_once_with(408, "L21e4", ["dmcgo"], "gradient")
+        run.assert_called_once_with(
+            408, "L21e4", ["dmcgo"], "gradient", allow_cpu=False)
 
 
 class CueInterpEndpointSweepTests(unittest.TestCase):

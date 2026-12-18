@@ -22,7 +22,8 @@ python multiple_task/sibling_fixed_point_analysis.py \
   --seed 921 --feature L21e4 --families delaydm1 dmcgo \
   --method settled_endpoint
 # MemoryPro / MemoryAnti (delaygo / delayanti), settled in the stimulus period
-# (about two minutes per run on CPU; settled endpoints only)
+# (about two minutes per run on CPU, where the script needs --allow-cpu;
+# settled endpoints only)
 python multiple_task/sibling_fixed_point_analysis.py \
   --seed 921 --feature L21e4 --families delaygo --method settled_endpoint
 # DelayPro / DelayAnti (fdgo / fdanti), settled in the response period
@@ -1115,7 +1116,8 @@ PCA bases are fitted on the `go1` trajectories of 100 normal trials per rule
 batch); 32 trials per rule then run with a 5 s response (`long_response`)
 and keep stepping on the response input until the fixed-point criterion, and
 the rule-cue sweep reruns the DelayPro trials at 11 cue levels toward
-DelayAnti's cue. A run takes about two and a half minutes on CPU and its
+DelayAnti's cue. A run takes about two and a half minutes on CPU (with
+`--allow-cpu`; the script stops on a node without a GPU otherwise) and its
 caches about 230 MB.
 
 - **Directions.** The eight native directions in turn at unit strength, four

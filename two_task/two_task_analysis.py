@@ -90,6 +90,7 @@ from grad_fixed_points import (solve_period_modulation_fixed_points,
                                 DEFAULT_MARGINAL_TOL_UNDAMPED)
 from fixed_point import find_modulation_fixed_points
 from fixed_point_pca import export_fixed_point_pca
+from compute_device import add_allow_cpu_argument, fixed_point_device
 
 # ─── Plotting palette (notebook cell 2) ──────────────────────────────────────
 # 0 Red, 1 blue, 2 green, 3 purple, 4 orange, 5 teal, 6 gray, 7 pink, 8 yellow
@@ -818,8 +819,30 @@ def _rebuild_net(net_params):
     return net
 
 
+# ═══════════════════════════════════════════════════════════════════════════
+# Run folder
+# ═══════════════════════════════════════════════════════════════════════════
+def clear_analysis_outputs(save_dir, aname, stages_name):
+    """Delete the figures (.png / .html) and analysis pickles (.pkl, e.g.
+    d_combine_*, m_pca_*, cancel_*, fixed_points_grad_*) that an earlier
+    analysis left in the run folder, so a rerun starts clean.
+
+    The files of the training run stay, by name: the checkpoint, the stage
+    snapshots (`stages_name`), the param json, the training curve
+    loss_{aname}.png (two_task.py draws it and the analysis does not redraw
+    it) and the bundle_{aname}.pkl of a run trained before the snapshots
+    existed.
+    """
+    training_files = {f"savednet_{aname}.pt", stages_name, f"bundle_{aname}.pkl",
+                      f"param_{aname}_param.json", f"loss_{aname}.png"}
+    for old in save_dir.iterdir():
+        if (old.is_file() and old.name not in training_files
+                and old.suffix in (".png", ".html", ".pkl")):
+            old.unlink()
+
+
 def main(aname, fp_n_seeds=5, fp_steps=500_000, interp_n_alpha=10,
-         run_fixed_points=True, fp_settle_ms=0.0):
+         run_fixed_points=True, fp_settle_ms=0.0, fp_plateau_window=5000):
     # two_task.py saves each trial in a self-contained subfolder twotasks/{aname}/.
     run_dir = OUT_DIR / aname
     ckpt_path = run_dir / f"savednet_{aname}.pt"
@@ -889,26 +912,15 @@ def main(aname, fp_n_seeds=5, fp_steps=500_000, interp_n_alpha=10,
     label_task_comb_longresponse = test_sets["longresponse"]["label_task_comb"]
 
     # Figures and analysis outputs live in the same per-run subfolder as the
-    # training INPUTS (checkpoint / stages / param). Clear previously-generated
-    # analysis outputs — figures (.png / .html) AND analysis pickles (.pkl,
-    # e.g. d_combine_*, m_pca_*, cancel_*, pc_cumvar_*, fixed_points_grad_*) — so
-    # re-running is clean. Preserve the training inputs by name (the .pt
-    # checkpoint and stage snapshots, the param json, and the
-    # bundle_{aname}.pkl of a run trained before the snapshots existed).
-    # Skip the wipe entirely on a --no-fixed-points run: the slow fixed-point
-    # pickles are not regenerated, so leave the folder intact to preserve any
-    # fixed_points_grad_* / interp_fixed_points_* from an earlier full run
-    # (paper_plot still reads them).
+    # training files. Clear the outputs of an earlier analysis on a full run
+    # only: a --no-fixed-points run does not regenerate the slow fixed-point
+    # pickles, so it leaves the folder intact to keep any fixed_points_grad_* /
+    # interp_fixed_points_* from an earlier full run (paper_plot still reads
+    # them).
     save_dir = OUT_DIR / aname
     save_dir.mkdir(parents=True, exist_ok=True)
-    _preserve = {f"savednet_{aname}.pt", stages_file.name,
-                 f"bundle_{aname}.pkl", f"param_{aname}_param.json"}
     if run_fixed_points:
-        for _old in save_dir.iterdir():
-            if not _old.is_file() or _old.name in _preserve:
-                continue
-            if _old.suffix in (".png", ".html", ".pkl"):
-                _old.unlink()
+        clear_analysis_outputs(save_dir, aname, stages_file.name)
 
     def fp(stem):
         """Figure path under the per-run directory."""
@@ -2322,7 +2334,11 @@ def main(aname, fp_n_seeds=5, fp_steps=500_000, interp_n_alpha=10,
                     # Off (0) by default: the period-seeded probes start at the
                     # end of the trial period. --fp-settle-ms leaves the period's
                     # input on that long first.
-                    settle_ms=fp_settle_ms)
+                    settle_ms=fp_settle_ms,
+                    # The synthesized-seed probes stop Adam where its loss has
+                    # stopped falling over this many steps instead of running
+                    # all of fp_steps (--fp-plateau-window; 0 runs them all).
+                    plateau_window=fp_plateau_window)
                 export_fixed_point_pca(fixed_point_path)
             except Exception as exc:
                 print(f"  [grad-fp/{_rule}] failed: {exc}")
@@ -2485,8 +2501,10 @@ if __name__ == "__main__":
     parser.add_argument("--fp-steps", type=int, default=500_000,
                         help="Maximum Adam steps for each per-rule gradient "
                              "fixed-point "
-                             "optimization (default 500000; early stopping still "
-                             "applies when the normalized loss reaches 1e-8).")
+                             "optimization (default 500000; Adam stops earlier "
+                             "when the normalized loss reaches 1e-8, and the "
+                             "synthesized-seed probes on a loss plateau, see "
+                             "--fp-plateau-window).")
     parser.add_argument("--fp-settle-ms", type=float, default=0.0,
                         help="Before each period-seeded dense solve, run the "
                              "network this long (ms of trial time) on the period's "
@@ -2495,6 +2513,14 @@ if __name__ == "__main__":
                              "modulation time constant is 4000). Default 0: start "
                              "at the end of the trial period. The pickles record "
                              "the value (settle_ms).")
+    parser.add_argument("--fp-plateau-window", type=int, default=5000,
+                        help="The dense solve's synthesized-seed probes stop Adam "
+                             "when the mean loss of the last this many steps is "
+                             "not more than 1e-4 below the mean of the window "
+                             "before (most of their candidates end in a minimum "
+                             "of the speed that is not a fixed point). Default "
+                             "5000; 0 runs every probe to --fp-steps. The pickles "
+                             "record the value (plateau_window).")
     parser.add_argument("--interp-n-alpha", type=int, default=10,
                         help="Number of pro<->anti interpolation intervals for the "
                              "task-interpolation fixed points; yields n+1 alpha steps "
@@ -2506,7 +2532,12 @@ if __name__ == "__main__":
                              "(per-rule fixed_points_grad_* and the task-interpolation "
                              "fixed points). On by default.")
     parser.set_defaults(run_fixed_points=True)
+    add_allow_cpu_argument(parser)
     args = parser.parse_args()
+    # The fixed-point solves run on the GPU. Without one, stop here, before a
+    # run folder is cleared, instead of solving on the CPU (--allow-cpu).
+    if args.run_fixed_points:
+        fixed_point_device(allow_cpu=args.allow_cpu)
 
     anames = [args.aname] if args.aname else _discover_anames()
     print(f"Analyzing {len(anames)} run(s).")
@@ -2516,7 +2547,8 @@ if __name__ == "__main__":
             main(a, fp_n_seeds=args.fp_n_seeds, fp_steps=args.fp_steps,
                  interp_n_alpha=args.interp_n_alpha,
                  run_fixed_points=args.run_fixed_points,
-                 fp_settle_ms=args.fp_settle_ms)
+                 fp_settle_ms=args.fp_settle_ms,
+                 fp_plateau_window=args.fp_plateau_window)
         except Exception as exc:
             print(f"  FAILED {a}: {exc}")
             import traceback

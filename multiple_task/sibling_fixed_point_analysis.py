@@ -58,6 +58,7 @@ import _bootstrap  # noqa: F401  -- prepends repo-root/core to sys.path
 import helper
 import mpn
 import mpn_tasks
+from compute_device import add_allow_cpu_argument, fixed_point_device
 from fixed_point import find_modulation_fixed_points
 from grad_fixed_points import (
     DEFAULT_REL_TOL_UNDAMPED,
@@ -533,10 +534,15 @@ def _run_sibling_family_base(*, aname, save_name, save_dir, family, rules,
             "PC projection was not generated")
 
 
-def run_sibling_analysis(seed, feature, families, method):
-    """Run selected sibling analyses without clustering or lesion experiments."""
+def run_sibling_analysis(seed, feature, families, method, allow_cpu=False):
+    """Run selected sibling analyses without clustering or lesion experiments.
+
+    Both methods find fixed points, so the analysis runs on the GPU. Without
+    one it stops before an earlier result is removed, unless `allow_cpu`.
+    """
     families = _validate_families(families)
     method = normalize_method(method)
+    device = fixed_point_device(allow_cpu=allow_cpu)
     aname = build_aname(seed, feature)
     result_path = Path("multiple_tasks") / f"param_{aname}_result.npz"
     param_path = Path("multiple_tasks") / f"param_{aname}_param.json"
@@ -569,7 +575,6 @@ def run_sibling_analysis(seed, feature, families, method):
     del checkpoint
 
     model.eval()
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model.to(device)
     print(f"Running on: {device}")
     converted_task_params, _, _ = mpn_tasks.convert_and_init_multitask_params(
@@ -2524,12 +2529,14 @@ def build_arg_parser():
               "family's period and keeps the trials on its input until they "
               "settle to a fixed point ('long_delay_endpoint' is its earlier "
               "name). Only the selected method is run."))
+    add_allow_cpu_argument(parser)
     return parser
 
 
 def main(argv=None):
     args = build_arg_parser().parse_args(argv)
-    run_sibling_analysis(args.seed, args.feature, args.families, args.method)
+    run_sibling_analysis(args.seed, args.feature, args.families, args.method,
+                         allow_cpu=args.allow_cpu)
 
 
 if __name__ == "__main__":

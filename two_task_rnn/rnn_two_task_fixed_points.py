@@ -23,24 +23,27 @@ import torch
 sys.path.insert(0, "one_task")
 import one_task_rnn_analysis as rnn_analysis  # noqa: E402
 import mpn_tasks  # noqa: E402
+from compute_device import fixed_point_device, split_allow_cpu  # noqa: E402
 from fixed_point_pca import export_fixed_point_pca  # noqa: E402
 
 RUN_DIR = Path("twotasks_rnn")
-ANAME = sys.argv[1] if len(sys.argv) > 1 else "delaygofamily_seed7_rnnreg1e3+hidden200"
-N_SEEDS = int(sys.argv[2]) if len(sys.argv) > 2 else 1
+# Positional arguments [NAME [N_SEEDS [FIG_TAG]]]; --allow-cpu solves without a GPU.
+ARGS, ALLOW_CPU = split_allow_cpu(sys.argv[1:])
+ANAME = ARGS[0] if len(ARGS) > 0 else "delaygofamily_seed7_rnnreg1e3+hidden200"
+N_SEEDS = int(ARGS[1]) if len(ARGS) > 1 else 1
 N_INTERP, REL_TOL = 64, 0.05
 # Tolerance on q of the paper's stored fixed points (folder tol_q_e_6.0 of its deposit).
 # The solver's own criterion, |F(h) - h| / |h| <= REL_TOL, is about 1000 times looser in q
 # for a state of unit length, so both counts are printed.
 PAPER_TOL_Q = 1e-6
 
-FIG_TAG = sys.argv[3] if len(sys.argv) > 3 else ""  # keeps one variant's figures apart
+FIG_TAG = ARGS[2] if len(ARGS) > 2 else ""  # keeps one variant's figures apart
 
+device = fixed_point_device(allow_cpu=ALLOW_CPU)  # stops here without a GPU
 with open(RUN_DIR / f"param_{ANAME}_param.json") as f:
     cfg = json.load(f)
 # The templates are drawn without input noise (the noisy variants train with sigma_x > 0).
 cfg["task_params"]["sigma_x"] = 0.0
-device = torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
 ckpt = torch.load(RUN_DIR / f"savednet_{ANAME}.pt", map_location="cpu", weights_only=False)
 net = rnn_analysis._rebuild_rnn(ckpt["net_params"])
 net.load_state_dict(ckpt["state_dict"])

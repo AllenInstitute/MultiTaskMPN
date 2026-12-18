@@ -78,7 +78,12 @@ through a small `_bootstrap.py` shim.
 Python 3.9+, PyTorch (CUDA optional), NumPy, SciPy, scikit-learn,
 scikit-image, Matplotlib, seaborn, plotly, h5py, hdf5plugin, scienceplots,
 psutil; the `biology/` scripts also need pandas. Training and the lesion
-experiments need a GPU node. Historical pipeline timing was about five hours
+experiments need a GPU node. The scripts that solve fixed points
+(`one_task_analysis.py`, `one_task_rnn_analysis.py`, `two_task_analysis.py`,
+`sibling_fixed_point_analysis.py` and the fixed-point scripts of
+`two_task_rnn/`) run on the GPU and stop when they see none; `--allow-cpu`
+runs them on the CPU (`core/compute_device.py`; about ten times slower for
+the modulation solves). Historical pipeline timing was about five hours
 per run plus lesion controls (one to two hours per synapse clustering type);
 the revised trial-time clustering has not yet been benchmarked.
 

@@ -38,6 +38,25 @@ def _mp_layer(net):
     return net.mp_layers[0]
 
 
+def loss_plateaued(loss_hist, window, rel_tol):
+    """True when the loss has stopped falling over its last two windows.
+
+    Checked once every `window` steps: the mean loss of the last `window`
+    steps is compared with the mean of the `window` steps before them, and the
+    run is on a plateau when the later mean is not lower by more than the
+    fraction `rel_tol` of the earlier one. `window` 0 never reports a plateau.
+
+    loss_hist : the loss of every step taken so far, in order.
+    """
+    window = int(window)
+    n_steps = len(loss_hist)
+    if window <= 0 or n_steps < 2 * window or n_steps % window:
+        return False
+    previous = float(np.mean(loss_hist[n_steps - 2 * window:n_steps - window]))
+    last = float(np.mean(loss_hist[n_steps - window:]))
+    return previous - last <= float(rel_tol) * previous
+
+
 class ModulationFixedPointNetwork(nn.Module):
     """
     Finds fixed points of the modulation matrix M for an MPN under a constant
@@ -147,9 +166,12 @@ class ModulationFixedPointNetwork(nn.Module):
     # ── Speeds q(M) = 1/2 ||F(M) - M||^2 ─────────────────────────────────────
     def get_speeds(self, inputs, current_states=None):
         """Per-point speed q(M) for the batch (numpy, shape (B,)). Norm is over
-        the (post, pre) matrix dims."""
+        the (post, pre) matrix dims. `inputs` is an array or a tensor."""
         with torch.no_grad():
             ref = self.states if current_states is None else current_states
+            if not torch.is_tensor(inputs):
+                inputs = torch.as_tensor(np.asarray(inputs), dtype=torch.float,
+                                         device=ref.device)
             next_state = self(inputs, current_states=current_states)
             return (0.5 * torch.norm(next_state - ref, dim=(1, 2)) ** 2).cpu().numpy()
 
@@ -254,7 +276,8 @@ class ModulationFixedPointNetwork(nn.Module):
         }
 
     def find_fixed_points(self, inputs, steps, learningRate=1e-3, printPeriod=10,
-                          lbfgs_steps=500, loss_tol=1e-8):
+                          lbfgs_steps=500, loss_tol=1e-8, plateau_window=0,
+                          plateau_rel_tol=1e-4):
         """
         Descend the candidate states toward fixed points of M under the constant
         input `inputs` (B, n_input), in two stages:
@@ -265,6 +288,12 @@ class ModulationFixedPointNetwork(nn.Module):
              modulation time constants. It runs until that loss drops to
              `loss_tol` or `steps` is reached. `steps` is therefore a maximum,
              not a fixed count. Set `loss_tol=0` (or None) to run all steps.
+             With `plateau_window` > 0 it also stops where the loss has
+             stopped falling (`loss_plateaued`: the mean of the last
+             `plateau_window` steps not more than `plateau_rel_tol` below the
+             mean of the window before), which is where a batch ends that
+             sits in minima of the speed that are not zeros. 0 (default)
+             leaves that stop off.
           2. L-BFGS for up to `lbfgs_steps` iterations (strong-Wolfe line search)
              — second-order polishing that drives the speed q(M) orders of
              magnitude lower than Adam alone can (the standard Sussillo & Barak
@@ -285,13 +314,13 @@ class ModulationFixedPointNetwork(nn.Module):
         # ── Stage 1: Adam (run until loss <= loss_tol, capped at `steps`) ─────
         self.optimizer = torch.optim.Adam([self.states], lr=learningRate)
         loss_hist = []
-        last_step, last_loss = 0, float("inf")
+        last_loss = float("inf")
         for step in range(steps):
             self.optimizer.zero_grad()
             loss = self._speed_loss(inputs)              # drive F(M) -> M
             loss_val = loss.item()
             loss_hist.append(loss_val)
-            last_step, last_loss = step, loss_val
+            last_loss = loss_val
             loss.backward()
             self.optimizer.step()
             if step % printPeriod == 0:
@@ -300,6 +329,13 @@ class ModulationFixedPointNetwork(nn.Module):
             if loss_tol and loss_val <= loss_tol:
                 print("  [adam] converged: Step {} - Loss: {:.3e} "
                       "(<= tol {:.1e})".format(step, loss_val, loss_tol))
+                break
+            # Or once it has stopped falling (off unless plateau_window > 0).
+            if loss_plateaued(loss_hist, plateau_window, plateau_rel_tol):
+                print("  [adam] plateau: Step {} - Loss: {:.3e} (mean of the last "
+                      "{} steps not more than {:g} below that of the {} before)"
+                      .format(step, loss_val, plateau_window, plateau_rel_tol,
+                              plateau_window))
                 break
         else:
             if loss_tol:
@@ -440,7 +476,8 @@ def find_modulation_fixed_points(network, init_M, inputs, steps=2000,
                                  lbfgs_steps=500, loss_tol=1e-8, device=None,
                                  rescue_rel_tol_undamped=None,
                                  rescue_lbfgs_steps=200,
-                                 return_diagnostics=False):
+                                 return_diagnostics=False,
+                                 plateau_window=0, plateau_rel_tol=1e-4):
     """
     Convenience wrapper: build a ModulationFixedPointNetwork seeded at `init_M`
     and optimize it under constant `inputs`.
@@ -461,6 +498,9 @@ def find_modulation_fixed_points(network, init_M, inputs, steps=2000,
                   independent L-BFGS pass. Only improvements are retained.
     rescue_lbfgs_steps : maximum iterations for each independent rescue pass.
     return_diagnostics : append a fourth return value describing rescue attempts.
+    plateau_window / plateau_rel_tol : with a window > 0, Adam also stops where
+                  its loss has stopped falling (see `loss_plateaued`); 0
+                  (default) runs it to `loss_tol` or `steps` as before.
     Returns (fixed_M, loss_hist, final_speeds) with fixed_M as a numpy array, plus
     diagnostics when ``return_diagnostics=True``.
     """
@@ -470,7 +510,8 @@ def find_modulation_fixed_points(network, init_M, inputs, steps=2000,
         fpn.states.data = fpn.states.data.to(device)
     fixed_M, loss_hist, final_speeds = fpn.find_fixed_points(
         inputs, steps, learningRate=learningRate, printPeriod=printPeriod,
-        lbfgs_steps=lbfgs_steps, loss_tol=loss_tol)
+        lbfgs_steps=lbfgs_steps, loss_tol=loss_tol,
+        plateau_window=plateau_window, plateau_rel_tol=plateau_rel_tol)
     diagnostics = {
         "attempted": np.zeros(fixed_M.shape[0], dtype=bool),
         "accepted": np.zeros(fixed_M.shape[0], dtype=bool),

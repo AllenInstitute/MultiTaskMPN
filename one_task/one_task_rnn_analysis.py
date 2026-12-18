@@ -90,6 +90,7 @@ import mpn_tasks
 from fixed_point import (find_hidden_fixed_points,
                          characterize_hidden_fixed_point_stability)
 from fixed_point_pca import export_fixed_point_pca
+from compute_device import add_allow_cpu_argument, fixed_point_device
 
 mpl.rcParams.update({
     "font.family": "sans-serif",
@@ -1054,7 +1055,11 @@ if __name__ == "__main__":
                              "trajectory- and naive-seed probes (the old, "
                              "cheaper battery).")
     parser.set_defaults(analyze_stability=True, extra_probes=True)
+    add_allow_cpu_argument(parser)
     args = parser.parse_args()
+    # The fixed-point solves run on the GPU. Without one, stop here instead
+    # of solving on the CPU (--allow-cpu).
+    fixed_point_device(allow_cpu=args.allow_cpu)
 
     anames = [args.aname] if args.aname else _discover_anames()
     print(f"Analyzing {len(anames)} run(s).")

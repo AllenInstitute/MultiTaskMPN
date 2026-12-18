@@ -222,6 +222,20 @@ class TwoTaskRunTests(unittest.TestCase):
         remaining = {p.name for p in self.run_dir.iterdir()}
         self.assertTrue(set(self.training_files) <= remaining)
 
+    def test_clearing_the_analysis_outputs_keeps_every_training_file(self):
+        # A full run clears the run folder first. Everything two_task.py wrote
+        # must stay, the training curve included: the analysis does not redraw it.
+        from two_task import two_task_analysis as analysis
+        stale = ["m_pca_ring.png", "view.html",
+                 f"fixed_points_grad_{self.aname}_delaygo.pkl"]
+        kept = self.training_files + [f"bundle_{self.aname}.pkl"]
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            for name in kept + stale:
+                (folder / name).write_bytes(b"")
+            analysis.clear_analysis_outputs(folder, self.aname, f"stages_{self.aname}.pt")
+            self.assertEqual(sorted(p.name for p in folder.iterdir()), sorted(kept))
+
 
 if __name__ == "__main__":
     unittest.main()

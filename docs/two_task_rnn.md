@@ -1209,6 +1209,12 @@ fixed-point figures. Strict fixed points of 64 (normalized residual at most
 | Response | 0 / 0 | 0 / 0 | 0 / 0 |
 | Median residual, Memory | 0.0075 / 0.015 | 0.104 / 0.075 | 0.086 / 0.067 |
 
+The seed 21 column is its solve from the period ends (2026-09-20). Those
+files were replaced on 2026-12-17 by the solve from settled states (see
+[the ten standard networks](#the-ten-standard-networks-solved-from-settled-states)
+below) and are kept in `twotasks_rnn/dense_unsettled/`; the distances of
+seed 21's candidates quoted in this section were measured on them.
+
 The loss of seed 7's MemoryPro Memory solve is flat from step 125000 on
 (5.8e-4), so more steps do not help: Adam stops in a minimum of the speed
 that is not a zero. Its end points are also not close to the fixed points
@@ -1338,25 +1344,230 @@ strict fixed points in every period of both tasks (normalized step at most
 norm of 53 to 90, in 100 s per task on eight CPU cores; the solve from the
 period ends gave 0 of 64 after 9 h 26 min.
 
-The full analysis with the option has not been completed on any network.
-It was started on the ten standard networks on 2026-12-16 (16 CPU cores
-each) and stopped after five hours, before any fixed-point file was
-written; the run folders were put back as they were and the logs were not
-kept. What it showed:
+##### The ten standard networks, solved from settled states
 
-- The settled probes take under a minute each, and the 131 counted in the
-  ten logs after 15 minutes (MemoryPro; 5 to 21 of a network's 21) all had
-  64 of 64 states at the criterion after the hold.
-- The time goes to the probes with synthesized seeds, six per rule, each up
-  to 500 000 Adam steps: 16 ms a step on 16 CPU cores (2.2 h a probe; up
-  to twice that where three jobs shared a node), against at most 1.2 to
-  2.4 ms on an A100 (total time over total steps of the runs of seeds 7
-  and 8). The first of them had ended at 0 of 64 in the four networks that
-  reached its end, its loss flat near 1e-2 from step 25 000 on.
+The full analysis with the option was run on the ten standard networks
+(`delaygofamily_seed<N>_reg1e3+hidden200`, N = 21, 353, 487, 591, 593, 597,
+613, 665, 800, 922) on 2026-12-16 and 2026-12-17:
+
+```bash
+python two_task/two_task_analysis.py --aname delaygofamily_seed21_reg1e3+hidden200 --fp-settle-ms 100000
+```
+
+Their `fixed_points_grad_`, `interp_fixed_points_` and
+`fixed_point_classification_` files in `twotasks/` are these solves, and
+the two-task fixed-point figures of seed 21 are drawn from them. The other
+nine networks had no fixed points before. Logs:
+`twotasks_rnn/logs/two_task_analysis_settle100s_gpu_seed<N>.log` (seeds 613
+and 922: `..._gpu2_seed<N>.log`). `mpn_fixed_point_comparison.py` printed
+the numbers below (`settled_fixed_point_comparison.log`); the classes are
+those of the analysis' own `fixed_point_classification_*.csv`. MemoryPro /
+MemoryAnti where two values are given:
+
+| | seed 21 | the ten networks |
+|---|---|---|
+| Strict fixed points of 64, each period and the memory-seed probe | 64 / 64 | 64 / 64 in every network (100 probes) |
+| Largest normalized step at those points (criterion 0.01) | 4.6e-4 / 1.1e-3 | at most 1.9e-3 |
+| Adam steps on those probes | none | none |
+| Distinct points of the 64 angles, Stimulus | 64 / 64 | 64 / 64 |
+| Distinct points, Memory | 15 / 15 | 13 to 23 |
+| Distinct points, Response | 8 / 9 | 8 to 16 |
+| Stable points of 64: Context, Memory, Response | 64 / 64 | 64 / 64 in every network |
+| Stable, marginal, unstable points of 64, Stimulus | 63, 0, 1 / 60, 4, 0 | 618, 20, 2 / 634, 6, 0 of 640; at least 50 stable in a network |
+| Spectral radius, median of a period | 0.9927 to 0.9953 / 0.9920 to 0.9971 | 0.9911 to 0.9989 |
+| Time constant of the slowest direction, median of a period | 5.5 to 8.5 s / 5.0 to 13.5 s | 4.5 to 13.5 s; 37 s in the Context and Memory periods of seed 353's MemoryAnti |
+| Strict fixed points of 64, the six probes with synthesized seeds | 3 in one probe, 0 in five / 0 | 0 in 114 of 120 probes |
+
+Two points count as one where neighbouring stimulus angles lie within 0.01
+ring radii of each other in M, as in the forward check above.
+
+- **Every period-seeded probe converges, in every network.** After 100 s of
+  the held input all 64 states of every probe meet the criterion, no Adam
+  step is taken and the L-BFGS polish leaves them strict fixed points. The
+  solve of seed 21 from the period ends had found 2, 43 and 27 of 64 in
+  three of its eight period probes and none in the other five (first table
+  of this section).
+- **The fixed points are stable, and discrete outside the Stimulus
+  period.** Every Context, Memory and Response point is stable, with a
+  spectral radius of 0.991 to 0.999: the slowest direction relaxes in 4.5
+  to 13.5 s (37 s in one network), against the 4 s of the modulation decay
+  alone (λ = 0.99). The
+  64 angles end in 64 distinct points with the stimulus on, and in 13 to 23
+  (Memory) and 8 to 16 (Response) without it, as the forward check had
+  shown for seed 21 (15 / 18 and 8 / 10 there, from the starting states of
+  the old files). The Stimulus points are stable in 1252 of 1280 cases, 26
+  are marginal and 2 unstable (spectral radius at most 1.0011).
+- **The Context point is one of the Memory points in a quarter of the
+  cases.** The Context and the Memory period have the same input (fixation
+  and rule cue), so they share their fixed points. In 5 of the 20
+  rule-network cases (seed 21 in both rules, seed 597 MemoryAnti, seed 613
+  MemoryPro, seed 800 MemoryAnti) the Context state ends on one of the
+  Memory points (distance 0.000); in the other 15 it ends at a point of its
+  own, 0.57 to 1.18 Memory ring radii (M) from the nearest Memory point.
+  The Context period of the test trials lasts 0.28 to 0.64 s, so a trial
+  does not pass this state. `mpn_context_hold.py` follows seed 21 from the
+  end of the Context period with the input left on (MemoryPro / MemoryAnti,
+  distances in radii of the ring of Memory points, log
+  `mpn_context_hold.log`): the trial state lies on the axis of the ring,
+  0.02 / 0.14 radii from its centre within the ring plane and 2.2 / 2.1 in
+  all of M, with a normalized step of 7.8 / 6.6. It stays on the axis for
+  the first second (0.10 / 0.01 off it at 1 s), leaves it from 2 s (0.35 /
+  0.27; 0.71 / 0.57 at 4 s) and meets the criterion at 20 s, 0.02 / 0.04
+  radii from the Memory point it ends in. No stable fixed point lies at the
+  centre: the synthesized-seed probe finds an unstable one on the axis in
+  MemoryPro (strict, undamped spectral radius 5.7, 0.44 radii from the
+  centre) and its closest MemoryAnti candidate does not converge (step
+  0.14). The point the solve of 2026-09-20 drew at the centre was not a
+  fixed point (0 of 64 strict, normalized step 0.41 / 0.53, log
+  `context_point_check.log`).
+- **The fixed-point figures start a period's path at the trial state, not
+  at a fixed point.** `twotask_grad_fixed_points` and its 3D version drew
+  the path of the exemplar stimulus from the fixed point of the period
+  before. With the settled solve that put the start of the Stimulus path on
+  the Memory ring, where the Context fixed point is, while the trial enters
+  the Stimulus period at the centre. Since 2026-12-17 the path starts at
+  the last recorded frame of the period before (`_grad_fp_traj_start` in
+  `figures/paper_plot.py`) and ends, as before, at the period's own fixed
+  point. The Context panel still shows the Context fixed point on the ring.
+- **The same-stimulus cosines of the two tasks hold on all 64 angles.**
+  Stimulus / Memory / Response, range of the ten networks: hidden +0.95 to
+  +0.99 / +0.87 to +0.99 / 0.00; W⊙M −0.22 to −0.39 / −0.36 to −0.49 /
+  0.00; M +0.44 to +0.72 / −0.09 to +0.15 / 0.00. Seed 21: hidden +0.96 /
+  +0.87 / 0.00 and W⊙M −0.22 / −0.47 / 0.00, against +0.97 / +0.98 / 0.00
+  and −0.23 / −0.52 / 0.00 at the eight trained directions of the
+  interpolation pass (table below). Its Memory cosine is lower on the 64
+  angles, which fall on 15 points per task there; whether that accounts
+  for the difference was not tested.
+- **The two solvers agree where both converge.** At the eight trained
+  directions the dense points lie 0.000 to 0.19 (Stimulus), 0.000 to 0.40
+  (Memory) and 0.001 to 0.66 (Response) ring radii (M) from the
+  interpolation pass's points of the same rule over the ten networks, and
+  1.3 to 4.4 radii from the other rule's. The interpolation pass starts at
+  the end of a stretched period, not at a settled state; it meets the
+  criterion at 7 or 8 of 8 points with either rule's input in every period
+  and network. Between the two inputs it is less complete: at least 8 of
+  the 11 mixtures reach 8 of 8 in every period and network, and the lowest
+  count at a mixture is 0 of 8 in the Context period of seven networks and
+  in the Response period of four.
+  Rerun on seed 21, it reproduced its solve of 2026-09-20: the same strict
+  counts at every mixture, the points within 0.003 ring radii.
+- **The probes with synthesized seeds find almost nothing.** They start off
+  the trajectory and are not settled; 114 of the 120 end at 0 of 64 after
+  500 000 Adam steps. The other six are trajectory-seeded Context probes
+  with 1 to 10 strict points (seeds 21, 591, 593: MemoryPro, 3, 3 and 1;
+  seeds 597, 665, 922: MemoryAnti, 1, 1 and 10); all 19 points are
+  unstable.
+
+**Running it.** In these runs the time went to the twelve probes with
+synthesized seeds of a network, each 500 000 Adam steps (they stop on a
+loss plateau since 2026-12-17, see below); the period-seeded probes take
+under a minute each.
+
+| | Adam step | a network |
+|---|---|---|
+| 16 CPU cores | 16 ms | not completed (2.2 h a probe) |
+| One process on an A100 | 1.7 ms | not run |
+| Two processes on one A100 | 1.8 ms | 4 h 0 min (seeds 613 and 922) |
+| Eight processes on one A100 | 7.7 ms | 14 h 35 min to 15 h 1 min (ten processes for the first hour and a half) |
+
+- A process holds about 4 GB of GPU memory. Ten processes on one 40 GB
+  A100 filled it, and two of them (seeds 613 and 922) lost one of the five
+  templates of MemoryPro to `CUBLAS_STATUS_ALLOC_FAILED`; they were stopped
+  and run again as a pair on a second GPU, where all five templates solved.
+  The solver catches such an error per template and goes on, so a log has to
+  be searched for `failed`; the exit code stays 0.
+- Sharing a GPU gains little: a step takes 4.6 times as long with eight
+  processes as with one, so the eight together do 1.7 times the work of
+  one.
+- A first attempt on 16 CPU cores per network (2026-12-16) was stopped
+  after five hours, before any fixed-point file was written; the run
+  folders were put back from the filesystem snapshot. The fixed-point
+  scripts stop on a node without a GPU since 2026-12-17 unless given
+  `--allow-cpu` (`core/compute_device.py`).
 - A full analysis deletes the figures and analysis files of the run's
   folder when it starts, the `fixed_points_grad_` and
   `interp_fixed_points_` files included, and writes them back stage by
-  stage. Copy them aside before starting one on a run that has them.
+  stage. Copy them aside before starting one on a run that has them. Until
+  2026-12-17 it also deleted the training curve `loss_<run>.png` of
+  `two_task.py`, which the analysis does not redraw: this run removed the
+  nine there were (copied back from the snapshot of 2026-12-15) and seed
+  21's thirteen `m_pca_attractor_cycle_*` and `m_pca_ring_ALL_*` figures of
+  2026-09-20, which no current code draws (kept in
+  `twotasks_rnn/dense_unsettled/`).
+- The per-candidate rescue of these runs improved candidates of the
+  synthesized-seed probes and did not save them: the pass ended on an error
+  (`get_speeds` of `core/fixed_point.py` received an array; fixed on
+  2026-12-17, `test/test_grad_fixed_point_rescue.py`). None of its
+  proposals met the strict criterion in any of the ten logs, so the counts
+  above are those a saved rescue would give; the saved candidates of those
+  probes are the ones before the rescue. The period-seeded probes need no
+  rescue.
+
+**The synthesized-seed probes now stop Adam on a plateau.** Of the 4 h of
+seed 613 (two processes on one A100; from the write times of its output
+files) the dense solve took 100 and 99 min for the two rules, the
+interpolation pass 30 min and every other analysis 11 min. In the dense
+solve the six synthesized-seed probes of a rule each ran all 500 000 Adam
+steps (about 90 of the 100 min at 1.8 ms a step): Adam stops only when the
+mean loss of the 64 candidates reaches 1e-8, and these probes end at 8.6e-5
+to 6.1e-2. Their saved loss histories (120 probes of the ten networks,
+6 × 10⁷ steps) are within 1% of their final level after a median of 10 000
+steps, at the latest 47 000 (`mpn_plateau_replay.py`, log
+`mpn_plateau_replay.log`).
+
+`find_modulation_fixed_points` (`core/fixed_point.py`) takes
+`plateau_window` and `plateau_rel_tol`: Adam also stops when the mean loss
+of the last `plateau_window` steps is not more than the fraction
+`plateau_rel_tol` below the mean of the window before (`loss_plateaued`;
+checked once a window). `solve_period_modulation_fixed_points` passes it
+to the synthesized-seed probes only and leaves it off by default (0), so
+the single-task and the sibling analyses solve as before;
+`two_task_analysis.py` turns it on with `--fp-plateau-window` (default
+5000, tolerance 1e-4; 0 gives the solve of the ten networks above). The
+files record `plateau_window` and `plateau_rel_tol`. Replayed on the 120
+saved histories by the same script, this rule stops after 20 000 to 45 000
+steps (median 25 000) and keeps 5.3% of them; the loss at the stop is
+0.002% above the final one in the median, more than 0.1% above it in five
+probes and 1.4% above it in one (the Response trajectory probe of seed
+593's MemoryAnti, whose saved loss fell once more near step 47 000).
+
+`mpn_plateau_stop_check.py` solved the six synthesized-seed probes again
+with the stop for three rules (seed 21 MemoryPro and seed 922 MemoryAnti,
+whose Context probes hold 3 and 10 strict points, and seed 593
+MemoryAnti), on the saved template, seeds and settle time, without the
+rescue on either side, and compared each candidate with the saved one
+(2026-12-17; logs `mpn_plateau_stop_check_seed<N>_<rule>.log`, and
+`mpn_plateau_stop_check_compare.log` with the script's comparison printed
+again on the solved files after the count of moved candidates was added to
+it; the three solved files were deleted after that):
+
+| | with the stop | saved (all steps) |
+|---|---|---|
+| Adam steps of a probe | 20 000 to 35 000 | 500 000 |
+| Adam steps of the 18 probes | 485 000 | 9 000 000 |
+| Strict fixed points, Context trajectory probe of seed 21 MemoryPro / seed 922 MemoryAnti | 3 / 10 | 3 / 10 |
+| Strict fixed points, the other 16 probes | 0 | 0 |
+| Median normalized step of a probe | 0.041 to 0.52 | the same within 0.0003, one probe 0.403 against 0.401 |
+
+- The 13 strict points are the same candidates, each within 0.0015 radii
+  of the Memory ring (M) of its saved end state.
+- The median distance of a probe's 64 candidates from their saved end
+  states is 0.001 to 0.006 ring radii. 13 of the 1152 candidates end more
+  than 0.05 radii away (at most 0.46), in five probes; none of them met
+  the criterion in either solve.
+- The last Adam loss is within 0.01% of the saved one in 12 probes and
+  0.02% to 0.67% from it in the other six (above it in five). In the
+  seed 593 probe named above it is 0.08% above the saved final loss: in
+  this solve the loss was at that level by the stop at 30 000 steps.
+- The check ran on 16 CPU cores (50 to 86 min a rule, the settling of the
+  period probes included), the saved solves on a GPU; the starting states
+  of the two differ by at most 7e-6 an entry. On the CPU the rule stopped
+  the Context trajectory probes at the steps of the replay (25 000 and
+  20 000).
+- A full analysis with the stop has not been run on a GPU. At 1.7 to
+  1.8 ms a step the twelve probes of a network would take about 10 min
+  where they took about 3 h; the rest of the 4 h (interpolation pass,
+  settling, rescue, spectra, other analyses) is unchanged.
 
 **The two tasks no longer share the Memory ring.** The two tasks' fixed
 points at the same stimulus, each ring centred on its own mean, from the
@@ -1382,15 +1593,18 @@ unchanged. The hidden rings of the Stimulus and Memory periods are 0.46 to
 0.60 of the standard size. The two networks of the setting differ by at
 most 0.08 in these cosines.
 
-Not known: the spectra of these fixed points (the analysis computes them at
-the dense solver's candidates only; the held states are reached by running
-the network, so they attract the states of a trial); the same-stimulus
-cosines above at the held states of all 64 angles; both come with the full
-analysis under `--fp-settle-ms`, not completed yet. The
-comparison is two networks of the new setting against one standard network
-(the other nine standard networks have no fixed points solved), and the
-seeds differ between the settings. Seed 8's saved network is the one of a
-jump of its task loss (see above).
+Not known for the two networks of the new setting: the spectra of their
+fixed points (the analysis computed them at the dense solver's candidates
+only; the held states are reached by running the network, so they attract
+the states of a trial) and the same-stimulus cosines above at the held
+states of all 64 angles. Both come with the full analysis under
+`--fp-settle-ms`, which was run on the ten standard networks
+([above](#the-ten-standard-networks-solved-from-settled-states)) and not
+on seeds 7 and 8. The table compares two networks of the new setting with
+one standard network; the other nine standard networks give the same
+cosines within the ranges quoted above, on all 64 angles. The seeds differ
+between the settings. Seed 8's saved network is the one of a jump of its
+task loss (see above).
 
 ## Caveats
 
@@ -1427,8 +1641,10 @@ networks trained here) and `paper_network/` (the paper's network). They are
 the working scripts of the study, copied from the scratch folder they were
 written in with only their paths changed. Run them from the repository root.
 Networks, pickles, figures and logs are in the gitignored `twotasks_rnn/`
-(144 MB), so they stay on this machine; the logs of the runs made before the
-move still name the old locations in the paths they print.
+(1.5 GB on 2026-12-17, 1.3 GB of it seed 21's fixed-point files and figures
+from before the settled solve, in `dense_unsettled/`), so they stay on this
+machine; the logs of the runs made before the move still name the old
+locations in the paths they print.
 
 | File in `two_task_rnn/` | Role |
 |---|---|
@@ -1447,8 +1663,11 @@ move still name the old locations in the paths they print.
 | `rnn_pro_anti_coding_check.py`, `rnn_vs_mpn_representation.py` | first cosine check and the comparison with the MPN |
 | `mpn_two_task_variant.py` | trainer of the two-task MPN with separate weight and activity coefficients (`--reg`, `--act-reg`), every other setting from `two_task.py`; writes `savednet_{name}.pt`, `stages_{name}.pt` and `param_{name}_param.json` into `twotasks_rnn/`, with the loss and its terms at every monitored point in `training_history_{name}.json`, and prints the accuracy on fresh trials |
 | `mpn_training_history.py` | the format of `training_history_{name}.json` (total loss of the validation batch, its task, activity and weight terms, total loss of the training batch, every 100 batches) and the conversion of the training log of a run trained before the trainer wrote the file (`python two_task_rnn/mpn_training_history.py LOG DIR [DIR ...]`) |
-| `mpn_fixed_point_comparison.py` | prints the fixed points `two_task_analysis.py` saved for MPN runs in `twotasks/`, side by side: the dense solver per probe, the interpolation solver, the two tasks' rings at the same stimulus and the distance between the two solvers' points (log `mpn_fixed_point_comparison.log`; that distance is on one input only where the two solvers' trials share the stimulus modality, which `mpn_settle_check.py` prints) |
-| `mpn_settle_check.py` | forward check of the dense solver's starting states: holds each period's input for 100 s from the states saved in `fixed_points_grad_{name}_{rule}.pkl` and prints when they meet the solver's criterion, the ring they end in (radius, distinct states, answer) and their distance to the interpolation pass's points; writes nothing (log `mpn_settle_check.log`) |
+| `mpn_fixed_point_comparison.py` | prints the fixed points `two_task_analysis.py` saved for MPN runs in `twotasks/`, side by side: the dense solver per probe, the interpolation solver, the two tasks' rings at the same stimulus, the number of distinct points the dense solver's 64 angles end in, the distance of the Context point to the nearest Memory point and the distance between the two solvers' points (logs `mpn_fixed_point_comparison.log`, and `settled_fixed_point_comparison.log` for the ten standard networks; the distance between the solvers is on one input only where their trials share the stimulus modality, which `mpn_settle_check.py` prints) |
+| `mpn_settle_check.py` | forward check of the dense solver's starting states: holds each period's input for 100 s from the states saved in `fixed_points_grad_{name}_{rule}.pkl` and prints when they meet the solver's criterion, the ring they end in (radius, distinct states, answer) and their distance to the interpolation pass's points; writes nothing (log `mpn_settle_check.log`). On files solved with `--fp-settle-ms` the saved starting states are already the held ones |
+| `mpn_context_hold.py` | holds the Context input for 100 s from the exemplar trial's state at the end of the Context period (read from `fixed_points_grad_{name}_{rule}.pkl`) and prints, over time, the solver's step and the state's distance from the centre of the Memory fixed points, within their plane and from the Context fixed point, with the synthesized-seed candidate on the ring's axis; writes nothing (log `mpn_context_hold.log`) |
+| `mpn_plateau_replay.py` | replays the solver's plateau rule on the Adam loss histories saved in the dense files of two-task runs and prints where it would have stopped each probe, the share of steps kept and the loss at the stop against the final one; reads files solved with every Adam step, solves and writes nothing, needs no GPU (log `mpn_plateau_replay.log`) |
+| `mpn_plateau_stop_check.py` | solves the synthesized-seed probes of a saved dense file again with Adam stopped on a loss plateau (the solver itself, on the saved template, seeds and settle time, into `twotasks_rnn/plateau_check/`) and prints each probe against the saved one: Adam steps, last loss, strict candidates, distance of every candidate from its saved end state (logs `mpn_plateau_stop_check_seed<N>_<rule>.log`) |
 | `d_combine_seeds.py` | the `d_combine` matrices of every saved MPN two-task run (the saved `d_combine_seeds.pkl` holds the six runs that existed before 2026-12-13); the other scripts import its helpers (`normal_trials_of`, `d_combine_of`) |
 | `d_combine_cross.py`, `d_combine_ten.py` | the other matrices `rnn_vs_mpn_representation.py` reads: one MPN network on the test trials of another run (`d_combine_net21_trials593.pkl`), and the four runs of 2026-12-13 on their own and on the shared trials (`d_combine_new_{seed}.pkl`) |
 

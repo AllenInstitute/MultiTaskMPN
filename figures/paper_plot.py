@@ -12045,7 +12045,8 @@ def _grad_fp_2d_project(d, rep_key, pca):
                           keyed by probe, so it covers the overlaid ones too
       traj_by_period[v] : (win_T, 2) exemplar (angle-0) within-period trajectory,
                           present only where the pickle saved it (period probes)
-      angle0_pt[v]      : (2,) the exemplar-stimulus fixed point, for connectors
+      angle0_pt[v]      : (2,) the exemplar-stimulus fixed point, where the
+                          period's trajectory is drawn to end
       n_stim            : stimulus-color count (dense ring size)
     Pure data prep — drawing lives in _draw_grad_fp_2d_row so several rules can
     share one figure."""
@@ -12110,37 +12111,39 @@ def _draw_grad_fp_2d_row(axs_row, results, periods, proj_by_period, traj_by_peri
             _scatter_grad_fp(ax, xy, _grad_fp_probe_style(pe, name, base_s=18),
                              cols, _fixed_point_mask(pe, xy.shape[0]))
         _grad_fp_overlay_legend(ax, results, panel_probes)
-        # Trajectory anchored to the fixed points: previous period's FP (dashed
-        # marker) → recorded within-period path → this period's FP (solid marker).
+        # Exemplar trajectory: the state the trial is in when the period begins
+        # (cross; see _grad_fp_traj_start) → recorded within-period path → this
+        # period's fixed point (arrowhead).
         tp = traj_by_period.get(v)
-        if tp is not None and tp.shape[0] >= 1 and j >= 1:
-            prev_v = periods[j - 1]
-            if prev_v in angle0_pt and v in angle0_pt:
-                p0, p1 = angle0_pt[prev_v], angle0_pt[v]
-                xs = np.concatenate([[p0[0]], tp[:, 0], [p1[0]]])
-                ys = np.concatenate([[p0[1]], tp[:, 1], [p1[1]]])
-                ax.plot(xs, ys, color=_traj_col, linewidth=1.1, alpha=0.8, zorder=4)
-                # Start = cross, end = arrowhead. The two ends used to be told
-                # apart by their outline (dashed vs solid black), but fixed-point
-                # markers carry no outline any more, so the distinction moves to
-                # SHAPE — the same treatment the 3D renderer uses.
-                ax.scatter([p0[0]], [p0[1]], color=_traj_col, marker="x", s=26,
-                           linewidth=1.4, zorder=5)
-                _pts = np.column_stack([xs, ys])
-                # Aim the head from 85% of the way along the path, not from the
-                # final segment: these paths cover most of their distance in the
-                # first few steps and then creep, so the last segment alone can
-                # point almost anywhere.
-                _sl = np.linalg.norm(np.diff(_pts, axis=0), axis=1)
-                _tot = float(_sl.sum())
-                if _tot > 1e-9:
-                    _cum = np.concatenate([[0.0], np.cumsum(_sl)])
-                    _k = int(np.clip(np.searchsorted(_cum, 0.85 * _tot),
-                                     0, len(_pts) - 2))
-                    ax.annotate("", xy=(p1[0], p1[1]), xytext=tuple(_pts[_k]),
-                                arrowprops=dict(arrowstyle="-|>", color=_traj_col,
-                                                lw=1.1, shrinkA=0, shrinkB=0),
-                                zorder=5)
+        if tp is not None and tp.shape[0] >= 1 and j >= 1 and v in angle0_pt:
+            p0 = _grad_fp_traj_start(traj_by_period, periods, v)
+            if p0 is None:          # the period before saved no trajectory
+                p0 = tp[0]
+            p1 = angle0_pt[v]
+            xs = np.concatenate([[p0[0]], tp[:, 0], [p1[0]]])
+            ys = np.concatenate([[p0[1]], tp[:, 1], [p1[1]]])
+            ax.plot(xs, ys, color=_traj_col, linewidth=1.1, alpha=0.8, zorder=4)
+            # Start = cross, end = arrowhead. The two ends used to be told
+            # apart by their outline (dashed vs solid black), but fixed-point
+            # markers carry no outline any more, so the distinction moves to
+            # SHAPE — the same treatment the 3D renderer uses.
+            ax.scatter([p0[0]], [p0[1]], color=_traj_col, marker="x", s=26,
+                       linewidth=1.4, zorder=5)
+            _pts = np.column_stack([xs, ys])
+            # Aim the head from 85% of the way along the path, not from the
+            # final segment: these paths cover most of their distance in the
+            # first few steps and then creep, so the last segment alone can
+            # point almost anywhere.
+            _sl = np.linalg.norm(np.diff(_pts, axis=0), axis=1)
+            _tot = float(_sl.sum())
+            if _tot > 1e-9:
+                _cum = np.concatenate([[0.0], np.cumsum(_sl)])
+                _k = int(np.clip(np.searchsorted(_cum, 0.85 * _tot),
+                                 0, len(_pts) - 2))
+                ax.annotate("", xy=(p1[0], p1[1]), xytext=tuple(_pts[_k]),
+                            arrowprops=dict(arrowstyle="-|>", color=_traj_col,
+                                            lw=1.1, shrinkA=0, shrinkB=0),
+                            zorder=5)
         if show_period_titles:
             ax.set_title(_period_display(e.get("period_title", v)), fontsize=11)
         if j == 0 and row_label is not None:
@@ -12432,35 +12435,58 @@ _GRAD_FP_TRAJ_STIM = 0
 ONETASK_GRAD_FP_3D_SOLID_CANDIDATES = True
 
 
-def _grad_fp_3d_anchor_xyz(results, periods, draw_periods, proj_by_period,
-                           z_by_period):
-    """The trajectory anchor each drawn panel inherits from the period before it.
+def _grad_fp_traj_start(traj_by_period, periods, v):
+    """Where period `v`'s exemplar trajectory starts: the last recorded frame of
+    the period before it, the state the trial is in when `v` begins. Returns the
+    (2,) x-y point, or None when `v` is the first period or the period before it
+    saved no trajectory.
 
-    `_draw_grad_fp_3d_row` starts every panel's exemplar trajectory at the previous
-    period's `_GRAD_FP_TRAJ_STIM` fixed point and draws that point inside the panel.
-    When the previous period has no panel of its own (fixation, delay), its points
-    are otherwise absent from the figure's shared limits — so a caller that trims
-    panels must fold these back in, or the anchor is drawn outside the axes box.
+    That period's fixed point is not used: a period that is short against the
+    network's time constant ends far from the fixed point of its input. The
+    two-task Context period (0.3 to 0.6 s against 4 s) ends at the centre of the
+    Memory ring, while the fixed point its input leads to is one of the Memory
+    points."""
+    i = periods.index(v)
+    prev_traj = traj_by_period.get(periods[i - 1]) if i >= 1 else None
+    if prev_traj is None or prev_traj.shape[0] < 1:
+        return None
+    return prev_traj[-1, :2]
+
+
+def _grad_fp_3d_traj_start(results, periods, v, traj_by_period, z_by_period):
+    """`_grad_fp_traj_start` for a 3D panel: (x, y, z) with z the ideal output of
+    the exemplar stimulus in the period before `v`, or None when there is no such
+    start (first period, no saved trajectory, no exemplar point in that period)."""
+    xy = _grad_fp_traj_start(traj_by_period, periods, v)
+    if xy is None:
+        return None
+    prev = periods[periods.index(v) - 1]
+    idx = np.where(np.asarray(results[prev]["stim"], dtype=int) == _GRAD_FP_TRAJ_STIM)[0]
+    if prev not in z_by_period or not idx.size:
+        return None
+    return (float(xy[0]), float(xy[1]),
+            float(np.asarray(z_by_period[prev], dtype=float)[int(idx[0])]))
+
+
+def _grad_fp_3d_anchor_xyz(results, periods, draw_periods, traj_by_period,
+                           z_by_period):
+    """The trajectory starts of the drawn panels, for the figure's shared limits.
+
+    `_draw_grad_fp_3d_row` starts every panel's exemplar trajectory at the state
+    the previous period ended in (`_grad_fp_3d_traj_start`) and draws that point
+    inside the panel. It is not one of the panel's fixed points, and the previous
+    period may have no panel of its own (fixation, delay), so a caller that
+    computes limits from the drawn fixed points must fold these back in, or the
+    start is drawn outside the axes box.
 
     Returns (xy, z) as ((k, 2), (k,)) arrays over the drawn panels that have one."""
-    xy, z = [], []
-    for v in draw_periods:
-        i = periods.index(v)
-        if i < 1:
-            continue                      # first period inherits no anchor
-        prev = periods[i - 1]
-        if prev not in proj_by_period or prev not in z_by_period:
-            continue
-        st = np.asarray(results[prev]["stim"], dtype=int)
-        idx = np.where(st == _GRAD_FP_TRAJ_STIM)[0]
-        if not idx.size:
-            continue
-        i0 = int(idx[0])
-        xy.append(proj_by_period[prev][i0, :2])
-        z.append(float(np.asarray(z_by_period[prev], dtype=float)[i0]))
-    if not xy:
+    starts = [_grad_fp_3d_traj_start(results, periods, v, traj_by_period, z_by_period)
+              for v in draw_periods]
+    starts = [s for s in starts if s is not None]
+    if not starts:
         return np.zeros((0, 2)), np.zeros(0)
-    return np.vstack(xy), np.asarray(z, dtype=float)
+    starts = np.asarray(starts, dtype=float)
+    return starts[:, :2], starts[:, 2]
 
 
 def _grad_fp_3d_overlay(period, results):
@@ -12691,10 +12717,10 @@ def _draw_grad_fp_3d_row(fig, results, periods, proj_by_period, z_by_period,
     panel's own position in the grid.
 
     `draw_periods` selects which periods get their OWN panel (defaults to all of
-    `periods`). A period omitted from `draw_periods` is still used as the previous-
-    period anchor for the next drawn panel's trajectory connector — so e.g. the
-    Stimulus panel can keep its fixation→stimulus trajectory even when the
-    Context panel itself is not drawn.
+    `periods`). The state a period omitted from `draw_periods` ends in is still
+    where the next drawn panel's trajectory starts — so e.g. the Stimulus panel
+    can keep its fixation→stimulus trajectory even when the Context panel itself
+    is not drawn.
 
     Unlike the 2D figures, which draw the whole battery marker-coded, the 3D
     panels use `_grad_fp_3d_overlay` to select a small, explicit probe subset,
@@ -12705,10 +12731,8 @@ def _draw_grad_fp_3d_row(fig, results, periods, proj_by_period, z_by_period,
     if draw_periods is None:
         draw_periods = periods
 
-    # Angle-0 exemplar fixed point (x,y,z) per period, for the anchored connector.
-    # Built over ALL `periods` (incl. undrawn ones) so an undrawn previous period
-    # can still anchor the next drawn panel's trajectory. Callers that trim panels
-    # must include these in their axis limits — see _grad_fp_3d_anchor_xyz.
+    # Angle-0 exemplar fixed point (x,y,z) per period, where the period's
+    # trajectory is drawn to end.
     _TRAJ_STIM = _GRAD_FP_TRAJ_STIM
     angle0_pt = {}
     for v in periods:
@@ -12788,28 +12812,26 @@ def _draw_grad_fp_3d_row(fig, results, periods, proj_by_period, z_by_period,
             rz = [p[2] for p in ring_pts] + [ring_pts[0][2]]
             ax.plot(rx, ry, rz, color="black", linewidth=0.45, linestyle="--",
                     alpha=0.45, zorder=2)
-        # Exemplar-stimulus trajectory ANCHORED to the fixed points: it starts at
-        # the PREVIOUS period's fixed point, follows the recorded within-period
-        # path, and ends at THIS period's fixed point — so its endpoints coincide
-        # with the solved fixed points (unlike the raw recorded window, whose ends
-        # are recorded boundary states, not the relaxed fixed points). z sits at
-        # this period's level along the path; the leading segment shows the jump
-        # from the previous period's z.
+        # Exemplar-stimulus trajectory: it starts at the state the trial is in
+        # when the period begins (the last recorded frame of the PREVIOUS period,
+        # see _grad_fp_traj_start), follows the recorded within-period path, and
+        # ends at THIS period's fixed point, the state the period's input leads
+        # to. z sits at this period's level along the path; the leading segment
+        # shows the jump from the previous period's z.
         tp = traj_by_period.get(v)
-        # Previous period = the one before `v` in the FULL period order (which may
-        # be an undrawn fixation panel), so the first DRAWN panel still gets its
-        # incoming trajectory anchored to the prior period's fixed point.
-        _vi = periods.index(v)
-        prev_v = periods[_vi - 1] if _vi >= 1 else None
         if tp is not None and tp.shape[0] >= 1 and v in angle0_pt:
             p1 = angle0_pt[v]                                # this period's FP
             z_lvl = p1[2]                                    # current period z
-            if prev_v is not None and prev_v in angle0_pt:
-                p0 = angle0_pt[prev_v]                       # previous period's FP
-            else:
-                # FIRST period: there is no previous fixed point to come from, so
-                # start at the first RECORDED frame rather than skipping the panel
-                # — one panel in four with no path at all reads as an omission.
+            # Previous period = the one before `v` in the FULL period order (which
+            # may be an undrawn fixation panel), so the first DRAWN panel still
+            # gets its incoming trajectory.
+            p0 = _grad_fp_3d_traj_start(results, periods, v, traj_by_period,
+                                        z_by_period)
+            if p0 is None:
+                # FIRST period (or no trajectory saved for the one before): there
+                # is no earlier state to come from, so start at the first RECORDED
+                # frame rather than skipping the panel — one panel in four with no
+                # path at all reads as an omission.
                 p0 = (float(tp[0, 0]), float(tp[0, 1]), z_lvl)
             pts = np.column_stack([
                 np.concatenate([[p0[0]], tp[:, 0], [p1[0]]]),
@@ -13698,9 +13720,9 @@ def _render_two_task_grad_fp_2d_combined(rule_data, rep_key, out_path, basis,
 _TWOTASK_FP_BASIS = ("longstimulus", "stimpc", "Stimulus")
 
 # Periods the two-task 3D figure does NOT give a panel to, matched as substrings of
-# the period key. Both are still kept in `periods`, so each remains the anchor for
-# the next drawn panel's incoming trajectory (fixation → Stimulus, delay →
-# Response) — they are dropped as panels, not as data.
+# the period key. Both are still kept in `periods`, so the state each ends in is
+# where the next drawn panel's incoming trajectory starts (fixation → Stimulus,
+# delay → Response) — they are dropped as panels, not as data.
 #   Context — its fixed points carry no stimulus structure at all.
 #   Delay    — its geometry is already shown in full by the 2D figure and its
 #              ideal-output z coordinate is zero. The 3D figure keeps the two
@@ -13823,14 +13845,12 @@ def _render_two_task_grad_fp_3d_combined(rule_data, rep_key, out_path, basis,
                 for v in [p] + _grad_fp_3d_overlay(p, results)
                 if v in proj]
 
-    # ... plus the single anchor point each panel inherits from the period BEFORE
-    # it, which the panel draws as its trajectory's start. That period may itself be
-    # undrawn (fixation, delay), and its anchor can sit outside the drawn probes'
-    # own extent, so it has to be in the limits even though the rest of its ring is
-    # deliberately not.
+    # ... plus the single point each panel draws as its trajectory's start: the
+    # state the period BEFORE it ended in. It is not one of the panel's fixed
+    # points and can sit outside their extent, so it has to be in the limits.
     def _anchor_xyz(rows):
-        pts = [_grad_fp_3d_anchor_xyz(res, periods, draw_periods, proj, zc)
-               for (_, res, periods, draw_periods, proj, zc, _, _) in rows]
+        pts = [_grad_fp_3d_anchor_xyz(res, periods, draw_periods, traj, zc)
+               for (_, res, periods, draw_periods, _, zc, traj, _) in rows]
         pts = [p for p in pts if p[0].size]
         if not pts:
             return np.zeros((0, 2)), np.zeros(0)

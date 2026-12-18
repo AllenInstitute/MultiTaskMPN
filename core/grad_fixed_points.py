@@ -724,7 +724,8 @@ def solve_period_modulation_fixed_points(
         marginal_tol_undamped=DEFAULT_MARGINAL_TOL_UNDAMPED,
         cross_seed_probes=True, naive_seed_probes=True,
         traj_seed_probes=True, traj_noise_frac=0.25, naive_rng_seed=0,
-        rescue_lbfgs_steps=0, settle_ms=0.0):
+        rescue_lbfgs_steps=0, settle_ms=0.0,
+        plateau_window=0, plateau_rel_tol=1e-4):
     """
     Solve TRUE gradient fixed points of the modulation matrix M per trial period.
 
@@ -774,6 +775,18 @@ def solve_period_modulation_fixed_points(
                   it ``init_M`` holds the settled states, and each entry records
                   ``settle_steps`` and ``settle_rel_step_undamped`` (the
                   residual after settling, before the optimisation).
+    plateau_window / plateau_rel_tol : stop the Adam stage of the
+                  synthesized-seed probes where its loss has stopped falling:
+                  when the mean loss of the last `plateau_window` steps is not
+                  more than the fraction `plateau_rel_tol` below the mean of
+                  the window before (fixed_point.loss_plateaued). Those probes
+                  start away from the trajectory and most of their candidates
+                  end in a minimum of the speed that is not a zero, where Adam
+                  otherwise runs all of `steps` (the two-task networks: a
+                  window of 5,000 stops them after 20,000 to 45,000 of
+                  500,000 steps, see docs/two_task_rnn.md). 0 (default)
+                  leaves the stop off.
+                  The probes seeded from a recorded period state never use it.
     periods     : restrict the solve to these period keys (a subset of
                   longfixation / longstimulus / longdelay / longresponse), in
                   canonical order regardless of the order given. None (default)
@@ -862,6 +875,8 @@ def solve_period_modulation_fixed_points(
     if not np.isfinite(settle_ms) or settle_ms < 0:
         raise ValueError(f"settle_ms must be finite and >= 0, got {settle_ms}")
     settle_steps = int(round(float(settle_ms) / dt_ms))
+    if plateau_window < 0:
+        raise ValueError(f"plateau_window must be >= 0, got {plateau_window}")
     if stim_magnitudes is None:
         stimulus_magnitude_levels = np.array([1.0], dtype=float)
     else:
@@ -1035,7 +1050,10 @@ def solve_period_modulation_fixed_points(
                 net, init_M, const_input, steps=adam_steps,
                 learningRate=learningRate,
                 printPeriod=max(steps // 20, 1), loss_tol=adam_tol,
-                lbfgs_steps=lbfgs_steps, device=device)
+                lbfgs_steps=lbfgs_steps, device=device,
+                # Synthesized-seed probes only: stop Adam on a loss plateau.
+                plateau_window=(plateau_window if seed_src in _SYNTH_SEEDS else 0),
+                plateau_rel_tol=plateau_rel_tol)
 
             fixed_WM = (fixed_M * np.asarray(W)[None, :, :]) if W is not None else None
             fixed_hidden, fixed_out_cos = _hidden_from_M(fixed_M, const_input)
@@ -1360,6 +1378,10 @@ def solve_period_modulation_fixed_points(
                      # period-seeded solve (0: the historical solve).
                      "settle_steps": int(settle_steps),
                      "settle_ms": float(settle_steps * dt_ms),
+                     # Plateau stop of the synthesized-seed probes' Adam stage
+                     # (window 0: every probe ran to loss_tol or `steps`).
+                     "plateau_window": int(plateau_window),
+                     "plateau_rel_tol": float(plateau_rel_tol),
                      "marginal_tol": float(marginal_tol),
                      "marginal_tol_undamped": float(marginal_tol_undamped),
                      "dt_ms": dt_ms,

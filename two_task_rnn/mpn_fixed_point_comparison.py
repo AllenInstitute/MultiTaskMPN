@@ -10,7 +10,9 @@ for each run:
      MemoryAnti input): strict fixed points per alpha;
   3. for both solvers, the two tasks' rings at the same stimulus in the hidden
      activity, W.M and M: radius, cosine, centre offset, top-two-PC share;
-  4. the distance between the two solvers' points at the 8 trained directions.
+  4. the distance between the two solvers' points at the 8 trained directions;
+  5. how many distinct points the dense solver's 64 angles end in per period,
+     and how far the Context point lies from the nearest Memory point.
 A rule or pickle that is not there yet is named and left out. Nothing is
 written. Run from the repository root:
 
@@ -31,6 +33,7 @@ PERIODS = ("longfixation", "longstimulus", "longdelay", "longresponse")
 REPRESENTATIONS = (("hidden", "fixed_hidden"), ("W.M", "fixed_WM"), ("M", "fixed_M"))
 PAIR_HEAD = (f"{'radius Pro':>11s}{'Pro/Anti':>10s}{'cos same':>10s}{'cos opp':>9s}"
              f"{'offset/radius':>15s}{'top-2 Pro':>11s}{'top-2 Anti':>12s}")
+SAME_POINT = 0.01      # ring radii below which neighbouring angles share a point (mpn_settle_check.py)
 
 
 def load(path):
@@ -114,6 +117,34 @@ def dense_pairs(dense):
             print(f"{rep:8s}{probe:14s}" + pair_line(*rings))
 
 
+def distinct_points(points, angles):
+    """How many distinct points the stimulus angles end in: neighbours around
+    the ring closer than SAME_POINT ring radii count as one."""
+    points = points[np.argsort(angles)]
+    spacing = np.linalg.norm(np.roll(points, -1, axis=0) - points, axis=1) / ring_radius(points)
+    return max(int(np.sum(spacing > SAME_POINT)), 1)
+
+
+def dense_distinct(dense):
+    print(f"DENSE SOLVER, distinct points of the 64 angles in M (neighbours within {SAME_POINT} "
+          "ring radii count as one), and the Context point's distance to the nearest Memory "
+          "point in Memory ring radii")
+    for rule in RULES:
+        results = dense[rule]["results"]
+        line = f"   {rule:10s}"
+        for probe in PERIODS[1:]:
+            e = results[probe]
+            count = distinct_points(flat(e["fixed_M"]), np.asarray(e["stimulus_angle"], float))
+            line += f"{probe} {count:2d}  "
+        line += "Context to Memory:"
+        for rep, key in (("M", "fixed_M"), ("hidden", "fixed_hidden")):
+            memory = flat(results["longdelay"][key])
+            context = flat(results["longfixation"][key]).mean(axis=0)
+            nearest = np.linalg.norm(memory - context, axis=1).min()
+            line += f" {rep} {nearest / ring_radius(memory):.3f}"
+        print(line)
+
+
 def interpolation(interp, i_pro, i_anti):
     print("INTERPOLATION SOLVER (8 trained directions): strict fixed points of 8 and median "
           "normalized step, per alpha from 0 (Anti input) to 1 (Pro input)")
@@ -168,6 +199,7 @@ for run in RUNS:
     dense_probes(dense)
     if all(dense[rule] is not None for rule in RULES):
         dense_pairs(dense)
+        dense_distinct(dense)
     if interp is None:
         print("INTERPOLATION SOLVER: pickle not there yet")
         continue

@@ -55,7 +55,8 @@ in half a minute.
 
 The fixed points with this project's solver, and their paper figures
 (`convert_to_project_rnn.py` needs PyTorch and the project's modules; the
-solve takes 11 minutes on eight cores and the rule-cue sweep 3 minutes):
+solve takes 11 minutes on eight cores and the rule-cue sweep 3 minutes;
+both scripts stop on a node without a GPU unless given `--allow-cpu`):
 
 ```bash
 python -I paper_network/convert_to_project_rnn.py $NET | tee $OUT/convert_to_project_rnn.log

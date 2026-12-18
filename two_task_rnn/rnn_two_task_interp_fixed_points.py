@@ -12,7 +12,7 @@ the criterion of rnn_two_task_fixed_points.py.
 Run rnn_two_task_fixed_points.py first: its MemoryAnti file gives the task seed of
 the trial template and the Memory-period PCA plane of the figures.
 
-    python -u two_task_rnn/rnn_two_task_interp_fixed_points.py NAME [FIG_TAG]
+    python -u two_task_rnn/rnn_two_task_interp_fixed_points.py NAME [FIG_TAG] [--allow-cpu]
 
 Writes twotasks_rnn/interp_fixed_points_{NAME}.pkl, where
 results[period]["fixed_hidden"] is (n_alpha, n_stim, hidden) as paper_plot's alpha
@@ -30,6 +30,7 @@ import torch
 
 sys.path.insert(0, "one_task")
 import one_task_rnn_analysis as rnn_analysis  # noqa: E402
+from compute_device import add_allow_cpu_argument, fixed_point_device  # noqa: E402
 from fixed_point import find_hidden_fixed_points  # noqa: E402
 from grad_fixed_points import build_dense_stimulus_template  # noqa: E402
 
@@ -201,6 +202,7 @@ def main():
                                      "delaygofamily_seed0_rnndriscoll+hidden256")
     parser.add_argument("fig_tag", nargs="?", default="",
                         help="keeps one variant's figures apart, e.g. _driscoll")
+    add_allow_cpu_argument(parser)
     args = parser.parse_args()
 
     out_pkl = RUN_DIR / f"interp_fixed_points_{args.name}.pkl"
@@ -214,7 +216,7 @@ def main():
             sys.exit(f"{reference} not found; run rnn_two_task_fixed_points.py first.")
         with open(reference, "rb") as f:
             task_seed = int(pickle.load(f)["selected_seed"])
-        device = torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
+        device = fixed_point_device(allow_cpu=args.allow_cpu)
         net, cfg = load_network(args.name, device)
         print(f"Loaded {type(net).__name__} on {device}; alpha {float(net.alpha):.2f}; "
               f"task seed {task_seed}")
