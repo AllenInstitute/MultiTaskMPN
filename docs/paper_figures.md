@@ -270,7 +270,13 @@ For seed 21:
 
 ## The cross-period variance across the two-task runs (`twotask_d_combine_seeds`)
 
-`twotask_d_combine` shows one network. `twotask_d_combine_seeds` (mode
+`twotask_d_combine` shows one network, a heatmap each for the hidden
+activity, the modulation M and the effective modulation W⊙M.
+`twotask_d_combine_hidden_effmod` is that figure with the hidden and
+effective-modulation panels only (the same pickle, color scale and cell
+size; 5.6 in wide where the three panels take 8.4 in).
+
+`twotask_d_combine_seeds` (mode
 `two_task`) shows the same matrices over every run trained with the setting
 of `TWOTASK_ANAME` that holds a `d_combine_<run>.pkl` cache, each run on its
 own test trials, in the layout of `twotask_d_combine`: one heatmap per

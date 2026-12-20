@@ -17192,11 +17192,15 @@ def _twotask_pca_representations(data):
     return [name for name in _TWOTASK_PCA_REP_ORDER if name in data]
 
 
-def plot_two_task_d_combine():
+def plot_two_task_d_combine(representations=None, stem="twotask_d_combine"):
     """
     Figure: cross-task / cross-period PCA explained-variance heatmaps for the
     two-task network — one panel each for hidden activity, raw modulation M, and
     effective modulation W⊙M.
+
+    `representations` draws only the panels it names, under the file stem
+    `stem` (twotask_d_combine_hidden_effmod); a pickle that lacks one of them
+    is skipped.
 
     Reads the self-contained d_combine pickle written by two_task_analysis.py
     (twotasks/{TWOTASK_ANAME}/d_combine_{TWOTASK_ANAME}.pkl), which stores the
@@ -17215,6 +17219,12 @@ def plot_two_task_d_combine():
         return
 
     names = _twotask_pca_representations(d_combine)
+    if representations is not None:
+        missing = [n for n in representations if n not in names]
+        if missing:
+            print(f"  Skipped: the d_combine pickle has no {', '.join(missing)}.")
+            return
+        names = [n for n in names if n in representations]
     if not names:
         print("  Skipped: no PCA representations in d_combine pickle.")
         return
@@ -17260,8 +17270,17 @@ def plot_two_task_d_combine():
     # vmin/vmax are exactly that, so all three ticks sit inside the range.
     cb = fig.colorbar(mesh, ax=list(axs), shrink=0.8, ticks=[0.0, 0.5, 1.0])
     cb.ax.tick_params(labelsize=7)
-    out_path = OUT_DIR / f"twotask_d_combine_{_twotask_seed_tag()}.png"
+    out_path = OUT_DIR / f"{stem}_{_twotask_seed_tag()}.png"
     _save_fig(fig, out_path)
+
+
+def plot_two_task_d_combine_hidden_effmod():
+    """
+    Figure: twotask_d_combine with two of its three panels, hidden activity
+    and effective modulation W⊙M; the raw modulation M is left out.
+    """
+    plot_two_task_d_combine(representations=("hidden", "w_modulation"),
+                            stem="twotask_d_combine_hidden_effmod")
 
 
 # Pair types of a cross-period variance matrix (d_combine), by what the period
@@ -18519,6 +18538,7 @@ FIGURES_BY_MODE = {
         "twotask_example_output": plot_two_task_example_output,
         "twotask_training_loss": plot_two_task_training_loss,
         "twotask_d_combine": plot_two_task_d_combine,
+        "twotask_d_combine_hidden_effmod": plot_two_task_d_combine_hidden_effmod,
         "twotask_d_combine_seeds": plot_two_task_d_combine_seeds,
         "twotask_d_combine_seeds_snr": plot_two_task_d_combine_seeds_snr,
         "twotask_pc_cumvar": plot_two_task_pc_cumvar,

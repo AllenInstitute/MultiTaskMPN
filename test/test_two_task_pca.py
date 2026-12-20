@@ -60,7 +60,9 @@ class TwoTaskPCATests(unittest.TestCase):
         torch.testing.assert_close(interpolated[1], 0.5 * (anti + pro))
         torch.testing.assert_close(interpolated[2], pro)
 
-    def test_paper_d_combine_renders_all_three_representations(self):
+    def render_d_combine(self, plot, representations):
+        """Titles of the heatmap panels `plot` draws from a pickle holding
+        `representations`, and the file it saves; None if it saves nothing."""
         labels = [
             "Pro Context", "Anti Context", "Pro Stim", "Anti Stim",
             "Pro Memory", "Anti Memory", "Pro Response", "Anti Response",
@@ -72,8 +74,7 @@ class TwoTaskPCATests(unittest.TestCase):
             "vmax": 1.0,
             "top_k": 2,
         }
-        data = {name: dict(entry) for name in
-                ("hidden", "modulation", "w_modulation")}
+        data = {name: dict(entry) for name in representations}
 
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -85,15 +86,32 @@ class TwoTaskPCATests(unittest.TestCase):
                     patch.object(paper_plot, "TWOTASK_ANAME", "run"), \
                     patch.object(paper_plot, "OUT_DIR", root), \
                     patch.object(paper_plot, "_save_fig") as save:
-                paper_plot.plot_two_task_d_combine()
-
-        figure = save.call_args.args[0]
+                getattr(paper_plot, plot)()
+        if not save.called:
+            return None
+        figure, out_path = save.call_args.args[:2]
         try:
-            self.assertEqual(
-                [ax.get_title() for ax in figure.axes[:3]],
-                ["Hidden", "Modulation", "Eff. modulation"])
+            # The heatmap panels come first; the last axes is the colorbar.
+            return ([ax.get_title() for ax in figure.axes[:-1]],
+                    out_path.relative_to(root).name)
         finally:
             paper_plot.plt.close(figure)
+
+    def test_paper_d_combine_renders_all_three_representations(self):
+        self.assertEqual(
+            self.render_d_combine("plot_two_task_d_combine",
+                                  ("hidden", "modulation", "w_modulation")),
+            (["Hidden", "Modulation", "Eff. modulation"], "twotask_d_combine_run.png"))
+
+    def test_hidden_effmod_figure_leaves_out_the_raw_modulation(self):
+        self.assertEqual(
+            self.render_d_combine("plot_two_task_d_combine_hidden_effmod",
+                                  ("hidden", "modulation", "w_modulation")),
+            (["Hidden", "Eff. modulation"], "twotask_d_combine_hidden_effmod_run.png"))
+
+    def test_hidden_effmod_figure_needs_both_of_its_representations(self):
+        self.assertIsNone(self.render_d_combine(
+            "plot_two_task_d_combine_hidden_effmod", ("hidden", "modulation")))
 
 
 D_COMBINE_LABELS = [
