@@ -52,7 +52,7 @@ from compute_device import fixed_point_device, split_allow_cpu  # noqa: E402
 from fixed_point import ModulationFixedPointNetwork  # noqa: E402
 
 ARGS, ALLOW_CPU = split_allow_cpu(sys.argv[1:])   # --allow-cpu: run without a GPU
-RUNS = ARGS or ["delaygofamily_seed7_mpnw1e6a01+hidden200"]
+RUNS = ARGS or ["delaygofamily_seed21_mpnw1e6a01+hidden200"]
 RUN_DIR = Path("twotasks")                 # runs and their analysis pickles (gitignored)
 RULES = ("delaygo", "delayanti")           # alpha = 1 and alpha = 0 of the interpolation solver
 PERIODS = ("longfixation", "longstimulus", "longdelay", "longresponse")

@@ -24,9 +24,10 @@ from pathlib import Path
 
 import numpy as np
 
+# Default: the standard network of seed 21 and the network of the same seed
+# trained under the two penalties of the paper-setting RNN.
 RUNS = sys.argv[1:] or ["delaygofamily_seed21_reg1e3+hidden200",
-                        "delaygofamily_seed7_mpnw1e6a01+hidden200",
-                        "delaygofamily_seed8_mpnw1e6a01+hidden200"]
+                        "delaygofamily_seed21_mpnw1e6a01+hidden200"]
 RUN_DIR = Path("twotasks")                       # runs and their analysis pickles (gitignored)
 RULES = ("delaygo", "delayanti")
 PERIODS = ("longfixation", "longstimulus", "longdelay", "longresponse")

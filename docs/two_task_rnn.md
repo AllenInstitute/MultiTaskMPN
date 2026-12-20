@@ -1125,6 +1125,23 @@ ties to one value (1e-3): weights 1e-6, hidden activity 0.1, both constant
 from the first batch (`--tag w1e6a01 --reg 1e-6 --act-reg 0.1`, seeds 7 and
 8).
 
+**The two networks of this section were deleted on 2026-12-19** (their
+network files, their folders in `twotasks/` and their pickles in
+`twotasks_data/`; the logs named below remain), and the same setting is
+trained again as a cohort of ten, on the seeds of the ten standard two-task
+networks, each analyzed with `two_task_analysis.py --fp-settle-ms 100000`
+(`run_mpn_variant_cohort.py`, 2026-12-19). The ten networks are trained
+(seeds 21, 353, 487, 591, 593, 597, 613, 665, 800 and 922; 13.6 to 14.2
+minutes each on an H200): on 200 fresh trials per rule nine answer every
+trial of both tasks and seed 21 answers 97.95% (MemoryPro 95.86%,
+MemoryAnti 100%); the mean squared hidden activity is 0.0061 to 0.0110.
+Their analyses are in
+([below](#the-cohort-of-ten-solved-from-settled-states)). Every number of
+this section outside that part is of seeds 7 and 8, from the analyses of
+2026-12-15 and 2026-12-16; the comparisons made on them (the cosines
+between the two tasks, the Memory ring that is no longer shared) have not
+been computed for the ten.
+
 **The task is learned, at the speed of the standard setting.** Validation
 accuracy is 0.85 (seed 7) and 1.00 (seed 8) at batch 100 and 1.00 in both at
 batch 200 (standard run of seed 353: 0.90 and 1.00). Of the 60 monitored
@@ -1183,6 +1200,51 @@ The two-task figures of `paper_plot.py` were drawn from seed 7's network on
 2026-12-15 and 2026-12-16 and are drawn from the standard network of seed 21
 again since (`TWOTASK_ANAME`, see
 [docs/paper_figures.md](paper_figures.md#training-settings-of-the-single-task-and-two-task-example-networks)).
+
+#### The cohort of ten, solved from settled states
+
+Each of the ten analyses ended with exit code 0, without a line reporting a
+failure and without a failed stability spectrum
+(`twotasks_rnn/logs/two_task_analysis_mpnw1e6a01_seed<N>_settled.log`).
+Seeds 21 and 353 ran one after the other on an H200; the other eight ran at
+the same time on six GPUs, one driver per GPU with `--seeds`.
+
+| GPU, CPUs of the job | Seeds | Time of an analysis |
+|---|---|---|
+| H200, 4 | 21, 353, 487, 800 | 1.17 to 1.52 h |
+| L40S, 8 | 591, 922 | 0.85 and 1.09 h |
+| RTX 8000, 8 | 593, 597, 613, 665 | 1.88 to 2.14 h |
+
+Of an analysis on the H200 the dense solve of the two rules takes 40 to 65
+min and the interpolation pass 26 to 30 min (seeds 21 and 353). The L40S
+job is the fastest with a slower GPU than the H200 (a batched modulation
+update takes 0.095 ms against 0.078 ms); it has twice the CPUs.
+
+- **Period probes.** Every period of both tasks holds 64 of 64 strict
+  fixed points in every network (5120 candidates), and so does the
+  memory-seeded Context probe (1280). Seeds 7 and 8 had none in the solve
+  from the period ends.
+- **Stability.** Of the 640 candidates of a period over the ten networks:
+
+| | Stable | Marginal | Unstable |
+|---|---|---|---|
+| MemoryPro Context | 640 | 0 | 0 |
+| MemoryPro Stimulus | 635 | 5 | 0 |
+| MemoryPro Memory | 640 | 0 | 0 |
+| MemoryPro Response | 574 | 64 (seed 613) | 2 (seeds 21, 665) |
+| MemoryAnti Context | 640 | 0 | 0 |
+| MemoryAnti Stimulus | 635 | 4 | 1 |
+| MemoryAnti Memory | 623 | 17 (seed 593) | 0 |
+| MemoryAnti Response | 571 | 0 | 69 (64 of seed 922, 5 of seed 593) |
+
+- **Synthesized-seed probes.** None of the twelve probes of a network
+  holds a strict fixed point (0 of 768 in each of the ten); 0 to 256 of the
+  768 candidates are approximate.
+- **Interpolation pass** (started from the period ends, as before).
+  Converged of the 88 solves of a period (11 mixtures of the two rule cues,
+  8 stimuli): Stimulus 88 in every network; Memory 85 to 88; Context 88 in
+  seven networks, 80 in seeds 487 and 593 and 64 in seed 613; Response 19
+  to 53.
 
 #### Fixed points of the two networks
 
@@ -1564,10 +1626,59 @@ it; the three solved files were deleted after that):
   of the two differ by at most 7e-6 an entry. On the CPU the rule stopped
   the Context trajectory probes at the steps of the replay (25 000 and
   20 000).
-- A full analysis with the stop has not been run on a GPU. At 1.7 to
-  1.8 ms a step the twelve probes of a network would take about 10 min
-  where they took about 3 h; the rest of the 4 h (interpolation pass,
-  settling, rescue, spectra, other analyses) is unchanged.
+- A full analysis with the stop first ran on a GPU on 2026-12-19, for the
+  ten networks of the other setting
+  ([above](#the-cohort-of-ten-solved-from-settled-states)): 1.17 to 1.52 h
+  a network on an H200, where the ten standard networks took about 4 h
+  each without the stop (about 3 h of it in the twelve probes).
+
+**The stability spectrum is solved to a finite tolerance.** The first
+analysis of the cohort (seed 21, 2026-12-19) reached the stability spectrum
+of its settled fixed points and stayed one hour on the first candidate of
+the first probe; it was stopped. `characterize_fixed_point_stability`
+(`core/fixed_point.py`) asked ARPACK for the 16 leading eigenvalues of the
+modulation Jacobian at machine precision, with a cap of 400 000 restarts a
+candidate. The decay λ = 0.99 is an eigenvalue of that Jacobian of
+multiplicity about 39 800 of 40 000, and at most 200 eigenvalues differ
+from it. At the fixed points of the standard seed 21 the 16 leading
+eigenvalues all lie above λ (0.9902 to 0.9964; one candidate of each
+period looked at), and ARPACK returns after 285 to 647 products with the
+Jacobian. At the settled fixed points of seed 21 of this setting 3 lie
+above λ in the Context and Memory periods (0.99020, 0.99017, 0.99016) and
+9 in the Stimulus and Response periods (two candidates of each period
+looked at), so the 16 leading ones include copies of λ: at machine
+precision none of the eight converged within 300 restarts (3 to 10 of the
+16 eigenvalues did), and one did not within 40 000 products; at a
+relative tolerance of 1e-6 all eight converged after 214 to 382 products
+(logs `stability_stall_diagnosis.log`, `stability_stall_diagnosis_variant.log`).
+The analyses of seeds 7 and 8, on candidates that were not settled, had
+ended without a failed spectrum.
+
+The function now takes `eig_tol` (1e-6) and `eig_maxiter` (1000 restarts;
+a candidate that has not converged by then gets a NaN spectrum and a
+printed line), for every analysis that computes this spectrum
+(`one_task_analysis.py`, `two_task_analysis.py`;
+`test/test_fixed_point_stability_tolerance.py`). Before the change the two
+settings were tried by replacing scipy's `eigs` in a scratch script
+(2026-12-19, on an H200; logs `stability_tolerance_dry_run.log`,
+`stability_tolerance_tail_check.log`):
+
+- Seed 21 of this setting, both rules solved as the analysis solves them:
+  all 1408 candidates get a spectrum, in 4.1 and 3.6 min of the 19.6 and
+  18.0 min a rule's dense solve takes.
+- The 2816 saved candidates of the standard seeds 21 and 922, computed
+  again: the spectral radius is within 1.5e-7 of the saved one, and the
+  class (stable, marginal, unstable) and the counts of unstable and
+  neutral eigenvalues are those of the saved file in every candidate.
+- One of the other 15 magnitudes differs in a few candidates. At fixed
+  points it is the 16th, by up to 6e-5 (3 of the 64 Stimulus candidates of
+  seed 21's MemoryPro): the 15th and 16th eigenvalues are nearly equal
+  there and the finite tolerance returns one of the two. At candidates of
+  the synthesized-seed probes, which are not fixed points, one magnitude
+  differs by up to 9e-3 (1 to 4 of 64 in the three probes looked at);
+  there a solve at machine precision repeated on the H200 gives the
+  values of the 1e-6 solve and not the saved ones, which were solved on an
+  A100.
 
 **The two tasks no longer share the Memory ring.** The two tasks' fixed
 points at the same stimulus, each ring centred on its own mean, from the
@@ -1662,6 +1773,7 @@ locations in the paths they print.
 | `run_two_stage.sh` | the two-stage training at one time step followed by every analysis; logs into `twotasks_rnn/logs/` |
 | `rnn_pro_anti_coding_check.py`, `rnn_vs_mpn_representation.py` | first cosine check and the comparison with the MPN |
 | `mpn_two_task_variant.py` | trainer of the two-task MPN with separate weight and activity coefficients (`--reg`, `--act-reg`), every other setting from `two_task.py`; writes `savednet_{name}.pt`, `stages_{name}.pt` and `param_{name}_param.json` into `twotasks_rnn/`, with the loss and its terms at every monitored point in `training_history_{name}.json`, and prints the accuracy on fresh trials |
+| `run_mpn_variant_cohort.py` | trains and analyzes a cohort of that setting one network after the other: per seed `mpn_two_task_variant.py --tag w1e6a01 --reg 1e-6 --act-reg 0.1`, a copy of the run's files into `twotasks/{name}/`, then `two_task_analysis.py --aname {name} --fp-settle-ms 100000`; default seeds those of the ten standard two-task networks, `--seed S ...` runs those given (one driver per GPU analyzed eight networks at the same time); `--skip-analysis` trains only; a rerun continues after the last finished step (logs `mpn_variant_w1e6a01_seed{N}.log`, `two_task_analysis_mpnw1e6a01_seed{N}_settled.log` and the drivers' `mpn_variant_cohort_driver*.log`) |
 | `mpn_training_history.py` | the format of `training_history_{name}.json` (total loss of the validation batch, its task, activity and weight terms, total loss of the training batch, every 100 batches) and the conversion of the training log of a run trained before the trainer wrote the file (`python two_task_rnn/mpn_training_history.py LOG DIR [DIR ...]`) |
 | `mpn_fixed_point_comparison.py` | prints the fixed points `two_task_analysis.py` saved for MPN runs in `twotasks/`, side by side: the dense solver per probe, the interpolation solver, the two tasks' rings at the same stimulus, the number of distinct points the dense solver's 64 angles end in, the distance of the Context point to the nearest Memory point and the distance between the two solvers' points (logs `mpn_fixed_point_comparison.log`, and `settled_fixed_point_comparison.log` for the ten standard networks; the distance between the solvers is on one input only where their trials share the stimulus modality, which `mpn_settle_check.py` prints) |
 | `mpn_settle_check.py` | forward check of the dense solver's starting states: holds each period's input for 100 s from the states saved in `fixed_points_grad_{name}_{rule}.pkl` and prints when they meet the solver's criterion, the ring they end in (radius, distinct states, answer) and their distance to the interpolation pass's points; writes nothing (log `mpn_settle_check.log`). On files solved with `--fp-settle-ms` the saved starting states are already the held ones |
@@ -1683,7 +1795,7 @@ locations in the paths they print.
 |---|---|
 | `savednet_{name}.pt`, `param_{name}_param.json` | the 34 trained RNNs and their settings (one more settings file belongs to a run stopped early, `...rnnreg1e3+hidden200+n12000`), and the paper's network converted by `convert_to_project_rnn.py` (`delaygofamily_seed0_rnndriscoll+hidden256`, not trained here) |
 | `savednet_{name}@d{batch}.pt` | 23 snapshots during the training of six runs |
-| `savednet_{name}.pt`, `stages_{name}.pt`, `param_{name}_param.json` with `mpn` in the name | the two MPN networks of `mpn_two_task_variant.py` (`delaygofamily_seed{7,8}_mpnw1e6a01+hidden200`), their five stage snapshots and settings, and `training_history_{name}.json` (converted from the logs on 2026-12-15); logs `logs/mpn_variant_w1e6a01_seed{N}.log`. Both runs are copied in `twotasks/`, where `two_task_analysis.py` wrote their analysis (logs `logs/two_task_analysis_mpnw1e6a01_seed{N}_fp500k.log`) |
+| `savednet_{name}.pt`, `stages_{name}.pt`, `param_{name}_param.json` with `mpn` in the name | the MPN networks of `mpn_two_task_variant.py` (`delaygofamily_seed{N}_mpnw1e6a01+hidden200`), their five stage snapshots and settings, and `training_history_{name}.json`; logs `logs/mpn_variant_w1e6a01_seed{N}.log`. The runs are copied in `twotasks/`, where `two_task_analysis.py` writes their analysis (logs `logs/two_task_analysis_mpnw1e6a01_seed{N}_settled.log`). Seeds 7 and 8 (2026-12-14) were deleted on 2026-12-19; of them only the logs remain (`logs/two_task_analysis_mpnw1e6a01_seed{7,8}_fp500k.log`) |
 | `fixed_points_hidden_{name}_{rule}.pkl`, `.npz` | solved hidden fixed points |
 | `interp_fixed_points_{name}.pkl` | hidden fixed points of the rule-cue sweep (the paper's network only) |
 | `driscoll_view_{name}.png`, `twotask_rnn_fixed_points_*.png`, `twotask_rnn_interp_alpha_fixed_points_*.png` | figures (table below) |

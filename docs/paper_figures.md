@@ -47,28 +47,33 @@ parameter files.
 two-task MPN trained with the weight L2 at 1e-6 and the activity L2 at 0.1,
 every other setting as in the two-task column of the table below
 ([docs/two_task_rnn.md](two_task_rnn.md#the-mpn-under-the-two-penalties-of-the-paper-setting-rnn)).
-Setting both constants to that network redraws its figures, with these
-differences:
+That network and seed 8 of its setting were deleted on 2026-12-19, and the
+setting was trained again on the seeds of the ten standard networks, each
+analyzed from settled states
+([the cohort of ten](two_task_rnn.md#the-cohort-of-ten-solved-from-settled-states));
+the two-task figures have not been drawn for one of the ten. With both
+constants set to the seed 7 network the figures differed as follows:
 
-- `twotask_d_combine_seeds` shows the two runs of its setting (seeds 7 and
+- `twotask_d_combine_seeds` showed the two runs of its setting (seeds 7 and
   8), not the ten runs of the standard setting described
   [below](#the-cross-period-variance-across-the-two-task-runs-twotask_d_combine_seeds).
-- `twotask_fixed_point_stability` is not drawn: it draws the strict fixed
-  points of the dense solver, this network has none, and the figure stops
+- `twotask_fixed_point_stability` was not drawn: it draws the strict fixed
+  points of the dense solver, that network had none, and the figure stops
   with an error while the rest of the mode is drawn.
 - `twotask_grad_fixed_points`, its 3D version and
-  `twotask_fixed_point_classification` show candidates that are not fixed
+  `twotask_fixed_point_classification` showed candidates that are not fixed
   points (the solve started at the end of the trial periods; the analysis
   rerun with `--fp-settle-ms` starts it from settled states, see the link
-  below). The network's fixed points are those of the interpolation pass
+  below). The network's fixed points were those of the interpolation pass
   (`twotask_interp_fixed_points`, `twotask_interp_alpha_fixed_points_2d` and
   `_3d`); see
   [the fixed points of the two networks](two_task_rnn.md#fixed-points-of-the-two-networks).
-  In the Response row of the 3D version the 64 candidates form a vertical
-  line: they lie on one point of the x-y plane, and z is the target cos θ of
-  each candidate's stimulus, not the network's output. It is not a ring.
-- `twotask_training_loss` is drawn for this network and skipped for the
-  standard runs, which have no training history
+  In the Response row of the 3D version the 64 candidates formed a vertical
+  line: they lay on one point of the x-y plane, and z is the target cos θ of
+  each candidate's stimulus, not the network's output. It was not a ring.
+- `twotask_training_loss` was drawn for that network (the ten networks of
+  the setting have the training history it reads); it is skipped for the
+  standard runs, which have none
   ([below](#training-loss-of-the-two-task-network-twotask_training_loss)).
 
 Since 2026-12-17 the dense fixed-point figures of seed 21
@@ -266,24 +271,30 @@ For seed 21:
 ## The cross-period variance across the two-task runs (`twotask_d_combine_seeds`)
 
 `twotask_d_combine` shows one network. `twotask_d_combine_seeds` (mode
-`two_task`) summarizes the same measure for every run trained with the
-setting of `TWOTASK_ANAME` that holds a `d_combine_<run>.pkl` cache, each
-run on its own test trials. A cell of a run's 8 × 8 matrix is the share of
-one period's variance held by the top two PCs of another period; the figure
-averages the cells of three pair types and leaves the diagonal out: the same
-task in another period (24 cells), the other task in the same period (8
-cells) and the other task in another period (24 cells). One panel per
-representation; a run is a dot per pair type, joined by a line; the median
-and interquartile range over the runs are in red.
+`two_task`) shows the same matrices over every run trained with the setting
+of `TWOTASK_ANAME` that holds a `d_combine_<run>.pkl` cache, each run on its
+own test trials, in the layout of `twotask_d_combine`: one heatmap per
+representation. A cell is the share of the row period's variance held by
+the top two PCs of the column period; it is colored by the mean over the
+runs and holds two numbers, that mean and under it the standard deviation
+over the runs (sample SD). The cells are 0.38 in wide to hold the numbers
+(0.2 in in `twotask_d_combine`), which makes the figure 11.3 in wide.
+
+Until 2026-12-19 the figure was a dot plot of three numbers per run, the
+means of a run's matrix over the cells of three pair types with the
+diagonal left out: the same task in another period (24 cells), the other
+task in the same period (8 cells) and the other task in another period (24
+cells). Those means are still printed when the figure is drawn, and the
+table and the reading below are about them.
 
 - **Which runs.** The cohort is found by name (`TWOTASK_ANAME` with any
   seed), so the figure, its file name and its values stay the same when the
   other two-task figures are pointed at another seed of that setting (a run
-  of another setting brings its own cohort); only the outlined
-  "Example run", the run `TWOTASK_ANAME` names, changes. A run without the
-  cache is named in the log and left out;
+  of another setting brings its own cohort). A run without the cache is
+  named in the log and left out;
   `two_task_analysis.py --aname <run> --no-fixed-points` writes the cache
-  (about 15 minutes on four CPUs).
+  (about 15 minutes on four CPUs). The figure is not drawn when the caches
+  do not list the same periods in the same order.
 - **Values** (range of the ten runs of the standard setting, printed when
   the figure is drawn):
 
@@ -299,12 +310,51 @@ and interquartile range over the runs are in red.
   its periods, and the modulation is the reverse. The hidden difference is
   the small one (0.05 to 0.20; 0.05 in seed 665). Ten runs in one direction
   give p = 0.002 in an exact two-sided signed-rank test, the smallest value
-  ten runs allow, in each representation; the figure shows the runs and
-  carries no significance mark.
+  ten runs allow, in each representation; the figure carries no
+  significance mark.
+- **SD of a cell** (the ten runs on their own trials, printed when the
+  figure is drawn). The median SD of the 64 cells is 0.049 in the hidden
+  activity, 0.025 in the modulation and 0.033 in the effective modulation.
+  It is above 0.1 in 7 hidden cells (largest 0.18: Pro Context in the Pro
+  Response PCs), in 2 modulation cells (0.10: a task's Stimulus in its
+  Context PCs) and in 4 effective-modulation cells (largest 0.13). Twelve
+  of these 13 cells are in a Context row or column; the other is the hidden
+  Pro Memory in the Pro Response PCs (0.12).
+- **Signal-to-noise ratio of a cell** (`twotask_d_combine_seeds_snr`, mode
+  `two_task`, from the same caches). One histogram per representation of
+  the cells' ratio of the mean over the runs to the SD over the runs (the
+  two numbers written in the cell), on a log axis of five bins per decade
+  from 0.25 to 100, with the median over the counted cells in red. Ratios
+  of 100 and above are counted in a bar right of the axis; in the ten
+  standard runs these are the two Context periods in their own PCs in every
+  representation (mean 1.00, SD below 1e-4, ratio above 10^4).
+  - **Cells left out.** Only the cells with a mean of at least 0.05 are
+    counted (`_TWOTASK_SNR_MIN_MEAN`; the panel gives their number). The
+    share of variance cannot go below 0, so the SD of a cell near 0 is of
+    the size of its mean and the ratio is near 1 whether or not the runs
+    agree. Left out: 1 hidden cell (Pro Context in the Anti Response PCs,
+    0.05 ± 0.08, ratio 0.64), 32 modulation cells (the cells between the
+    two tasks, mean at most 0.034, ratio 0.86 to 1.13) and 15
+    effective-modulation cells (ratio 0.38 to 1.05).
+  - **Values** (printed when the figure is drawn). Hidden: 63 cells,
+    median 8.4, 3 below 1, those below 100 from 0.59 to 87. Modulation: 32
+    cells, median 26.1, none below 1, 6.1 to 48. Effective modulation: 49
+    cells, median 6.6, 4 below 1, 0.74 to 20. Over all 64 cells the medians
+    are 8.2, 3.6 and 5.7 and 4, 18 and 18 cells are below 1.
+  - **The threshold.** The modulation has no cell with a mean between 0.04
+    and 0.60, so any threshold in between leaves out the same 32 cells. The
+    means of the other two representations have no such gap, and there the
+    value is a choice: at 0.1 it would leave out 3 hidden and 17
+    effective-modulation cells. The cells above 0.05 with a ratio below 2
+    differ between runs in a value that is not near 0 in all of them, for
+    example the hidden Pro Context in the Pro Response PCs (0.12 ± 0.18,
+    0.01 to 0.49 over the runs) and the effective-modulation Pro Context in
+    the Pro Stimulus PCs (0.14 ± 0.13, 0.01 to 0.36), so they are counted.
 
-The figure averages over pair types because single cells are not stable
-across runs. That was checked on 2026-12-13 with a scratch script (not
-cached), which computed the matrices of every saved network with the
+Single cells are less stable across runs than the pair-type means, which is
+why the reading above rests on the means. That was first checked on
+2026-12-13 with a scratch script (not cached), which computed the matrices
+of every saved network with the
 analysis' own function (`_cross_task_period_pca_series`: final checkpoint,
 top two PCs, no centering); they equal the ten caches exactly. The runs
 have three sets of test trials, which differ in timing: seed 21's (Context

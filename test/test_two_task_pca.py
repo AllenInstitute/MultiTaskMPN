@@ -118,22 +118,23 @@ def pair_type_matrix(same_task_value, same_period_value, other_value):
 class TwoTaskDCombineSeedsTests(unittest.TestCase):
     """The cross-run summary of the cross-period variance matrices."""
 
-    def write_cache(self, root, aname, same_task_value):
+    def write_cache(self, root, aname, same_task_value, same_period_value=0.3,
+                    other_value=0.1, labels=D_COMBINE_LABELS):
         run_dir = root / aname
         run_dir.mkdir()
-        entry = {"fve_k_all": pair_type_matrix(same_task_value, 0.3, 0.1),
-                 "labels": D_COMBINE_LABELS, "vmin": 0.0, "vmax": 1.0, "top_k": 2}
+        entry = {"fve_k_all": pair_type_matrix(same_task_value, same_period_value, other_value),
+                 "labels": labels, "vmin": 0.0, "vmax": 1.0, "top_k": 2}
         data = {name: dict(entry) for name in ("hidden", "modulation", "w_modulation")}
         with (run_dir / f"d_combine_{aname}.pkl").open("wb") as handle:
             pickle.dump(data, handle)
 
-    def render(self, root, aname):
+    def render(self, root, aname, plot="plot_two_task_d_combine_seeds"):
         """The saved figure and its path, or None when the figure is skipped."""
         with patch.object(paper_plot, "TWOTASKS_DIR", root), \
                 patch.object(paper_plot, "TWOTASK_ANAME", aname), \
                 patch.object(paper_plot, "OUT_DIR", root), \
                 patch.object(paper_plot, "_save_fig") as save:
-            paper_plot.plot_two_task_d_combine_seeds()
+            getattr(paper_plot, plot)()
         return save.call_args.args[:2] if save.called else None
 
     def test_pair_type_means_leave_out_the_diagonal(self):
@@ -141,33 +142,39 @@ class TwoTaskDCombineSeedsTests(unittest.TestCase):
             pair_type_matrix(0.6, 0.3, 0.1), D_COMBINE_LABELS)
         np.testing.assert_allclose(means, [0.6, 0.3, 0.1])
 
-    def test_every_cached_run_is_drawn_whichever_seed_is_the_example(self):
+    def test_every_cached_run_enters_each_cell_whichever_seed_is_named(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             for seed, value in ((7, 0.5), (21, 0.6), (300, 0.7)):
                 self.write_cache(root, f"fam_seed{seed}_reg+hidden", value)
             (root / "fam_seed9_reg+hidden").mkdir()            # trained, not analyzed
             self.write_cache(root, "fam_seed5_other+hidden", 0.9)   # another setting
-            cases = [("fam_seed21_reg+hidden", True),    # a cached run
-                     ("fam_seed300_reg+hidden", True),   # another cached run
-                     ("fam_seed9_reg+hidden", False),    # a run without a cache
-                     ("fam_seed77_reg+hidden", False)]   # a run that does not exist
-            for aname, has_example in cases:
+            for aname in ("fam_seed21_reg+hidden",    # a cached run
+                          "fam_seed300_reg+hidden",   # another cached run
+                          "fam_seed9_reg+hidden",     # a run without a cache
+                          "fam_seed77_reg+hidden"):   # a run that does not exist
                 with self.subTest(aname=aname):
                     figure, out_path = self.render(root, aname)
                     try:
                         self.assertEqual(out_path, root / "twotask_d_combine_seeds.png")
-                        panels = figure.axes
+                        *panels, colorbar = figure.axes
                         self.assertEqual([ax.get_title() for ax in panels],
                                          ["Hidden", "Modulation", "Eff. modulation"])
+                        self.assertEqual(colorbar.get_ylabel(), "Mean ± SD over 3 runs")
                         for ax in panels:
-                            # One line per cached run of the setting, seeds in order.
-                            self.assertEqual(len(ax.lines), 3)
+                            # A cell is colored by the mean over the three runs.
                             np.testing.assert_allclose(
-                                [line.get_ydata()[0] for line in ax.lines], [0.5, 0.6, 0.7])
-                        entries = [text.get_text()
-                                   for text in panels[-1].get_legend().get_texts()]
-                        self.assertEqual("Example run" in entries, has_example)
+                                np.asarray(ax.collections[0].get_array()).reshape(8, 8),
+                                pair_type_matrix(0.6, 0.3, 0.1))
+                            # It holds two texts, the mean and the SD; the runs
+                            # differ in the same-task cells only.
+                            texts = [text.get_text() for text in ax.texts]
+                            self.assertEqual(len(texts), 2 * 64)
+                            self.assertEqual(texts[:8], [
+                                "1.00", "±0.00",     # a period in its own PCs
+                                "0.30", "±0.00",     # the other task, same period
+                                "0.60", "±0.10",     # the same task, another period
+                                "0.10", "±0.00"])    # the other task, another period
                     finally:
                         paper_plot.plt.close(figure)
 
@@ -177,6 +184,58 @@ class TwoTaskDCombineSeedsTests(unittest.TestCase):
             self.write_cache(root, "fam_seed21_reg+hidden", 0.6)
             self.assertIsNone(self.render(root, "fam_seed21_reg+hidden"))
             self.assertIsNone(self.render(root / "missing", "fam_seed21_reg+hidden"))
+
+    def test_runs_with_another_period_order_are_not_averaged(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.write_cache(root, "fam_seed7_reg+hidden", 0.5)
+            self.write_cache(root, "fam_seed21_reg+hidden", 0.6,
+                             labels=D_COMBINE_LABELS[::-1])
+            self.assertIsNone(self.render(root, "fam_seed21_reg+hidden"))
+
+    def test_signal_to_noise_histogram_leaves_out_the_cells_near_zero(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            # Mean / SD over the three runs: 6 in the 24 same-task cells and 3
+            # in the 8 same-period cells; the 8 diagonal cells are 1 in every
+            # run (SD 0). The 24 other cells have a mean of 0.02 (ratio 2),
+            # below the mean a cell needs to be counted.
+            for seed, values in ((7, (0.5, 0.2, 0.01)), (21, (0.6, 0.3, 0.02)),
+                                 (300, (0.7, 0.4, 0.03))):
+                self.write_cache(root, f"fam_seed{seed}_reg+hidden", *values)
+            figure, out_path = self.render(root, "fam_seed21_reg+hidden",
+                                           plot="plot_two_task_d_combine_seeds_snr")
+            try:
+                self.assertEqual(out_path, root / "twotask_d_combine_seeds_snr.png")
+                self.assertEqual([ax.get_title() for ax in figure.axes],
+                                 ["Hidden", "Modulation", "Eff. modulation"])
+                for ax in figure.axes:
+                    self.assertEqual(ax.get_xscale(), "log")
+                    # The bars of the log bins, then the bar of the ratios
+                    # of 100 and above.
+                    counts = {round(float(bar.get_x()), 2): bar.get_height()
+                              for bar in ax.patches if bar.get_height() > 0}
+                    self.assertEqual(counts, {2.51: 8, 3.98: 24, 251.19: 8})
+                    self.assertEqual(ax.texts[0].get_text(),
+                                     "40 of 64 cells\nwith mean ≥ 0.05")
+                    # The median of the 40 counted cells.
+                    np.testing.assert_allclose(ax.lines[0].get_xdata(), [6.0, 6.0])
+                    self.assertEqual([text.get_text() for text in ax.get_xticklabels()],
+                                     ["1", "10", "100", "≥100"])
+                self.assertEqual(figure.axes[0].get_ylabel(), "Cells")
+            finally:
+                paper_plot.plt.close(figure)
+
+    def test_signal_to_noise_histogram_needs_two_runs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.write_cache(root, "fam_seed21_reg+hidden", 0.6)
+            self.assertIsNone(self.render(root, "fam_seed21_reg+hidden",
+                                          plot="plot_two_task_d_combine_seeds_snr"))
+
+    def test_cell_text_is_light_on_dark_cells_and_dark_on_light_cells(self):
+        self.assertEqual(paper_plot._cell_text_color((0.05, 0.02, 0.05, 1.0)), "white")
+        self.assertEqual(paper_plot._cell_text_color((0.87, 0.96, 0.89, 1.0)), "0.1")
 
 
 if __name__ == "__main__":

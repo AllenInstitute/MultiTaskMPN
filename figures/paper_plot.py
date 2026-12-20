@@ -624,8 +624,10 @@ def stim_color(k, n=ONETASK_N_STIM):
 # on white. Kept anyway because in the standard run (seed21) every point
 # converges (88/88 per period/representation), and the wider ramp is what makes
 # the sweep direction unmistakable. The seed7 mpnw1e6a01 run that TWOTASK_ANAME
-# named on 2026-12-15 and 2026-12-16 does have such points: 6 and 5 of its 8
-# Response points at alpha 1.0 and 0.9 are hollow. If they have to be read,
+# named on 2026-12-15 and 2026-12-16 (deleted on 2026-12-19) had such points:
+# 6 and 5 of its 8 Response points at alpha 1.0 and 0.9 were hollow, and the
+# ten runs of that setting trained since leave 35 to 69 of their 88 Response
+# solves unconverged. If such points have to be read,
 # give the hollow markers their own truncated stroke color rather than pulling
 # this range back in — that keeps both.
 _ALPHA_CMAP = "plasma"
@@ -17270,8 +17272,20 @@ _TWOTASK_PAIR_TYPES = (
     ("Other task,\nsame period", False, True),
     ("Other task,\nother period", False, False),
 )
-# Outline and line of the run the other two-task figures are drawn from.
-_TWOTASK_EXAMPLE_RUN_COLOR = "0.15"
+# Cell of the cohort heatmap (twotask_d_combine_seeds). It holds the mean and
+# the SD over the runs as two lines of text, so it is wider than the 0.2 in
+# cell of twotask_d_combine, which carries no text.
+_TWOTASK_COHORT_CELL_IN = 0.38
+_TWOTASK_COHORT_MEAN_FONTSIZE = 5.5
+_TWOTASK_COHORT_SD_FONTSIZE = 4.5
+
+
+def _cell_text_color(face_rgba):
+    """Text color that stays readable on a heatmap cell of color `face_rgba`:
+    white on a dark cell, near black on a light one."""
+    red, green, blue = face_rgba[:3]
+    luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue
+    return "white" if luminance < 0.45 else "0.1"
 
 
 def _twotask_cohort_d_combine():
@@ -17315,21 +17329,19 @@ def _d_combine_pair_type_means(matrix, labels):
             for _, share_task, share_period in _TWOTASK_PAIR_TYPES]
 
 
-def plot_two_task_d_combine_seeds():
-    """
-    Figure: twotask_d_combine across the trained two-task networks. Each
-    network's cross-period variance matrix is averaged over the cells of each
-    pair type (_TWOTASK_PAIR_TYPES), one panel per representation: a run is a
-    dot per pair type, joined by a line, with the median and interquartile
-    range over the runs in the statistics red. The averages do not rest on
-    single cells, which differ between runs in the Context rows.
+def _twotask_cohort_cells():
+    """The cross-period variance matrices of the runs of TWOTASK_ANAME's
+    setting, stacked for the figures across runs.
 
-    Reads the d_combine pickle of every run trained with TWOTASK_ANAME's
-    setting (_twotask_cohort_d_combine), each on its own test trials, so the
-    figure is drawn whichever seed TWOTASK_ANAME names; that run is outlined
-    as the example when it is among them.
+    Returns (caches, labels, matrices): the run caches of
+    _twotask_cohort_d_combine, the "{task} {period}" row labels the runs
+    share, and {representation: (run, row, column) array} in the order of
+    _TWOTASK_PCA_REP_ORDER; cell (row, column) is the share of the row
+    period's variance held by the top PCs of the column period. Returns
+    None, after printing why, when fewer than two runs hold a cache with
+    every representation or the caches do not list the same periods in the
+    same order.
     """
-    _ensure_out_dir()
     caches, missing = _twotask_cohort_d_combine()
     if missing:
         print(f"  Note: no d_combine cache for {', '.join(missing)}; "
@@ -17340,60 +17352,215 @@ def plot_two_task_d_combine_seeds():
         print(f"  Skipped: {len(caches)} run(s) with the setting of {TWOTASK_ANAME} "
               "hold a d_combine cache with every representation; a comparison "
               "across runs needs two.")
-        return
+        return None
+    labels = list(next(iter(caches.values()))[names[0]]["labels"])
+    if any(list(cache[name]["labels"]) != labels
+           for cache in caches.values() for name in names):
+        print("  Skipped: the d_combine caches of the runs do not list the same "
+              "periods in the same order, so their cells cannot be averaged.")
+        return None
+    matrices = {name: np.array([cache[name]["fve_k_all"] for cache in caches.values()],
+                               dtype=float)
+                for name in names}
+    return caches, labels, matrices
 
-    anames = list(caches)
-    positions = np.arange(len(_TWOTASK_PAIR_TYPES))
-    offsets = np.linspace(-_ACCURACY_POINT_SPREAD, _ACCURACY_POINT_SPREAD, len(anames))
-    # 2.8 in per panel, as in twotask_d_combine: the two-line tick labels of
-    # neighboring pair types need that width to stay apart.
-    fig, axs = plt.subplots(1, len(names), sharey=True, squeeze=False,
-                            figsize=(2.8 * len(names), _ACCURACY_PANEL_HEIGHT_IN))
-    for ax, name in zip(axs[0], names):
-        # (run, pair type)
-        values = np.array([_d_combine_pair_type_means(caches[aname][name]["fve_k_all"],
-                                                      caches[aname][name]["labels"])
-                           for aname in anames])
-        for offset, aname, run_values in zip(offsets, anames, values):
-            if aname == TWOTASK_ANAME:
-                line = dict(color=_TWOTASK_EXAMPLE_RUN_COLOR, linewidth=0.9, zorder=2)
-                point = dict(_SCATTER_POINT_STYLE, alpha=1.0, linewidths=0.9,
-                             edgecolors=_TWOTASK_EXAMPLE_RUN_COLOR)
-            else:
-                line = dict(color="0.8", linewidth=0.7, zorder=1)
-                point = _SCATTER_POINT_STYLE
-            ax.plot(positions + offset, run_values, **line)
-            ax.scatter(positions + offset, run_values, **point)
-        for position, column in zip(positions, values.T):
-            _median_iqr(ax, position, column)
+
+def plot_two_task_d_combine_seeds():
+    """
+    Figure: twotask_d_combine across the trained two-task networks, in the
+    layout of twotask_d_combine: one heatmap per representation, each cell
+    colored by the mean of that cell of the cross-period variance matrix over
+    the runs and labeled with the mean and, under it, the standard deviation
+    over the runs (sample SD). The cells are larger than those of
+    twotask_d_combine to hold the two lines.
+
+    Reads the d_combine pickle of every run trained with TWOTASK_ANAME's
+    setting (_twotask_cohort_d_combine), each on its own test trials, so the
+    figure is the same whichever seed TWOTASK_ANAME names. Prints, per
+    representation, the range over the runs of each pair type's mean
+    (_TWOTASK_PAIR_TYPES) and the cells whose SD is above 0.1.
+    """
+    _ensure_out_dir()
+    cohort = _twotask_cohort_cells()
+    if cohort is None:
+        return
+    caches, labels, matrices = cohort
+    anames, names = list(caches), list(matrices)
+    # "{task} {period}" labels, period part in the display vocabulary.
+    plabels = [_period_display(v) for v in labels]
+    # One color range for every panel, so a single colorbar applies to all.
+    vmin = min(caches[aname][name].get("vmin", 0.0) for aname in anames for name in names)
+    vmax = max(caches[aname][name].get("vmax", 1.0) for aname in anames for name in names)
+
+    # Layout in inches: square panels of fixed cell size in a row, the row
+    # labels left of the first panel and the colorbar right of the last.
+    side = len(labels) * _TWOTASK_COHORT_CELL_IN
+    left, gap, top, bottom = 1.0, 0.2, 0.35, 0.95
+    bar_gap, bar_width, bar_right = 0.25, 0.12, 0.75
+    width = (left + len(names) * side + (len(names) - 1) * gap
+             + bar_gap + bar_width + bar_right)
+    height = bottom + side + top
+    fig = plt.figure(figsize=(width, height))
+    mesh = None
+    for col, name in enumerate(names):
+        ax = fig.add_axes([(left + col * (side + gap)) / width, bottom / height,
+                           side / width, side / height])
+        stack = matrices[name]                       # (run, row, column)
+        mean, sd = stack.mean(axis=0), stack.std(axis=0, ddof=1)
+        sns.heatmap(mean, ax=ax, xticklabels=plabels,
+                    yticklabels=plabels if col == 0 else False,
+                    annot=False, vmin=vmin, vmax=vmax, square=True,
+                    cmap="mako", cbar=False)
+        mesh = ax.collections[0]
+        # Mean in the upper half of the cell, SD in the lower half (the row
+        # axis of a heatmap points down).
+        for (row, column), value in np.ndenumerate(mean):
+            text = dict(ha="center", va="center",
+                        color=_cell_text_color(mesh.cmap(mesh.norm(value))))
+            ax.text(column + 0.5, row + 0.36, f"{value:.2f}",
+                    fontsize=_TWOTASK_COHORT_MEAN_FONTSIZE, **text)
+            ax.text(column + 0.5, row + 0.70, f"±{sd[row, column]:.2f}",
+                    fontsize=_TWOTASK_COHORT_SD_FONTSIZE, **text)
         ax.set_title(_TWOTASK_PCA_REP_TITLES.get(name, name), fontsize=10)
-        ax.set_xticks(positions)
-        ax.set_xticklabels([label for label, _, _ in _TWOTASK_PAIR_TYPES], fontsize=7)
-        ax.set_xlim(-0.5, len(positions) - 0.5)
-        ax.set_ylim(-0.04, 1.04)
-        ax.set_yticks([0.0, 0.5, 1.0])
-        ax.yaxis.set_major_formatter(mticker.FuncFormatter(_short_tick))
-        ax.tick_params(axis="y", labelsize=_STAT_SCATTER_TICK_FONTSIZE)
-        ax.spines[["top", "right"]].set_visible(False)
+        ax.set_xticklabels(ax.get_xticklabels(), rotation=30, ha="right", fontsize=7)
+        if col == 0:
+            ax.set_yticklabels(ax.get_yticklabels(), rotation=0, fontsize=7)
+        # Period colors behind the tick labels, as in twotask_d_combine; applied
+        # after set_x/yticklabels, which replaces the label artists.
+        _color_period_ticklabels(ax, plabels, axis="x")
+        if col == 0:
+            _color_period_ticklabels(ax, plabels, axis="y")
+
+        # (run, pair type)
+        values = np.array([_d_combine_pair_type_means(matrix, labels) for matrix in stack])
         n_task_above = int(np.sum(values[:, 0] > values[:, 1]))
         print(f"  {_TWOTASK_PCA_REP_TITLES.get(name, name)}: " + "; ".join(
             f"{label.replace(chr(10), ' ').lower()} {column.min():.2f} to {column.max():.2f}"
             for (label, _, _), column in zip(_TWOTASK_PAIR_TYPES, values.T))
             + f"; same task above same period in {n_task_above} of {len(anames)} runs")
+        varying = [f"{plabels[row]} in the {plabels[column]} PCs ({sd[row, column]:.2f})"
+                   for row, column in np.argwhere(sd > 0.1)]
+        print(f"    SD of a cell over the runs: median {np.median(sd):.3f}, "
+              f"largest {sd.max():.2f}; {len(varying)} cells above 0.1"
+              + (": " + ", ".join(varying) if varying else ""))
 
-    top_k = caches[anames[0]][names[0]].get("top_k", 2)
-    axs[0][0].set_ylabel(f"Variance in another\nperiod's top {top_k} PCs", fontsize=9)
-    handles = [mpl.lines.Line2D([], [], color=_TREND_LINE_COLOR, linewidth=1.8,
-                                label="Median, IQR")]
-    if TWOTASK_ANAME in caches:
-        handles.insert(0, mpl.lines.Line2D(
-            [], [], linestyle="none", marker="o", markersize=4.5,
-            markerfacecolor=_SCATTER_POINT_COLOR, markeredgewidth=0.9,
-            markeredgecolor=_TWOTASK_EXAMPLE_RUN_COLOR, label="Example run"))
-    _legend(axs[0][-1], handles=handles, fontsize=6, frameon=False, loc="upper right")
-    fig.tight_layout()
+    # One shared colorbar, ticks at the ends and the middle as in
+    # twotask_d_combine; its label says what the two numbers of a cell are.
+    cax = fig.add_axes([(width - bar_right - bar_width) / width,
+                        (bottom + 0.1 * side) / height,
+                        bar_width / width, 0.8 * side / height])
+    cb = fig.colorbar(mesh, cax=cax, ticks=[0.0, 0.5, 1.0])
+    cb.ax.tick_params(labelsize=7)
+    cb.set_label(f"Mean ± SD over {len(anames)} runs", fontsize=8)
     seeds = ", ".join(re.search(r"seed(\d+)", aname).group(1) for aname in anames)
     _save_fig(fig, OUT_DIR / "twotask_d_combine_seeds.png",
+              extra=f" ({len(anames)} runs: seeds {seeds})")
+
+
+# Histogram of the cells' signal-to-noise ratios (twotask_d_combine_seeds_snr)
+# on a log axis: five bins per decade from 0.25 to 100, and one bar right of
+# the axis, after a gap, for the ratios of 100 and above.
+_TWOTASK_SNR_BIN_EDGES = 10.0 ** np.linspace(-0.6, 2.0, 14)
+_TWOTASK_SNR_OVERFLOW_EDGES = (10.0 ** 2.4, 10.0 ** 2.6)
+# Cells whose mean over the runs is below this share of variance are left out
+# of the histogram. The share cannot go below 0, so the SD of a cell near 0 is
+# of the size of its mean and the ratio is near 1 whether or not the runs
+# agree; it says nothing there.
+_TWOTASK_SNR_MIN_MEAN = 0.05
+
+
+def plot_two_task_d_combine_seeds_snr():
+    """
+    Figure: how well the runs agree on each cell of twotask_d_combine_seeds.
+    One histogram per representation of the cells' signal-to-noise ratio:
+    the mean of a cell over the runs divided by its standard deviation over
+    the runs (sample SD), the two numbers twotask_d_combine_seeds writes in
+    the cell. Only the cells with a mean of at least _TWOTASK_SNR_MIN_MEAN
+    are counted (their number is written in the panel): the ratio of a cell
+    near 0 is near 1 whether or not the runs agree. The ratio axis is
+    logarithmic and ends at 100; the cells of 100 and above are counted in
+    the bar right of it (">=100"), and a ratio below the first bin edge is
+    counted in the first bin. The median over the counted cells is the line
+    in the statistics red.
+
+    Reads the caches of twotask_d_combine_seeds (_twotask_cohort_cells).
+    Prints, per representation, the cells left out and their ratios, the
+    median and the range of the ratio of the counted cells, the number of
+    them below 1 (SD above the mean) and the cells of 100 and above.
+    """
+    _ensure_out_dir()
+    cohort = _twotask_cohort_cells()
+    if cohort is None:
+        return
+    caches, labels, matrices = cohort
+    anames, names = list(caches), list(matrices)
+    plabels = [_period_display(v) for v in labels]
+    edges = _TWOTASK_SNR_BIN_EDGES
+    over_left, over_right = _TWOTASK_SNR_OVERFLOW_EDGES
+    minor_ticks = [digit * 10.0 ** decade for decade in (-1, 0, 1) for digit in range(2, 10)
+                   if digit * 10.0 ** decade >= edges[0]]
+
+    fig, axs = plt.subplots(1, len(names), sharey=True, squeeze=False,
+                            figsize=(2.8 * len(names), _ACCURACY_PANEL_HEIGHT_IN))
+    for ax, name in zip(axs[0], names):
+        stack = matrices[name]                       # (run, row, column)
+        mean, sd = stack.mean(axis=0), stack.std(axis=0, ddof=1)
+        # A cell on which every run agrees exactly (SD 0) is above every ratio.
+        ratio = np.divide(mean, sd, out=np.full_like(mean, np.inf), where=sd > 0)
+        counted = mean >= _TWOTASK_SNR_MIN_MEAN
+        on_axis = counted & (ratio < edges[-1])
+        above_axis = counted & ~on_axis
+        n_above = int(np.sum(above_axis))
+        ax.hist(np.clip(ratio[on_axis], edges[0], None), bins=edges,
+                color=_SCATTER_POINT_COLOR, linewidth=0)
+        if n_above:
+            ax.bar(over_left, n_above, width=over_right - over_left, align="edge",
+                   color=_SCATTER_POINT_COLOR, linewidth=0)
+        ax.text(0.03, 0.97, f"{int(counted.sum())} of {counted.size} cells\n"
+                            f"with mean ≥ {_TWOTASK_SNR_MIN_MEAN:g}",
+                transform=ax.transAxes, ha="left", va="top", fontsize=7)
+        median = float(np.median(ratio[counted])) if counted.any() else np.inf
+        if median < edges[-1]:
+            ax.axvline(median, color=_TREND_LINE_COLOR, linewidth=1.5,
+                       label=f"Median {median:.1f}")
+            _legend(ax, fontsize=7, frameon=False, loc="upper right", handlelength=1.2)
+
+        ax.set_xscale("log")
+        ax.set_xlim(edges[0], 10.0 ** 2.7)
+        ax.set_xticks([1, 10, 100, np.sqrt(over_left * over_right)])
+        ax.set_xticklabels(["1", "10", "100", "≥100"])
+        ax.xaxis.set_minor_locator(mticker.FixedLocator(minor_ticks))
+        ax.xaxis.set_minor_formatter(mticker.NullFormatter())
+        # The axis line stops at 100, so the bar of the larger ratios reads as
+        # set apart from the scale.
+        ax.spines["bottom"].set_bounds(edges[0], edges[-1])
+        ax.spines[["top", "right"]].set_visible(False)
+        ax.yaxis.set_major_locator(mticker.MaxNLocator(nbins=4, integer=True))
+        ax.tick_params(labelsize=_STAT_SCATTER_TICK_FONTSIZE)
+        ax.set_title(_TWOTASK_PCA_REP_TITLES.get(name, name), fontsize=10)
+
+        above = [f"{plabels[row]} in the {plabels[column]} PCs"
+                 for row, column in np.argwhere(above_axis)]
+        below_100, left_out = ratio[on_axis], ratio[~counted]
+        print(f"  {_TWOTASK_PCA_REP_TITLES.get(name, name)}: "
+              f"{left_out.size} of {ratio.size} cells left out "
+              f"(mean below {_TWOTASK_SNR_MIN_MEAN:g}"
+              + (f", ratio {left_out.min():.2f} to {left_out.max():.2f}" if left_out.size else "")
+              + f"); of the {int(counted.sum())} counted: median {median:.1f}; "
+              f"{int(np.sum(ratio[counted] < 1))} below 1; "
+              + (f"those below 100 from {below_100.min():.2f} to {below_100.max():.1f}; "
+                 if below_100.size else "")
+              + f"{n_above} of 100 and above"
+              + (": " + ", ".join(above) if above else ""))
+
+    # Room above the tallest bar for the cell count and the median legend.
+    axs[0][0].set_ylim(top=1.3 * axs[0][0].get_ylim()[1])
+    axs[0][0].set_ylabel("Cells", fontsize=9)
+    fig.supxlabel(f"Signal-to-noise ratio of a cell (mean / SD over {len(anames)} runs)",
+                  fontsize=9)
+    fig.tight_layout()
+    seeds = ", ".join(re.search(r"seed(\d+)", aname).group(1) for aname in anames)
+    _save_fig(fig, OUT_DIR / "twotask_d_combine_seeds_snr.png",
               extra=f" ({len(anames)} runs: seeds {seeds})")
 
 
@@ -18353,6 +18520,7 @@ FIGURES_BY_MODE = {
         "twotask_training_loss": plot_two_task_training_loss,
         "twotask_d_combine": plot_two_task_d_combine,
         "twotask_d_combine_seeds": plot_two_task_d_combine_seeds,
+        "twotask_d_combine_seeds_snr": plot_two_task_d_combine_seeds_snr,
         "twotask_pc_cumvar": plot_two_task_pc_cumvar,
         "twotask_m_pca": plot_two_task_m_pca,
         "twotask_cancel": plot_two_task_cancel,
@@ -18564,7 +18732,8 @@ def main():
                   "figure (ranked when its figures run)")
             for family in _MULTITASK_SIBLING_FAMILIES
         ),
-        "two_task": f"{TWOTASK_ANAME} (twotask_d_combine_seeds: every cached run of its setting)",
+        "two_task": (f"{TWOTASK_ANAME} (twotask_d_combine_seeds and its _snr figure: "
+                     "every cached run of its setting)"),
         "pretraining": (
             f"(aggregated across seeds; groups={PRETRAINING_GROUPS}; {PRETRAINING_BOUND}, "
             f"lambda={PRETRAINING_LAMBDA} (m_time_scale "

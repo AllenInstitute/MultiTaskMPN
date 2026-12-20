@@ -374,7 +374,8 @@ class ModulationFixedPointNetwork(nn.Module):
 
 
 def characterize_fixed_point_stability(network, fixed_M, inputs, k=16,
-                                       marginal_tol=5e-2, device=None):
+                                       marginal_tol=5e-2, device=None,
+                                       eig_tol=1e-6, eig_maxiter=1000):
     """
     Linear-stability analysis of modulation fixed points, following the RNN
     fixed-point tradition (Sussillo & Barak 2013): linearize the update map
@@ -400,9 +401,21 @@ def characterize_fixed_point_stability(network, fixed_M, inputs, k=16,
     inputs       : (B, n_input) constant input each M* was solved under.
     k            : number of leading (largest-magnitude) eigenvalues per point.
     marginal_tol : |λ − 1| threshold counting a direction as marginal/neutral.
+    eig_tol      : relative accuracy ARPACK solves the eigenvalues to. Not 0
+                   (machine precision): the decay λ of M is an eigenvalue of J
+                   of multiplicity near post*pre, at most `post` eigenvalues
+                   differ from it, and where fewer than k of those lie above
+                   it the k leading eigenvalues include copies of λ, which no
+                   number of restarts resolves to machine precision.
+    eig_maxiter  : most ARPACK restarts per point. A point whose spectrum has
+                   not converged by then gets a NaN spectrum and a printed
+                   line.
 
     Returns a dict of per-point arrays (all length B):
-      eigenvalues     : (B, k) complex, largest |λ| first.
+      eigenvalues     : (B, k) complex, largest |λ| first. Where fewer than k
+                        eigenvalues lie above the decay λ, the entries after
+                        them are copies of λ and eigenvalues below it, and
+                        which of those ARPACK returns is not reproducible.
       spectral_radius : (B,) max|λ|.
       n_unstable      : (B,) count of |λ| > 1 + marginal_tol.
       n_marginal      : (B,) count of |λ − 1| < marginal_tol.
@@ -444,7 +457,7 @@ def characterize_fixed_point_stability(network, fixed_M, inputs, k=16,
         JT = LinearOperator((n, n), matvec=_matvec, dtype=float)
         try:
             vals = eigs(JT, k=kk, which="LM", return_eigenvectors=False,
-                        maxiter=n * 10)
+                        tol=eig_tol, maxiter=eig_maxiter)
         except Exception as exc:
             print(f"    [stability] point {b}: eigs failed ({exc}); NaN spectrum.")
             eig_all[b, :] = np.nan
