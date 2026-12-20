@@ -1122,83 +1122,89 @@ fixed points), so this is a lead, not a result.
 `two_task.py` (tanh, 200 units, 6000 batches, its scheduler, eight stimulus
 directions, no noise) except the two L2 coefficients, which `two_task.py`
 ties to one value (1e-3): weights 1e-6, hidden activity 0.1, both constant
-from the first batch (`--tag w1e6a01 --reg 1e-6 --act-reg 0.1`, seeds 7 and
-8).
+from the first batch (`--tag w1e6a01 --reg 1e-6 --act-reg 0.1`).
 
-**The two networks of this section were deleted on 2026-12-19** (their
-network files, their folders in `twotasks/` and their pickles in
-`twotasks_data/`; the logs named below remain), and the same setting is
-trained again as a cohort of ten, on the seeds of the ten standard two-task
-networks, each analyzed with `two_task_analysis.py --fp-settle-ms 100000`
-(`run_mpn_variant_cohort.py`, 2026-12-19). The ten networks are trained
-(seeds 21, 353, 487, 591, 593, 597, 613, 665, 800 and 922; 13.6 to 14.2
-minutes each on an H200): on 200 fresh trials per rule nine answer every
-trial of both tasks and seed 21 answers 97.95% (MemoryPro 95.86%,
-MemoryAnti 100%); the mean squared hidden activity is 0.0061 to 0.0110.
-Their analyses are in
-([below](#the-cohort-of-ten-solved-from-settled-states)). Every number of
-this section outside that part is of seeds 7 and 8, from the analyses of
-2026-12-15 and 2026-12-16; the comparisons made on them (the cosines
-between the two tasks, the Memory ring that is no longer shared) have not
-been computed for the ten.
+**The networks.** Ten networks, on the seeds of the ten standard two-task
+networks (21, 353, 487, 591, 593, 597, 613, 665, 800 and 922), trained and
+analyzed on 2026-12-19 by `run_mpn_variant_cohort.py` (13.6 to 14.2 minutes
+of training each on an H200; analysis
+`two_task_analysis.py --fp-settle-ms 100000`). The training numbers below
+and [the cohort's fixed points](#the-cohort-of-ten-solved-from-settled-states)
+are of these ten. Two earlier networks of the setting (seeds 7 and 8,
+2026-12-14) were deleted on 2026-12-19 with their folders in `twotasks/`
+and their pickles in `twotasks_data/`; their logs remain, and
+[the record of their fixed points](#fixed-points-of-seeds-7-and-8-deleted-networks)
+is kept because the solve from settled states came out of it.
 
 **The task is learned, at the speed of the standard setting.** Validation
-accuracy is 0.85 (seed 7) and 1.00 (seed 8) at batch 100 and 1.00 in both at
-batch 200 (standard run of seed 353: 0.90 and 1.00). Of the 60 monitored
-points, three (seed 7: 0.85, 0.97, 0.97) and one (seed 8: 0.82 at batch
-1900) lie below 0.99. On 200 fresh trials per rule both networks answer
-every trial of both rules correctly.
+accuracy at batch 100 is 0.475 in seed 665 and 0.85 to 1.00 in the other
+nine, and 1.00 in all ten at batch 200 (standard run of seed 353: 0.90 and
+1.00). Of the 60 monitored points of a network, one to four lie below 0.99;
+the lowest after batch 200 are 0.50 (seed 591, batch 3800), 0.83 (seed 487,
+batch 1800), 0.89 (seed 800, batch 2000) and 0.90 (seed 21, batch 1700). On
+200 fresh trials per rule nine networks answer every trial of both rules.
+Seed 21 answers 97.95% (MemoryPro 95.86%, MemoryAnti 100%): its saved
+network is the one of a jump of the task loss at the last batch (below).
 
 There is no silent phase. The softplus RNNs under the same constant
 coefficient sit at chance for 3000 batches (`sp01fixlr`) or never leave it
 (`sp01const`, see [the training recipe](#training-recipe)). The MPN's hidden
-activity is low before any training: mean h² is 0.027 and 0.026 at the first
-batch, so the penalty starts at 0.003, a hundredth of the starting loss
-(0.29 in a 40-batch test run of seed 7).
+activity is low before any training: mean h² is 0.024 to 0.033 at the first
+batch, so the penalty starts at 0.002 to 0.003, about a hundredth of the
+loss there (0.20 to 0.49).
 
-Against the ten standard two-task MPNs, each network on 200 test trials per
-rule drawn with one seed:
+Against the ten standard two-task MPNs:
 
-| | standard (both 1e-3), ten networks | weights 1e-6, activity 0.1 (seeds 7, 8) |
+| | standard (both 1e-3), ten networks | weights 1e-6, activity 0.1, ten networks |
 |---|---|---|
-| Accuracy | 0.997 to 1.000 | 1.000, 1.000 |
-| Mean h² | 0.011 to 0.015 | 0.0066, 0.0077 |
-| Mean \|M\| at the end of the trial | 0.14 to 0.23 | 0.15, 0.15 |
-| Share of M at its bound | 0.006 to 0.020 | 0.015, 0.011 |
-| Norm of `W_initial_linear` / `mp_layer1.W` / `W_output` | 2.5 to 3.1 / 2.4 to 2.6 / 1.8 | 5.4, 5.5 / 14.7, 14.8 / 2.9, 2.7 |
+| Accuracy | 0.997 to 1.000 | 1.000 in nine, 0.980 in seed 21 |
+| Mean h² | 0.011 to 0.015 | 0.0061 to 0.0110 |
+| Mean \|M\| at the end of the trial | 0.14 to 0.23 | 0.12 to 0.16 |
+| Share of M at its bound | 0.006 to 0.020 | 0.007 to 0.015 |
+| Norm of `W_initial_linear` / `mp_layer1.W` / `W_output` | 2.5 to 3.1 / 2.4 to 2.6 / 1.8 | 4.8 to 5.3 / 14.3 to 14.7 / 2.6 to 2.9 |
 
-The hidden activity is about half the standard value, although its
-coefficient is 100 times larger, and the modulation has the standard size.
-The weights stay at the scale of their initialization instead of shrinking:
-the sum of their squares is about 220 at the first batch and 255 at the
-end, against 15 to 20 in the standard networks. The weight scale is therefore the
-largest difference from the standard networks.
+The standard column is of each network on 200 test trials per rule drawn
+with one seed. In the other column the accuracy and mean h² are of the
+trainer's 200 fresh trials per rule, the two M rows of the last validation
+batch (batch 6000, from the training log), and the norms of the saved
+networks.
 
-The two networks are saved with their stage snapshots in the layout of
+The hidden activity is about half the standard value in nine networks
+(0.0061 to 0.0086; seed 591: 0.0110), although its coefficient is 100 times
+larger, and the modulation has the standard size or a little less. The
+weights stay at the scale of their initialization instead of shrinking: the
+sum of their squares is 218 to 221 at the first batch and 236 to 250 at the
+end, against 15 to 20 in the standard networks. The weight scale is
+therefore the largest difference from the standard networks.
+
+The networks are saved with their stage snapshots in the layout of
 `two_task.py`.
+
 **Most of the loss is penalty, outside the spikes of the task term.** The
 loss of the validation batch is recorded every 100 batches with its three
-terms (60 points per run). The two penalties are the larger part at 50
-(seed 7) and 53 (seed 8) of the points; the task term is the larger part at
-batches 100 and 200 and at its spikes (up to 8.6e-3 in seed 7 and 3.2e-2 in
-seed 8). The weight penalty stays between 1.16e-4 and 1.32e-4. At the last
-point (batch 6000, after which the network is saved):
+terms (60 points per run). The two penalties are the larger part at 49 to
+55 of the points of a network; the task term is the larger part at batch
+100 in every network, at batch 200 in nine, and at its spikes. The largest
+task term of a network after batch 200 is 3.2e-3 to 6.7e-2 (the 6.7e-2 is
+seed 591's batch 3800, where the validation accuracy is 0.50). The weight
+penalty stays between 1.14e-4 and 1.28e-4. At the last point (batch 6000,
+after which the network is saved):
 
 | | loss | activity penalty | weight penalty | task term |
 |---|---|---|---|---|
-| seed 7 | 9.5e-4 | 6.8e-4 | 1.3e-4 | 1.5e-4 |
-| seed 8 | 2.5e-3 | 7.9e-4 | 1.3e-4 | 1.6e-3 |
+| nine networks | 8.2e-4 to 1.4e-3 | 6.3e-4 to 1.1e-3 | 1.2e-4 to 1.3e-4 | 7.7e-5 to 2.5e-4 |
+| seed 21 | 5.0e-3 | 6.5e-4 | 1.2e-4 | 4.2e-3 |
 
-Seed 8's last point is a jump of its task term (2.5e-4 to 8.7e-4 at the
-eleven points before it), so its saved network is the one of that batch;
-it answers the 200 fresh trials per rule correctly all the same. The curves
-are in `training_history_{name}.json`, and `paper_plot.py` draws them for
-the network it is pointed at
+Seed 21's last point is a jump of its task term (7.3e-5 to 8.9e-4 at the
+eleven points before it; validation accuracy 0.98 at the jump), so its
+saved network is the one of that batch, and it misses 4% of the fresh
+MemoryPro trials. The curves are in `training_history_{name}.json`, and
+`paper_plot.py` draws them for the network it is pointed at
 ([`twotask_training_loss`](paper_figures.md#training-loss-of-the-two-task-network-twotask_training_loss)).
 
-The two-task figures of `paper_plot.py` were drawn from seed 7's network on
-2026-12-15 and 2026-12-16 and are drawn from the standard network of seed 21
-again since (`TWOTASK_ANAME`, see
+The two-task figures of `paper_plot.py` were drawn from the network of the
+deleted seed 7 on 2026-12-15 and 2026-12-16 and are drawn from the standard
+network of seed 21 again since (`TWOTASK_ANAME`, see
 [docs/paper_figures.md](paper_figures.md#training-settings-of-the-single-task-and-two-task-example-networks)).
 
 #### The cohort of ten, solved from settled states
@@ -1246,16 +1252,81 @@ update takes 0.095 ms against 0.078 ms); it has twice the CPUs.
   seven networks, 80 in seeds 487 and 593 and 64 in seed 613; Response 19
   to 53.
 
-#### Fixed points of the two networks
+**The two tasks share less of the Memory ring, by an amount that differs
+between the networks.** The two tasks' fixed points at the same stimulus,
+each ring centred on its own mean, from the interpolation pass (eight
+directions; the MemoryPro input against the MemoryAnti input on the same
+trials). Lowest to highest of the ten networks of a setting, the median in
+parentheses (the summary `mpn_fixed_point_comparison.py` prints after the
+runs; log `settled_fixed_point_comparison_cohorts.log`):
+
+| | standard, ten networks | this setting, ten networks |
+|---|---|---|
+| Cosine, hidden, Stimulus | +0.94 to +0.99 (+0.98) | +0.80 to +0.94 (+0.87) |
+| Cosine, hidden, Memory | +0.91 to +1.00 (+0.97) | +0.14 to +0.76 (+0.47) |
+| Cosine, W⊙M, Stimulus | −0.42 to −0.23 (−0.32) | +0.43 to +0.54 (+0.47) |
+| Cosine, W⊙M, Memory | −0.52 to −0.36 (−0.45) | +0.01 to +0.15 (+0.07) |
+| Cosine, M, Stimulus | +0.44 to +0.70 (+0.58) | +0.47 to +0.62 (+0.52) |
+| Cosine, M, Memory | −0.10 to +0.17 (+0.04) | +0.06 to +0.26 (+0.17) |
+| Distance of the two ring centres / ring radius, hidden, Memory | 0.25 to 0.67 (0.43) | 1.35 to 2.47 (1.79) |
+
+- **Hidden activity, Memory period.** Every network of this setting lies
+  below every standard network (highest +0.76, lowest standard +0.91), and
+  its two ring centres are at least 1.35 radii apart where the standard
+  ones are at most 0.67. The size of the drop differs between the
+  networks: +0.57, +0.14, +0.40, +0.76, +0.61, +0.43, +0.50, +0.16, +0.72
+  and +0.37 for seeds 21, 353, 487, 591, 593, 597, 613, 665, 800 and 922.
+  Seeds 353 and 665 are close to orthogonal; seeds 591, 593 and 800 keep
+  most of the shared code. The deleted seeds 7 and 8 gave +0.27 and +0.32
+  ([their record](#fixed-points-of-seeds-7-and-8-deleted-networks)), which
+  read alone suggested a Memory ring that is no longer shared.
+- **Hidden activity, Stimulus period.** Most of the shared code is kept
+  (+0.80 to +0.94), a little below the standard networks.
+- **W⊙M.** In the Stimulus period its cosine is positive in every network
+  of this setting and negative in every standard one. In the Memory period
+  it is near zero here (+0.01 to +0.15) and −0.52 to −0.36 in the standard
+  networks.
+- **M.** The Stimulus period does not differ; in the Memory period the
+  two ranges overlap.
+- **Response period.** The cosine is 0.00 in every network of both
+  settings, in the three representations (the per-run tables of the same
+  log).
+- **The dense solver agrees where it compares the tasks on one input.**
+  Its 64 angles come from one template trial per rule. In seven standard
+  networks and eight of this setting the two templates show the stimulus
+  in the same input channels, and the hidden Memory cosine there is +0.87
+  to +0.99 (median +0.92) against +0.14 to +0.76 (+0.41). In the other
+  five (standard seeds 593, 597 and 800; seeds 593 and 665 of this
+  setting) the two templates use different stimulus modalities; the
+  summary marks them and leaves them out of the dense ranges.
+- **Not controlled.** Seed 21 of this setting is the network saved at a
+  jump of its task loss. The interpolation pass converged at 85 to 88 of
+  the 88 Memory solves and at all Stimulus solves of this setting; the
+  points that did not converge are in the cosines.
+
+#### Fixed points of seeds 7 and 8 (deleted networks)
+
+This part is the record of the two networks trained on 2026-12-14 and
+deleted on 2026-12-19. Every number in it that names seed 7 or seed 8 is
+theirs, from the analyses of 2026-12-15 and 2026-12-16, and can no longer
+be recomputed; "the two networks" and "the new setting" mean these two.
+It is kept for what it found about the solver: started from the end of a
+trial period the dense solve found no fixed point in them, and holding the
+input first does. That became `--fp-settle-ms`, with which
+[the ten networks of the setting](#the-cohort-of-ten-solved-from-settled-states)
+and the ten standard networks were solved. The parts on the ten standard
+networks, the plateau stop and the stability spectrum further down concern
+the solver for every network.
 
 The two runs were copied into `twotasks/` (the three files of a run:
 `savednet_`, `stages_`, `param_`; `training_history_` was added there on
 2026-12-15) and analyzed by the unchanged
 `two_task/two_task_analysis.py --aname <run>` with its default of 500000
 Adam steps; the analysis took 9 h 26 min for seed 7 and 18 h 17 min for
-seed 8. `mpn_fixed_point_comparison.py` prints the numbers below from the
+seed 8. `mpn_fixed_point_comparison.py` printed the numbers below from the
 saved pickles, with the standard network of seed 21
-(`delaygofamily_seed21_reg1e3+hidden200`) beside them.
+(`delaygofamily_seed21_reg1e3+hidden200`) beside them (log
+`mpn_fixed_point_comparison.log`).
 
 **The dense solver does not find the fixed points of these networks.** That
 solver (64 stimulus angles per rule and period, seeded at the end of the
@@ -1680,7 +1751,7 @@ settings were tried by replacing scipy's `eigs` in a scratch script
   values of the 1e-6 solve and not the saved ones, which were solved on an
   A100.
 
-**The two tasks no longer share the Memory ring.** The two tasks' fixed
+**Seeds 7 and 8: the two tasks' Memory rings.** The two tasks' fixed
 points at the same stimulus, each ring centred on its own mean, from the
 interpolation pass (eight directions; MemoryPro input against MemoryAnti
 input), Stimulus / Memory / Response period:
@@ -1694,28 +1765,22 @@ input), Stimulus / Memory / Response period:
 | Ring radius, hidden (MemoryPro) | 1.86 / 0.82 / 1.21 | 0.86 / 0.38 / 0.90 | 1.11 / 0.42 / 0.93 |
 
 In the standard network the two tasks hold a stimulus in the same hidden
-ring during the Memory period (cosine +0.98) and differ in W⊙M (−0.52);
-under the two penalties the Memory rings are close to orthogonal (+0.27 and
-+0.32) and about two ring radii apart, and W⊙M no longer has the opposite
-sign (+0.06 and +0.08). In the Stimulus period the hidden activity keeps
-most of the shared code (+0.77 and +0.85) and W⊙M changes sign (−0.23 in
-the standard network, +0.53 and +0.52 here). The Response period is
-unchanged. The hidden rings of the Stimulus and Memory periods are 0.46 to
-0.60 of the standard size. The two networks of the setting differ by at
-most 0.08 in these cosines.
+ring during the Memory period (cosine +0.98) and differ in W⊙M (−0.52); in
+these two networks the Memory rings were close to orthogonal (+0.27 and
++0.32) and about two ring radii apart, and W⊙M did not have the opposite
+sign (+0.06 and +0.08). The two networks differed by at most 0.08 in these
+cosines, which the ten networks trained since do not confirm: their hidden
+Memory cosine runs from +0.14 to +0.76
+([the cohort](#the-cohort-of-ten-solved-from-settled-states)). The sign of
+W⊙M, the distance of the ring centres and the unchanged Response period
+hold in all ten.
 
-Not known for the two networks of the new setting: the spectra of their
-fixed points (the analysis computed them at the dense solver's candidates
-only; the held states are reached by running the network, so they attract
-the states of a trial) and the same-stimulus cosines above at the held
-states of all 64 angles. Both come with the full analysis under
-`--fp-settle-ms`, which was run on the ten standard networks
-([above](#the-ten-standard-networks-solved-from-settled-states)) and not
-on seeds 7 and 8. The table compares two networks of the new setting with
-one standard network; the other nine standard networks give the same
-cosines within the ranges quoted above, on all 64 angles. The seeds differ
-between the settings. Seed 8's saved network is the one of a jump of its
-task loss (see above).
+The spectra of the two networks' fixed points and their same-stimulus
+cosines at the held states of all 64 angles were not obtained before the
+networks were deleted: the analysis under `--fp-settle-ms` was not run on
+them. The cohort has both. Seed 8's saved network was the one of a jump of
+its task loss (2.5e-4 to 8.7e-4 at the eleven points before the last,
+1.6e-3 at the last).
 
 ## Caveats
 
@@ -1775,7 +1840,7 @@ locations in the paths they print.
 | `mpn_two_task_variant.py` | trainer of the two-task MPN with separate weight and activity coefficients (`--reg`, `--act-reg`), every other setting from `two_task.py`; writes `savednet_{name}.pt`, `stages_{name}.pt` and `param_{name}_param.json` into `twotasks_rnn/`, with the loss and its terms at every monitored point in `training_history_{name}.json`, and prints the accuracy on fresh trials |
 | `run_mpn_variant_cohort.py` | trains and analyzes a cohort of that setting one network after the other: per seed `mpn_two_task_variant.py --tag w1e6a01 --reg 1e-6 --act-reg 0.1`, a copy of the run's files into `twotasks/{name}/`, then `two_task_analysis.py --aname {name} --fp-settle-ms 100000`; default seeds those of the ten standard two-task networks, `--seed S ...` runs those given (one driver per GPU analyzed eight networks at the same time); `--skip-analysis` trains only; a rerun continues after the last finished step (logs `mpn_variant_w1e6a01_seed{N}.log`, `two_task_analysis_mpnw1e6a01_seed{N}_settled.log` and the drivers' `mpn_variant_cohort_driver*.log`) |
 | `mpn_training_history.py` | the format of `training_history_{name}.json` (total loss of the validation batch, its task, activity and weight terms, total loss of the training batch, every 100 batches) and the conversion of the training log of a run trained before the trainer wrote the file (`python two_task_rnn/mpn_training_history.py LOG DIR [DIR ...]`) |
-| `mpn_fixed_point_comparison.py` | prints the fixed points `two_task_analysis.py` saved for MPN runs in `twotasks/`, side by side: the dense solver per probe, the interpolation solver, the two tasks' rings at the same stimulus, the number of distinct points the dense solver's 64 angles end in, the distance of the Context point to the nearest Memory point and the distance between the two solvers' points (logs `mpn_fixed_point_comparison.log`, and `settled_fixed_point_comparison.log` for the ten standard networks; the distance between the solvers is on one input only where their trials share the stimulus modality, which `mpn_settle_check.py` prints) |
+| `mpn_fixed_point_comparison.py` | prints the fixed points `two_task_analysis.py` saved for MPN runs in `twotasks/`, side by side: the dense solver per probe, the interpolation solver, the two tasks' rings at the same stimulus, the number of distinct points the dense solver's 64 angles end in, the distance of the Context point to the nearest Memory point and the distance between the two solvers' points; after the runs a summary of the cosines between the two tasks' rings, one line per run and the lowest, median and highest of the runs of one setting (default runs: seed 21 of the standard setting and of `mpnw1e6a01`; logs `mpn_fixed_point_comparison.log`, `settled_fixed_point_comparison.log` for the ten standard networks and `settled_fixed_point_comparison_cohorts.log` for the ten networks of each of the two settings; the distance between the solvers is on one input only where their trials share the stimulus modality, which `mpn_settle_check.py` prints) |
 | `mpn_settle_check.py` | forward check of the dense solver's starting states: holds each period's input for 100 s from the states saved in `fixed_points_grad_{name}_{rule}.pkl` and prints when they meet the solver's criterion, the ring they end in (radius, distinct states, answer) and their distance to the interpolation pass's points; writes nothing (log `mpn_settle_check.log`). On files solved with `--fp-settle-ms` the saved starting states are already the held ones |
 | `mpn_context_hold.py` | holds the Context input for 100 s from the exemplar trial's state at the end of the Context period (read from `fixed_points_grad_{name}_{rule}.pkl`) and prints, over time, the solver's step and the state's distance from the centre of the Memory fixed points, within their plane and from the Context fixed point, with the synthesized-seed candidate on the ring's axis; writes nothing (log `mpn_context_hold.log`) |
 | `mpn_plateau_replay.py` | replays the solver's plateau rule on the Adam loss histories saved in the dense files of two-task runs and prints where it would have stopped each probe, the share of steps kept and the loss at the stop against the final one; reads files solved with every Adam step, solves and writes nothing, needs no GPU (log `mpn_plateau_replay.log`) |

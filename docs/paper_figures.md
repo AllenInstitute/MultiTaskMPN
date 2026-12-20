@@ -67,7 +67,7 @@ constants set to the seed 7 network the figures differed as follows:
   below). The network's fixed points were those of the interpolation pass
   (`twotask_interp_fixed_points`, `twotask_interp_alpha_fixed_points_2d` and
   `_3d`); see
-  [the fixed points of the two networks](two_task_rnn.md#fixed-points-of-the-two-networks).
+  [the record of the two deleted networks](two_task_rnn.md#fixed-points-of-seeds-7-and-8-deleted-networks).
   In the Response row of the 3D version the 64 candidates formed a vertical
   line: they lay on one point of the x-y plane, and z is the target cos θ of
   each candidate's stimulus, not the network's output. It was not a ring.
@@ -436,19 +436,23 @@ run without that file. Only the runs of
 loss of a run as a figure (`loss_<run>.png`) and at the monitored stages of
 its stages file, not as a curve, so the standard runs (seed 21 and the nine
 others) are skipped. The files of the two runs of 2026-12-14 (seeds 7 and 8
-of `mpnw1e6a01`) were converted from their training logs by
-`two_task_rnn/mpn_training_history.py`; there the task term is the total
-minus the two penalties, at the four digits the log prints. The trainer
-writes the file itself for a run trained after 2026-12-15.
+of `mpnw1e6a01`, deleted on 2026-12-19) were converted from their training
+logs by `two_task_rnn/mpn_training_history.py`; there the task term is the
+total minus the two penalties, at the four digits the log prints. The
+trainer writes the file itself for a run trained after 2026-12-15, as for
+the ten runs of the setting trained on 2026-12-19
+([their numbers](two_task_rnn.md#the-mpn-under-the-two-penalties-of-the-paper-setting-rnn):
+the penalties are the larger part at 49 to 55 of the 60 points).
 
-For seed 7 the two penalties are the larger part of the total at 50 of the
-60 points. The task term is the larger part at batches 100 and 200 and at
+For the deleted seed 7, from which the figure was drawn on 2026-12-15, the
+two penalties were the larger part of the total at 50 of the
+60 points. The task term was the larger part at batches 100 and 200 and at
 eight points of its spikes (600, 1200 and 1300, 2200 and 2300, 3700, 4100
-and 4200; the highest are 8.6e-3 at batch 2200, 8.3e-3 at 600 and 6.1e-3 at
-4100), which the total follows; after the spike of batch 4100 the activity
-penalty rises from 8.9e-4 to 1.2e-3. At batch 6000 the validation loss is
-9.5e-4: activity penalty 6.8e-4, weight penalty 1.3e-4, task term 1.5e-4.
-The weight penalty stays between 1.17e-4 and 1.30e-4.
+and 4200; the highest were 8.6e-3 at batch 2200, 8.3e-3 at 600 and 6.1e-3
+at 4100), which the total followed; after the spike of batch 4100 the
+activity penalty rose from 8.9e-4 to 1.2e-3. At batch 6000 the validation
+loss was 9.5e-4: activity penalty 6.8e-4, weight penalty 1.3e-4, task term
+1.5e-4. The weight penalty stayed between 1.17e-4 and 1.30e-4.
 
 ## Fixed points of the published two-task RNN
 
