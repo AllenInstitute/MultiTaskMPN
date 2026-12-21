@@ -4,7 +4,8 @@ With `settle_ms` the network is run on a probe's held input, starting at the
 recorded end-of-period modulation, and the optimizer starts where that
 arrives. It applies to the probes seeded from a recorded period state only,
 is off by default, and skips Adam where the settled states already meet the
-convergence criterion."""
+convergence criterion. The analysis scripts give the solver the value of the
+run's modulation time constant when they are given none (`resolve_settle_ms`)."""
 
 import ast
 import pickle
@@ -267,34 +268,89 @@ class AdamAfterSettlingTests(unittest.TestCase):
         self.assertEqual(self._adam_settings(residual=1.0), [(7, 1e-8)] * 8)
 
 
-class TwoTaskAnalysisOptionTests(unittest.TestCase):
-    """two_task_analysis.py passes --fp-settle-ms to the solver, off by default
-    (read from the source: importing the script creates its output folders)."""
+class ResolveSettleMsTests(unittest.TestCase):
+    """The settle time of an analysis that is given none follows the network's
+    modulation time constant."""
+
+    def test_a_given_value_is_kept(self):
+        for given in (0.0, 2500, 100000.0):
+            for time_scale in (400, 4000, 1234, None):
+                with self.subTest(given=given, time_scale=time_scale):
+                    self.assertEqual(
+                        grad_fixed_points.resolve_settle_ms(given, time_scale), float(given))
+
+    def test_the_fast_retention_starts_at_the_period_end(self):
+        self.assertEqual(grad_fixed_points.resolve_settle_ms(None, 400), 0.0)
+
+    def test_the_slow_retention_starts_from_settled_states(self):
+        self.assertEqual(grad_fixed_points.resolve_settle_ms(None, 4000), 100000.0)
+        self.assertEqual(grad_fixed_points.resolve_settle_ms(None, 4000.0), 100000.0)
+
+    def test_another_time_constant_needs_a_value(self):
+        for time_scale in (2000, 40000, None, "slow"):
+            with self.subTest(time_scale=time_scale), \
+                    self.assertRaisesRegex(ValueError, "--fp-settle-ms"):
+                grad_fixed_points.resolve_settle_ms(None, time_scale)
+
+
+def _calls(tree, name):
+    """Calls of the function `name` in `tree`, in source order."""
+    return sorted((node for node in ast.walk(tree) if isinstance(node, ast.Call)
+                   and getattr(node.func, "id", "") == name), key=lambda node: node.lineno)
+
+
+class AnalysisOptionTests(unittest.TestCase):
+    """Both analysis scripts pass --fp-settle-ms to the solver; without it they
+    take the value of the run's time constant, before the run's folder is
+    cleared (read from the source: importing two_task_analysis.py creates its
+    output folders)."""
+
+    SCRIPTS = {"two_task": REPO_ROOT / "two_task" / "two_task_analysis.py",
+               "one_task": REPO_ROOT / "one_task" / "one_task_analysis.py"}
 
     @classmethod
     def setUpClass(cls):
-        source = (REPO_ROOT / "two_task" / "two_task_analysis.py").read_text()
-        cls.tree = ast.parse(source)
+        cls.trees = {name: ast.parse(path.read_text()) for name, path in cls.SCRIPTS.items()}
 
-    def test_main_takes_the_option_and_passes_it_on(self):
-        main = next(node for node in self.tree.body
+    def _main(self, name):
+        return next(node for node in self.trees[name].body
                     if isinstance(node, ast.FunctionDef) and node.name == "main")
-        names = [arg.arg for arg in main.args.args]
-        default = main.args.defaults[names.index("fp_settle_ms") - len(names)]
-        self.assertEqual(ast.literal_eval(default), 0.0)
-        solves = [node for node in ast.walk(main) if isinstance(node, ast.Call)
-                  and getattr(node.func, "id", "") == "solve_period_modulation_fixed_points"]
+
+    def test_main_follows_the_run_unless_given_a_value(self):
+        for name in self.SCRIPTS:
+            with self.subTest(script=name):
+                main = self._main(name)
+                names = [arg.arg for arg in main.args.args]
+                default = main.args.defaults[names.index("fp_settle_ms") - len(names)]
+                self.assertIsNone(ast.literal_eval(default))
+                resolved = _calls(main, "resolve_settle_ms")
+                self.assertEqual(len(resolved), 1)
+                self.assertEqual(resolved[0].args[0].id, "fp_settle_ms")
+
+    def test_two_task_main_passes_the_value_on(self):
+        solves = _calls(self._main("two_task"), "solve_period_modulation_fixed_points")
         self.assertEqual(len(solves), 1)
         passed = {keyword.arg: keyword.value for keyword in solves[0].keywords}
         self.assertEqual(passed["settle_ms"].id, "fp_settle_ms")
 
-    def test_command_line_option_is_off_by_default(self):
-        options = [node for node in ast.walk(self.tree) if isinstance(node, ast.Call)
-                   and getattr(node.func, "attr", "") == "add_argument"
-                   and node.args and ast.literal_eval(node.args[0]) == "--fp-settle-ms"]
-        self.assertEqual(len(options), 1)
-        settings = {keyword.arg: keyword.value for keyword in options[0].keywords}
-        self.assertEqual(ast.literal_eval(settings["default"]), 0.0)
+    def test_two_task_value_is_settled_before_the_folder_is_cleared(self):
+        main = self._main("two_task")
+        resolved = _calls(main, "resolve_settle_ms")[0]
+        cleared = _calls(main, "clear_analysis_outputs")
+        self.assertEqual(len(cleared), 1)
+        self.assertLess(resolved.lineno, cleared[0].lineno)
+
+    def test_command_line_option_has_no_fixed_default(self):
+        for name in self.SCRIPTS:
+            with self.subTest(script=name):
+                options = [node for node in ast.walk(self.trees[name])
+                           if isinstance(node, ast.Call)
+                           and getattr(node.func, "attr", "") == "add_argument"
+                           and node.args
+                           and ast.literal_eval(node.args[0]) == "--fp-settle-ms"]
+                self.assertEqual(len(options), 1)
+                settings = {keyword.arg: keyword.value for keyword in options[0].keywords}
+                self.assertIsNone(ast.literal_eval(settings["default"]))
 
 
 if __name__ == "__main__":

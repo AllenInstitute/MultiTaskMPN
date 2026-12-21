@@ -455,6 +455,38 @@ def settle_on_held_input(net, init_M, const_input, n_steps, device=None):
             fpn.relative_residuals(held, current_states=states))
 
 
+# `settle_ms` of an analysis that is given none, by the network's modulation
+# time constant (`m_time_scale`, ms). At 400 ms the state at the end of a trial
+# period is already where the held input takes it, and the solve starts there
+# as it always did; at 4000 ms it is not, and the solve needs the settled start
+# (100 s, within which every state of the two-task networks settles). These
+# are the two time constants the single- and two-task networks are trained
+# with; no other one has been checked.
+SETTLE_MS_BY_M_TIME_SCALE = {400.0: 0.0, 4000.0: 100000.0}
+
+
+def resolve_settle_ms(settle_ms, m_time_scale_ms):
+    """The `settle_ms` an analysis solves a network with.
+
+    settle_ms       : the caller's value (ms of trial time), returned as it
+                      is; None chooses by the network.
+    m_time_scale_ms : the network's modulation time constant in ms
+                      (net_params["ml_params"]["m_time_scale"]).
+
+    Raises ValueError for a time constant SETTLE_MS_BY_M_TIME_SCALE does not
+    list, so that such a network is solved with a value somebody chose."""
+    if settle_ms is not None:
+        return float(settle_ms)
+    try:
+        return SETTLE_MS_BY_M_TIME_SCALE[float(m_time_scale_ms)]
+    except (KeyError, TypeError, ValueError):
+        known = ", ".join(f"{tau:g}" for tau in sorted(SETTLE_MS_BY_M_TIME_SCALE))
+        raise ValueError(
+            f"No default settle time for a modulation time constant of "
+            f"{m_time_scale_ms} ms (known: {known} ms); pass --fp-settle-ms "
+            f"(0 starts the solve at the end of the trial period).") from None
+
+
 def _annotate_ring_distance(results, probe_name, ref_names):
     """Record where a naive-seeded probe's points LANDED, relative to the fixed
     points the trial itself visits under the same input.

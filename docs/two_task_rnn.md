@@ -1322,8 +1322,9 @@ The two runs were copied into `twotasks/` (the three files of a run:
 `savednet_`, `stages_`, `param_`; `training_history_` was added there on
 2026-12-15) and analyzed by the unchanged
 `two_task/two_task_analysis.py --aname <run>` with its default of 500000
-Adam steps; the analysis took 9 h 26 min for seed 7 and 18 h 17 min for
-seed 8. `mpn_fixed_point_comparison.py` printed the numbers below from the
+Adam steps, which then started every solve at the end of the trial period
+(since 2026-12-20 the same command starts from settled states); the
+analysis took 9 h 26 min for seed 7 and 18 h 17 min for seed 8. `mpn_fixed_point_comparison.py` printed the numbers below from the
 saved pickles, with the standard network of seed 21
 (`delaygofamily_seed21_reg1e3+hidden200`) beside them (log
 `mpn_fixed_point_comparison.log`).
@@ -1457,7 +1458,11 @@ ring radii of each other.
 `solve_period_modulation_fixed_points` (`core/grad_fixed_points.py`) takes
 `settle_ms`, 0 by default (the solve as before), and
 `two_task_analysis.py --fp-settle-ms` passes it (`one_task_analysis.py` has
-the same option since 2026-12-20). Each probe seeded from a
+the same option since 2026-12-20). Until 2026-12-20 the option was 0 unless
+given. Since then both scripts take the value of the run's modulation time
+constant when it is not given (`resolve_settle_ms`: 0 at 400 ms, 100000 at
+4000 ms, no analysis without a value at any other), so the commands below
+give the same solve with or without it. Each probe seeded from a
 recorded period state (the four periods and the memory-seed probe) first
 runs the network that long on its held input, and the optimizer starts
 where that arrives. Where every settled state meets the criterion, Adam is

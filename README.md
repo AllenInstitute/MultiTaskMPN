@@ -134,10 +134,11 @@ python multiple_task/synapse_variance_decomposition.py --seed all --feature L21e
 # Single- and two-task (train + analyze)
 python one_task/run_one_task_pipeline.py
 python two_task/run_two_task_pipeline.py
-# Single-task networks with the two-task training settings; their slow
-# retention needs the fixed-point solves started from settled states
+# Single-task networks with the two-task training settings. Both analysis
+# scripts start the fixed-point solves of a network with the slow retention
+# (4000 ms) from settled states; the plateau stop shortens its probe solves
 python one_task/one_task.py --two-task-setting
-python one_task/one_task_analysis.py --aname <run> --fp-settle-ms 100000 --fp-plateau-window 5000
+python one_task/one_task_analysis.py --aname <run> --fp-plateau-window 5000
 
 # Pretraining transfer: train, then analyze the cohort of one feature label
 python pretrain/pretraining.py

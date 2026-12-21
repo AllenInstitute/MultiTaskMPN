@@ -317,16 +317,27 @@ python one_task/one_task_analysis.py --fp-settle-ms 100000 --fp-plateau-window 5
 
 - **Analysis options.** `--fp-settle-ms` and `--fp-plateau-window` were
   added to `one_task_analysis.py` for these runs. They are the solver's
-  `settle_ms` and `plateau_window`, as in `two_task_analysis.py`, and
-  default to 0, which is the solve of the earlier single-task runs. With
+  `settle_ms` and `plateau_window`, as in `two_task_analysis.py`. With
   λ = 0.99 the state at the end of a trial period is far from where the
   held input takes it: the two-task seed 21 had 0 to 43 of 64 strict fixed
   points a period in a solve from the period ends
-  ([above](#the-full-analysis-of-2026-12-17)). The options are not read
-  from the run. An analysis of these runs without them clears the run's
-  folder and solves from the period ends again: `one_task_analysis.py`
-  with no `--aname` analyzes every run in `onetask/`, and
-  `run_one_task_pipeline.py` passes neither option.
+  ([above](#the-full-analysis-of-2026-12-17)).
+- **The settle time follows the run.** A full analysis clears the run's
+  folder and solves again, and the scripts without `--aname` and the two
+  pipeline scripts analyze runs without naming a settle time. So both
+  analysis scripts choose it by the run's modulation time constant when
+  `--fp-settle-ms` is not given (`resolve_settle_ms` in
+  `core/grad_fixed_points.py`): 0 at 400 ms, the solve of the earlier
+  single-task runs, and 100000 at 4000 ms, the solve of these runs and of
+  the two-task runs. A run with another time constant is not analyzed
+  without a value and keeps its folder. Until this change the default was
+  0 in both scripts, and an analysis without the option would have
+  replaced the settled fixed points of the five runs and of the twenty
+  two-task runs with a solve from the period ends. `--fp-plateau-window`
+  still defaults to 0 in `one_task_analysis.py` (5000 in
+  `two_task_analysis.py`): without it the synthesized-seed probes of a
+  single-task run take all 500,000 steps of `--fp-steps`; the probes
+  seeded from the period states never use it.
 - **Training.** In all five the validation accuracy is 1.00 at the first
   monitored point (batch 100) and at the last. One or two of the 60
   monitored points of a run lie below 1.00 (the lowest: 0.61, seed 999 at

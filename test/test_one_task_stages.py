@@ -4,6 +4,7 @@ one_task_analysis.py draws the test trials and recomputes the states
 (core/stage_snapshots.py, core/evaluation_trials.py). Runs saved with the
 states themselves are converted by one_task/migrate_one_task_traces.py."""
 
+import copy
 import os
 import pickle
 import tempfile
@@ -325,13 +326,20 @@ class OneTaskRunTests(unittest.TestCase):
 
     def test_settle_and_plateau_options_reach_the_solver(self):
         """--fp-settle-ms and --fp-plateau-window are the gradient solver's
-        settle_ms and plateau_window, both off unless given."""
+        settle_ms and plateau_window. Without a value the settle time follows
+        the run's modulation time constant (400 ms here: none); the plateau
+        stop is off."""
         with (self.out_dir / f"param_{self.aname}_param.json").open() as f:
             import json
             cfg = json.load(f)
-        for options, expected in (({}, (0.0, 0)),
-                                  ({"fp_settle_ms": 100000.0, "fp_plateau_window": 5000},
-                                   (100000.0, 5000))):
+        self.assertEqual(cfg["net_params"]["ml_params"]["m_time_scale"], 400)
+        slow_cfg = copy.deepcopy(cfg)
+        slow_cfg["net_params"]["ml_params"]["m_time_scale"] = 4000
+        for run_cfg, options, expected in (
+                (cfg, {}, (0.0, 0)),
+                (cfg, {"fp_settle_ms": 100000.0, "fp_plateau_window": 5000}, (100000.0, 5000)),
+                (slow_cfg, {}, (100000.0, 0)),
+                (slow_cfg, {"fp_settle_ms": 0.0}, (0.0, 0))):
             with self.subTest(options=options), \
                     tempfile.TemporaryDirectory(dir=self.root) as folder, \
                     patch.object(self.analysis, "ONETASK_DIR", self.out_dir), \
@@ -339,10 +347,25 @@ class OneTaskRunTests(unittest.TestCase):
                     patch.object(self.analysis, "export_fixed_point_pca"), \
                     patch("builtins.print"):
                 self.analysis.long_period_fixed_points(
-                    self.aname, Path(folder), cfg, self.checkpoint["seed"], **options)
+                    self.aname, Path(folder), run_cfg, self.checkpoint["seed"], **options)
                 solve.assert_called_once()
                 self.assertEqual((solve.call_args.kwargs["settle_ms"],
                                   solve.call_args.kwargs["plateau_window"]), expected)
+
+    def test_a_run_without_a_default_settle_time_keeps_its_folder(self):
+        """A full analysis clears the run's folder first. A run whose time
+        constant has no default settle time stops before that."""
+        before = sorted(p.name for p in self.save_dir.iterdir())
+        self.assertTrue(before)
+        with patch.object(self.analysis, "ONETASK_DIR", self.out_dir), \
+                patch.object(self.analysis, "ONETASK_DATA_DIR", self.data_dir), \
+                patch.object(self.analysis, "resolve_settle_ms",
+                             side_effect=ValueError("no default")) as resolve, \
+                patch("builtins.print"), \
+                self.assertRaisesRegex(ValueError, "no default"):
+            self.analysis.main(self.aname, run_fixed_points=True)
+        resolve.assert_called_once_with(None, 400)
+        self.assertEqual(sorted(p.name for p in self.save_dir.iterdir()), before)
 
 
 if __name__ == "__main__":

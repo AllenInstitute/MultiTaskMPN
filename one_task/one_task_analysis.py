@@ -54,8 +54,10 @@ Usage:
     python one_task_analysis.py                 # every run in ./onetask/
     python one_task_analysis.py --aname <name>  # a specific run
     # a run with the slow retention of the two-task networks (one_task.py
-    # --two-task-setting): solve from settled states, as two_task_analysis.py does
-    python one_task_analysis.py --aname <name> --fp-settle-ms 100000 --fp-plateau-window 5000
+    # --two-task-setting) is solved from settled states without being told
+    # (--fp-settle-ms follows the run's modulation time constant); the plateau
+    # stop keeps its synthesized-seed probes short, as in two_task_analysis.py
+    python one_task_analysis.py --aname <name> --fp-plateau-window 5000
 """
 import re
 import copy
@@ -83,6 +85,7 @@ import evaluation_trials
 import stage_snapshots
 from grad_fixed_points import (
     solve_period_modulation_fixed_points,
+    resolve_settle_ms,
     classify_spectral_radius,
     convergence_from_rel_step,
     convergence_quality_masks,
@@ -153,7 +156,7 @@ def _rebuild_net(net_params):
 
 def long_period_fixed_points(aname, save_dir, cfg, trial_seed,
                              fp_n_seeds=5, fp_steps=500_000,
-                             run_fixed_points=True, fp_settle_ms=0.0,
+                             run_fixed_points=True, fp_settle_ms=None,
                              fp_plateau_window=0):
     """Take the trained single-task network, generate test data with each trial
     period extended in turn (long fixation / stimulus / delay / response), fit a
@@ -164,7 +167,9 @@ def long_period_fixed_points(aname, save_dir, cfg, trial_seed,
     Requires the live checkpoint savednet_{aname}.pt. Every variant draws its
     trials from `trial_seed`, so a rerun shows the same trials.
     `fp_settle_ms` and `fp_plateau_window` are the gradient solver's
-    `settle_ms` and `plateau_window` (see --fp-settle-ms, --fp-plateau-window)."""
+    `settle_ms` and `plateau_window` (see --fp-settle-ms, --fp-plateau-window);
+    `fp_settle_ms=None` follows the run's modulation time constant
+    (grad_fixed_points.resolve_settle_ms)."""
     ckpt_path = ONETASK_DIR / f"savednet_{aname}.pt"
     if not ckpt_path.exists():
         print(f"  [long-fp] checkpoint not found ({ckpt_path}); skipping.")
@@ -355,6 +360,8 @@ def long_period_fixed_points(aname, save_dir, cfg, trial_seed,
     # This gradient solve is the slow part; skip it when run_fixed_points=False.
     if run_fixed_points:
         try:
+            fp_settle_ms = resolve_settle_ms(
+                fp_settle_ms, cfg["net_params"]["ml_params"].get("m_time_scale"))
             fixed_point_path = solve_period_modulation_fixed_points(
                 aname, save_dir, net, cfg, device, layer_index=layer_index, W=W,
                 n_interp=64, n_seeds=fp_n_seeds, steps=fp_steps,
@@ -376,9 +383,10 @@ def long_period_fixed_points(aname, save_dir, cfg, trial_seed,
                 # trajectory passes through. One extra 64-point solve per distinct
                 # input, on the selected template seed only.
                 traj_seed_probes=True, rescue_lbfgs_steps=200,
-                # Both off (0) by default: the period-seeded probes start at
-                # the end of the trial period and every synthesized-seed probe
-                # runs all of fp_steps.
+                # settle_ms: how long each period's input is held before its
+                # solve (0 for a 400 ms network, which starts at the end of
+                # the trial period). plateau_window is off (0) by default:
+                # every synthesized-seed probe runs all of fp_steps.
                 settle_ms=fp_settle_ms, plateau_window=fp_plateau_window)
             export_fixed_point_pca(fixed_point_path)
         except Exception as exc:
@@ -858,7 +866,7 @@ def _stage_traces(net_params, state_dicts, test_input_np):
 
 
 def main(aname, fp_n_seeds=5, fp_steps=500_000, run_fixed_points=True,
-         fp_settle_ms=0.0, fp_plateau_window=0):
+         fp_settle_ms=None, fp_plateau_window=0):
     """Run every analysis for ONE trained single-task run, in the order the
     module docstring lists them.
 
@@ -873,9 +881,10 @@ def main(aname, fp_n_seeds=5, fp_steps=500_000, run_fixed_points=True,
     from an earlier full run survive for paper_plot to read. `fp_n_seeds` is how
     many trial templates that solve tries before keeping the best-converging one;
     `fp_steps` is the maximum Adam iteration count before L-BFGS polishing.
-    `fp_settle_ms` holds each period's input that long before its solve and
-    `fp_plateau_window` stops the synthesized-seed probes on a loss plateau
-    (both 0 = off; see the command-line help).
+    `fp_settle_ms` holds each period's input that long before its solve (None:
+    chosen by the run's modulation time constant, before anything is cleared)
+    and `fp_plateau_window` stops the synthesized-seed probes on a loss
+    plateau (0 = off; see the command-line help).
     """
     param_path = ONETASK_DIR / f"param_{aname}_param.json"
     ckpt_path = ONETASK_DIR / f"savednet_{aname}.pt"
@@ -896,6 +905,14 @@ def main(aname, fp_n_seeds=5, fp_steps=500_000, run_fixed_points=True,
     shift_index = 0 if fixate_off else 1
     color_by = "stim"
     input_layer_add = bool(net_params.get("input_layer_add", False))
+    if run_fixed_points:
+        # Here, not at the solve: a run whose time constant has no default
+        # must stop before its folder is cleared.
+        m_time_scale = net_params["ml_params"].get("m_time_scale")
+        chosen = "given" if fp_settle_ms is not None else "chosen by the time constant"
+        fp_settle_ms = resolve_settle_ms(fp_settle_ms, m_time_scale)
+        print(f"Fixed points: m_time_scale = {m_time_scale} ms, "
+              f"settle {fp_settle_ms:g} ms ({chosen}).")
 
     ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=False)
     seed = ckpt["seed"] if "seed" in ckpt else int(re.search(r"_seed(\d+)", aname).group(1))
@@ -1840,17 +1857,17 @@ if __name__ == "__main__":
                         help="Maximum Adam steps for gradient fixed-point "
                              "optimization (default 500000, matching two-task; "
                              "early stopping still applies).")
-    parser.add_argument("--fp-settle-ms", type=float, default=0.0,
+    parser.add_argument("--fp-settle-ms", type=float, default=None,
                         help="Before each period-seeded dense solve, run the "
                              "network this long (ms of trial time) on the period's "
                              "held input, so the optimizer starts where the "
-                             "end-of-period state settles. Default 0: start at "
-                             "the end of the trial period, which finds the fixed "
-                             "points of a network with the default modulation "
-                             "time constant of 400 ms; a network trained with "
-                             "--two-task-setting (4000 ms) needs it (100000, as "
-                             "in the two-task analysis). The pickle records the "
-                             "value (settle_ms).")
+                             "end-of-period state settles. Default: by the run's "
+                             "modulation time constant, 0 at 400 ms (start at "
+                             "the end of the trial period) and 100000 at 4000 ms "
+                             "(the runs of --two-task-setting, as in the "
+                             "two-task analysis); a run with another time "
+                             "constant is not analyzed without a value. The "
+                             "pickle records the value (settle_ms).")
     parser.add_argument("--fp-plateau-window", type=int, default=0,
                         help="The dense solve's synthesized-seed probes stop Adam "
                              "when the mean loss of the last this many steps is "

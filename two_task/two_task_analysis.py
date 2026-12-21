@@ -79,6 +79,7 @@ import mpn
 import evaluation_trials
 import stage_snapshots
 from grad_fixed_points import (solve_period_modulation_fixed_points,
+                               resolve_settle_ms,
                                 derive_fixed_point_views, _PERIOD_TITLE,
                                 classify_spectral_radius,
                                 convergence_from_rel_step,
@@ -842,7 +843,7 @@ def clear_analysis_outputs(save_dir, aname, stages_name):
 
 
 def main(aname, fp_n_seeds=5, fp_steps=500_000, interp_n_alpha=10,
-         run_fixed_points=True, fp_settle_ms=0.0, fp_plateau_window=5000):
+         run_fixed_points=True, fp_settle_ms=None, fp_plateau_window=5000):
     # two_task.py saves each trial in a self-contained subfolder twotasks/{aname}/.
     run_dir = OUT_DIR / aname
     ckpt_path = run_dir / f"savednet_{aname}.pt"
@@ -863,6 +864,15 @@ def main(aname, fp_n_seeds=5, fp_steps=500_000, interp_n_alpha=10,
     task_params = ckpt["task_params"]
     train_params = ckpt["train_params"]
     hyp_dict = ckpt["hyp_dict"]
+    if run_fixed_points:
+        # fp_settle_ms=None: by the run's modulation time constant. Here, not
+        # at the solve: a run whose time constant has no default must stop
+        # before its folder is cleared.
+        m_time_scale = net_params["ml_params"].get("m_time_scale")
+        chosen = "given" if fp_settle_ms is not None else "chosen by the time constant"
+        fp_settle_ms = resolve_settle_ms(fp_settle_ms, m_time_scale)
+        print(f"Fixed points: m_time_scale = {m_time_scale} ms, "
+              f"settle {fp_settle_ms:g} ms ({chosen}).")
 
     net = _rebuild_net(net_params)
     net.load_state_dict(ckpt["state_dict"])
@@ -2331,9 +2341,10 @@ def main(aname, fp_n_seeds=5, fp_steps=500_000, interp_n_alpha=10,
                     # After seed selection, candidates above the strict residual
                     # cutoff receive an independent 200-step L-BFGS rescue pass.
                     traj_seed_probes=True, rescue_lbfgs_steps=200,
-                    # Off (0) by default: the period-seeded probes start at the
-                    # end of the trial period. --fp-settle-ms leaves the period's
-                    # input on that long first.
+                    # The period's input is left on this long before its solve
+                    # (--fp-settle-ms; by default 100 s for the 4000 ms time
+                    # constant of the two-task networks, 0 starts at the end
+                    # of the trial period).
                     settle_ms=fp_settle_ms,
                     # The synthesized-seed probes stop Adam where its loss has
                     # stopped falling over this many steps instead of running
@@ -2505,14 +2516,16 @@ if __name__ == "__main__":
                              "when the normalized loss reaches 1e-8, and the "
                              "synthesized-seed probes on a loss plateau, see "
                              "--fp-plateau-window).")
-    parser.add_argument("--fp-settle-ms", type=float, default=0.0,
+    parser.add_argument("--fp-settle-ms", type=float, default=None,
                         help="Before each period-seeded dense solve, run the "
                              "network this long (ms of trial time) on the period's "
                              "held input, so the optimizer starts where the "
-                             "end-of-period state settles (e.g. 100000; the "
-                             "modulation time constant is 4000). Default 0: start "
-                             "at the end of the trial period. The pickles record "
-                             "the value (settle_ms).")
+                             "end-of-period state settles. Default: by the run's "
+                             "modulation time constant, 100000 at the 4000 ms of "
+                             "the two-task networks (0 at 400 ms; a run with "
+                             "another time constant is not analyzed without a "
+                             "value). 0 starts at the end of the trial period. "
+                             "The pickles record the value (settle_ms).")
     parser.add_argument("--fp-plateau-window", type=int, default=5000,
                         help="The dense solve's synthesized-seed probes stop Adam "
                              "when the mean loss of the last this many steps is "
