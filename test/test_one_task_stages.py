@@ -323,6 +323,27 @@ class OneTaskRunTests(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in self.out_dir.iterdir() if p.is_file()),
                          self.training_files)
 
+    def test_settle_and_plateau_options_reach_the_solver(self):
+        """--fp-settle-ms and --fp-plateau-window are the gradient solver's
+        settle_ms and plateau_window, both off unless given."""
+        with (self.out_dir / f"param_{self.aname}_param.json").open() as f:
+            import json
+            cfg = json.load(f)
+        for options, expected in (({}, (0.0, 0)),
+                                  ({"fp_settle_ms": 100000.0, "fp_plateau_window": 5000},
+                                   (100000.0, 5000))):
+            with self.subTest(options=options), \
+                    tempfile.TemporaryDirectory(dir=self.root) as folder, \
+                    patch.object(self.analysis, "ONETASK_DIR", self.out_dir), \
+                    patch.object(self.analysis, "solve_period_modulation_fixed_points") as solve, \
+                    patch.object(self.analysis, "export_fixed_point_pca"), \
+                    patch("builtins.print"):
+                self.analysis.long_period_fixed_points(
+                    self.aname, Path(folder), cfg, self.checkpoint["seed"], **options)
+                solve.assert_called_once()
+                self.assertEqual((solve.call_args.kwargs["settle_ms"],
+                                  solve.call_args.kwargs["plateau_window"]), expected)
+
 
 if __name__ == "__main__":
     unittest.main()

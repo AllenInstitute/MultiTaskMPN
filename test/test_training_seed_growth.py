@@ -30,7 +30,8 @@ SCRIPTS = {
     "one_task": {
         "source": ROOT / "one_task" / "one_task.py",
         "functions": ["current_basic_params"] + NAMING,
-        "constants": ["RULESET", "CHOSEN_NETWORK", "ADDON_NAME", "train", "rules_dict", "mpn_depth"],
+        "constants": ["RULESET", "CHOSEN_NETWORK", "ADDON_NAME", "train", "rules_dict", "mpn_depth",
+                      "TWO_TASK_SETTING"],
         "name_regex": r"^delaygo_seed7_L2\de\d\+hidden\d+\+batch\d+\+\w+$",
         "more_stimulus": True, "per_run_directory": False,
     },
@@ -100,6 +101,70 @@ class TrainingSeedGrowthTests(unittest.TestCase):
                 self.assertTrue({5, 9}.isdisjoint(seeds))
                 printed = "\n".join(str(call.args[0]) for call in output.call_args_list if call.args)
                 self.assertIn("completed seeds [5], started but unfinished [9]", printed)
+
+
+class OneTaskTwoTaskSettingTests(unittest.TestCase):
+    """one_task.py --two-task-setting trains a single-task network with the
+    settings of two_task.py and names it apart from the script's own runs."""
+
+    def test_run_name_ends_in_its_own_tag(self):
+        spec = SCRIPTS["one_task"]
+        default = _run_name(spec)
+        tagged = _run_name(spec, two_task_setting=True)
+        self.assertEqual(tagged(7), "delaygo_seed7_L21e3+hidden200+batch128+angle+twotasksetting")
+        self.assertIsNone(selection.seed_pattern(default).fullmatch(tagged(7)))
+        # Not the name of a run of the script's own setting at L2 = 1e-3.
+        self.assertIsNone(selection.seed_pattern(tagged).fullmatch(
+            "delaygo_seed7_L21e3+hidden200+batch128+angle"))
+        both = _run_name(spec, more_stimulus=True, two_task_setting=True)
+        self.assertEqual(both(7), "delaygo_seed7_L21e3+hidden200+batch128+angle"
+                                  "+morestimulus+twotasksetting")
+
+    def test_parameters_are_those_of_two_task(self):
+        builders = ["current_basic_params", "_hyp_dict"]
+        one_task = load_script_namespace(SCRIPTS["one_task"]["source"], builders,
+                                         SCRIPTS["one_task"]["constants"])
+        two_task = load_script_namespace(
+            SCRIPTS["two_task"]["source"], builders,
+            SCRIPTS["two_task"]["constants"] + ["train", "rules_dict", "mpn_depth"])
+        with patch("builtins.print"):
+            task, training, network = one_task["current_basic_params"](
+                one_task["_hyp_dict"](False, two_task_setting=True))
+            task_two, training_two, network_two = two_task["current_basic_params"](
+                two_task["_hyp_dict"](False))
+
+        # The task is the one difference: MemoryPro alone against the pair.
+        self.assertEqual((task.pop("ruleset"), task.pop("rules")), ("delaygo", ["delaygo"]))
+        self.assertEqual((task_two.pop("ruleset"), task_two.pop("rules")),
+                         ("delaygofamily", ["delaygo", "delayanti"]))
+        self.assertEqual(task, task_two)
+        # Keys only one script writes: task_mask is read nowhere, the other two
+        # are written at the network's defaults.
+        self.assertIsNone(training.pop("task_mask"))
+        self.assertEqual(network_two.pop("input_init_type"), "xavier")
+        self.assertEqual(network_two["ml_params"].pop("m_activation"), "linear")
+        self.assertEqual(training, training_two)
+        self.assertEqual(network, network_two)
+
+    def test_default_setting_is_unchanged_by_the_option(self):
+        one_task = load_script_namespace(SCRIPTS["one_task"]["source"],
+                                         ["current_basic_params", "_hyp_dict"],
+                                         SCRIPTS["one_task"]["constants"])
+        with patch("builtins.print"):
+            _, training, network = one_task["current_basic_params"](one_task["_hyp_dict"](False))
+            _, training_two, network_two = one_task["current_basic_params"](
+                one_task["_hyp_dict"](False, two_task_setting=True))
+        setting = one_task["TWO_TASK_SETTING"]
+        changed = {key for key in training if training[key] != training_two[key]}
+        self.assertEqual(changed, set(setting["train_params"]) | {"scheduler"})
+        self.assertEqual({key for key in training["scheduler"]
+                          if training["scheduler"][key] != training_two["scheduler"][key]},
+                         set(setting["scheduler"]))
+        self.assertEqual({key for key in network if network[key] != network_two[key]},
+                         {"ml_params"})
+        self.assertEqual({key for key in network["ml_params"]
+                          if network["ml_params"][key] != network_two["ml_params"][key]},
+                         set(setting["ml_params"]))
 
 
 if __name__ == "__main__":

@@ -19,9 +19,10 @@ W_eff(t) = W + W ⊙ M(t)     (multiplicative)   or   W + M(t)   (additive)
 
 **M** evolves by a Hebbian rule with learning rate η and decay λ (each scalar,
 pre/post-vector, or full matrix). The multi-task, pretraining and flex-task
-scripts learn η; the single- and two-task scripts keep it fixed (the
-single-task network of the paper figures was trained earlier, with η
-learned; see [docs/paper_figures.md](docs/paper_figures.md#training-settings-of-the-single-task-and-two-task-example-networks)).
+scripts learn η; the single- and two-task scripts keep it fixed (two early
+single-task runs were trained with η learned, among them the one the
+single-task paper figures were drawn from until 2026-12-20; see
+[docs/paper_figures.md](docs/paper_figures.md#training-settings-of-the-single-task-and-two-task-example-networks)).
 Every script fixes λ = 1 − Δt/`m_time_scale`, with Δt = 40 ms. The network
 has three weight matrices: `W_initial_linear` (input projection), `mp_layer1.W`
 (plastic weights from the projected input to the hidden layer) and
@@ -31,7 +32,7 @@ has three weight matrices: `W_initial_linear` (input projection), `mp_layer1.W`
 | Experiment | hidden | batch | L2 | `m_time_scale` (λ) |
 |---|---|---|---|---|
 | multi-task (`multiple_task/`) | 300 | 128 | 1e-4 (cohorts from 1e-2 to 1e-5) | 4000 ms (0.99); 400000 ms (`lam0.9999`), 40000 ms (`lam0.999`), 2000 ms (`lam0.98`), 800 ms (`lam0.95`) and 400 ms (`lam0.9`) at L2 = 1e-4 |
-| single-task (`one_task/`) | 200 | 128 | 1e-4 | 400 ms (0.9) |
+| single-task (`one_task/`) | 200 | 128 | 1e-4 | 400 ms (0.9); with `--two-task-setting` the values of the two-task row |
 | two-task (`two_task/`) | 200 | 128 | 1e-3 | 4000 ms (0.99) |
 | pretraining (`pretrain/`) | 200 | 128 | 1e-3 | 400 ms (0.9); historical cohort 4000 ms (0.99) |
 | flex-task (`flex_task/`) | 200 | 128 | 1e-4 | 4000 ms (0.99) |
@@ -95,7 +96,9 @@ setting configured in the script and never overwrite a saved run, so rerun
 one to grow a cohort; the first three take `--n-trials N` to change the count
 and `--seed S [S ...]` to train explicit seeds, while `pretraining.py` reads
 `N_TRIALS` and `SEED_LIST` from its header. `multiple_task.py` also takes
-`--m-time-scale MS` to train another modulation retention.
+`--m-time-scale MS` to train another modulation retention, and
+`one_task.py --two-task-setting` trains the single-task network with the
+training settings of `two_task.py` (runs named `...+twotasksetting`).
 
 ```bash
 # Multi-task: train, then cluster, lesion and score the lesion controls of
@@ -131,6 +134,10 @@ python multiple_task/synapse_variance_decomposition.py --seed all --feature L21e
 # Single- and two-task (train + analyze)
 python one_task/run_one_task_pipeline.py
 python two_task/run_two_task_pipeline.py
+# Single-task networks with the two-task training settings; their slow
+# retention needs the fixed-point solves started from settled states
+python one_task/one_task.py --two-task-setting
+python one_task/one_task_analysis.py --aname <run> --fp-settle-ms 100000 --fp-plateau-window 5000
 
 # Pretraining transfer: train, then analyze the cohort of one feature label
 python pretrain/pretraining.py

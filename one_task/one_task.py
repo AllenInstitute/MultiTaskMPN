@@ -19,7 +19,9 @@ Outputs (under ./onetask/):
 
 `aname` shared identifier:
   {ruleset}_seed{seed}_{addon}{reg_tag}+hidden{hidden}+batch{batch}+{acc_measure}
-  where {reg_tag} encodes reg_lambda, e.g. 1e-4 -> "L21e4".
+  where {reg_tag} encodes reg_lambda, e.g. 1e-4 -> "L21e4". A run trained with
+  --more-stimulus or --two-task-setting ends in "+morestimulus" or
+  "+twotasksetting".
 """
 import gc
 import json
@@ -77,6 +79,17 @@ mpn_depth = 1
 if CHOSEN_NETWORK in ("gru", "vanilla"):
     mpn_depth = 1
 
+# The training settings of two_task.py that differ from this script's, applied
+# by --two-task-setting so a single-task network can be compared with the
+# two-task ones without a difference in retention, regularization or training
+# length (test/test_training_seed_growth.py compares the resulting parameters
+# with two_task.py's).
+TWO_TASK_SETTING = {
+    'train_params': {'reg_lambda': 1e-3, 'n_datasets': 6000, 'valid_n_batch': 60},
+    'scheduler': {'factor': 0.5, 'patience': 10},
+    'ml_params': {'m_time_scale': 4000},
+}
+
 
 def current_basic_params(hyp_dict):
     task_params = {
@@ -133,6 +146,12 @@ def current_basic_params(hyp_dict):
         },
     }
 
+    two_task_setting = bool(hyp_dict.get('two_task_setting'))
+    if two_task_setting:
+        train_params.update(TWO_TASK_SETTING['train_params'])
+        train_params['scheduler'].update(TWO_TASK_SETTING['scheduler'])
+        print(f"two_task_setting: {TWO_TASK_SETTING}")
+
     # A denser ring (64 directions) needs more training data to cover it, so bump
     # n_datasets to at least 10000 for `more_stimulus` runs (keep the configured
     # value if it is already larger).
@@ -176,6 +195,8 @@ def current_basic_params(hyp_dict):
         'leaky': True,
         'alpha': 0.2,
     }
+    if two_task_setting:
+        net_params['ml_params'].update(TWO_TASK_SETTING['ml_params'])
 
     return task_params, train_params, net_params
 
@@ -184,7 +205,7 @@ OUT_DIR = Path("onetask")
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
 
-def _hyp_dict(more_stimulus):
+def _hyp_dict(more_stimulus, two_task_setting=False):
     """The experiment description run_trial trains from."""
     return {
         'task_type': 'multitask',
@@ -194,6 +215,7 @@ def _hyp_dict(more_stimulus):
         'chosen_network': CHOSEN_NETWORK,
         'addon_name': ADDON_NAME,
         'more_stimulus': more_stimulus,
+        'two_task_setting': two_task_setting,
     }
 
 
@@ -202,36 +224,42 @@ def run_name(seed, hyp_dict, train_params, net_params):
     seed, addon, the L2 tag of the multi-task convention (reg_lambda 1e-4 ->
     "L21e4": L2 + mantissa + |exponent|), hidden size, batch count, accuracy
     measure, and "+morestimulus" for the denser 64-direction ring so those
-    runs do not collide with the default 8-direction ones."""
+    runs do not collide with the default 8-direction ones. The L2 tag is the
+    only training setting in the name, so a run of TWO_TASK_SETTING ends in
+    "+twotasksetting": without it the run would be named like one of this
+    script's own setting at L2 = 1e-3."""
     n_hidden = net_params['n_neurons'][1]
     mantissa, exponent = f"{train_params['reg_lambda']:.0e}".split("e")
     reg_tag = f"L2{mantissa}e{abs(int(exponent))}"
     stim_tag = "+morestimulus" if hyp_dict.get('more_stimulus') else ""
+    setting_tag = "+twotasksetting" if hyp_dict.get('two_task_setting') else ""
     return (f"{hyp_dict['ruleset']}_seed{seed}_{hyp_dict['addon_name']}{reg_tag}+"
             f"hidden{n_hidden}+batch{train_params['n_batches']}+{net_params['acc_measure']}"
-            f"{stim_tag}")
+            f"{stim_tag}{setting_tag}")
 
 
-def setting_run_name(more_stimulus=False):
+def setting_run_name(more_stimulus=False, two_task_setting=False):
     """`run_name(seed)` of the configured setting, built the way run_trial
     builds it, for scanning the saved runs."""
-    hyp_dict = _hyp_dict(more_stimulus)
+    hyp_dict = _hyp_dict(more_stimulus, two_task_setting)
     _, train_params, net_params = current_basic_params(hyp_dict)
     return lambda seed: run_name(seed, hyp_dict, train_params, net_params)
 
 
-def run_trial(seed, more_stimulus=False):
+def run_trial(seed, more_stimulus=False, two_task_setting=False):
     """Train one independent network on the chosen single task and save its
     final checkpoint and its snapshot at every monitored training stage. Each
     trial uses its own random seed.
 
     more_stimulus: if True, train on 64 ring directions (a denser ring) instead
-    of the default 8, and tag the run's aname with 'morestimulus'."""
+    of the default 8, and tag the run's aname with 'morestimulus'.
+    two_task_setting: if True, train with TWO_TASK_SETTING and tag the run's
+    aname with 'twotasksetting'."""
     print(f"\n{'='*70}\nTrial seed = {seed}\n{'='*70}")
     np.random.seed(seed)
     torch.manual_seed(seed)
 
-    hyp_dict = _hyp_dict(more_stimulus)
+    hyp_dict = _hyp_dict(more_stimulus, two_task_setting)
 
     task_params, train_params, net_params = current_basic_params(hyp_dict)
 
@@ -341,6 +369,11 @@ if __name__ == "__main__":
                         help="Train on 64 ring directions (a denser ring) "
                              "instead of the default 8; tags the aname with "
                              "'morestimulus'.")
+    parser.add_argument("--two-task-setting", action="store_true",
+                        help="Train with the settings of two_task.py "
+                             "(TWO_TASK_SETTING: modulation time constant 4000 ms, "
+                             "L2 1e-3, 6000 datasets and its learning-rate "
+                             "schedule); tags the aname with 'twotasksetting'.")
     parser.add_argument("--n-trials", type=int, default=N_TRIALS,
                         help=f"number of new seeds to draw (default {N_TRIALS})")
     parser.add_argument("--seed", "--seeds", type=int, nargs="+", default=SEED_LIST,
@@ -349,14 +382,16 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     seeds = choose_seeds(args.n_trials, args.seed, OUT_DIR,
-                         setting_run_name(args.more_stimulus))
+                         setting_run_name(args.more_stimulus, args.two_task_setting))
 
     print(f"Running {len(seeds)} independent trials: seeds={seeds}"
-          f"{' (more_stimulus: 64 ring dirs)' if args.more_stimulus else ''}")
+          f"{' (more_stimulus: 64 ring dirs)' if args.more_stimulus else ''}"
+          f"{' (two_task_setting)' if args.two_task_setting else ''}")
     anames = []
     for seed in seeds:
         try:
-            anames.append(run_trial(seed, more_stimulus=args.more_stimulus))
+            anames.append(run_trial(seed, more_stimulus=args.more_stimulus,
+                                    two_task_setting=args.two_task_setting))
         except Exception as exc:
             print(f"Trial seed={seed} FAILED: {exc}")
             import traceback

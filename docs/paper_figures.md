@@ -6,25 +6,36 @@ Figure 1 is covered in [docs/biology.md](biology.md).
 
 ## Figure 2: the single-task MPN on MemoryPro
 
-Run: `ONETASK_ANAME = delaygo_seed395_hidden200+batch128+angle` (200 hidden
-units, λ = 0.9 from `m_time_scale = 400` ms, L2 = 1e-4, η **trained**, final
-value 1.21), trained on `delaygo` (MemoryPro) alone by
-`one_task/one_task.py`; every cache below is written by
-`one_task/one_task_analysis.py` into `onetask/<run>/` and drawn by
-`python figures/paper_plot.py one_task`. Its settings differ from the
-two-task example network's and from the current single-task script's; see
-[Training settings of the single-task and two-task example networks](#training-settings-of-the-single-task-and-two-task-example-networks).
+Run: `ONETASK_ANAME = delaygo_seed952_L21e3+hidden200+batch128+angle+twotasksetting`
+(200 hidden units, λ = 0.99 from `m_time_scale = 4000` ms, L2 = 1e-3, η
+fixed at 1.0), trained on `delaygo` (MemoryPro) alone by
+`one_task/one_task.py --two-task-setting`; every cache below is written by
+`one_task/one_task_analysis.py --fp-settle-ms 100000 --fp-plateau-window 5000`
+into `onetask/<run>/` and drawn by `python figures/paper_plot.py one_task`.
+Its training settings are those of the two-task example network. Until
+2026-12-20 the constant named `delaygo_seed395_hidden200+batch128+angle`
+(λ = 0.9, L2 = 1e-4, η trained), which the composed figure was assembled
+from; see
+[Training settings of the single-task and two-task example networks](#training-settings-of-the-single-task-and-two-task-example-networks)
+for the two networks and
+[the change of 2026-12-20](#the-single-task-paper-figures-since-2026-12-20)
+for how seed 952 was chosen and what differs in its figures. The run's
+example trial has Context to 600 ms, Stimulus to 2120 ms, Memory to 3280 ms
+and Response to 3840 ms.
 
 | Panel | Figure(s) | Cache | Notes |
 |---|---|---|---|
 | a | `onetask_example_trial` (`_input.png`, `_output.png`) | example-trial pickle | Inputs: fixation, modality 1 cos/sin, modality 2 cos/sin, rule cues; outputs: fixation and response cos θ / sin θ with their targets. The network drawing between them is hand-drawn. |
-| b | `onetask_modulation_snapshot_single` (`onetask_emodulation_snapshot_single.png`, `onetask_hidden_snapshot_single.png`, each with a `_cbar.png`) | `modulation_snapshot_<run>.pkl` | Stimulus 1 at the middle of the response period (`t_mid_resp`): the effective modulation W ⊙ M (hidden × input) and the hidden-state vector, each on a symmetric scale clipped at the 99th percentile of its own values (W ⊙ M: ±0.091; hidden: ±0.77). The raw M of the same step saturates at the bound ±1, so a ±0.77 bar belongs to the hidden strip, not to the matrix. |
+| b | `onetask_modulation_snapshot_single` (`onetask_emodulation_snapshot_single.png`, `onetask_hidden_snapshot_single.png`, each with a `_cbar.png`) | `modulation_snapshot_<run>.pkl` | Stimulus 1 at the middle of the response period (`t_mid_resp`): the effective modulation W ⊙ M (hidden × input) and the hidden-state vector, each on a symmetric scale clipped at the 99th percentile of its own values (W ⊙ M: ±0.065; hidden: ±0.65). The raw M of the same step has 7% of its entries at the bound ±1, so its own scale is ±1; a ±0.65 bar belongs to the hidden strip, not to the matrix. |
 | c | `onetask_d_combine` (left) and `onetask_pc_cumvar` (right) | `d_combine_<run>.pkl` (`cross_period_dimensionality`) | Left: for each pair of periods, the fraction of the "Test" period's variance captured by the top two PCs fitted on the "Fit" period (`top_k = 2` in the pickle; exact SVD of the period's states, no centering), for hidden activity and W ⊙ M. Right: each period's own cumulative variance curve over 1–11 PCs, period colors as in the trial bar. |
-| e–h | `onetask_grad_fixed_points_3d` (`_hidden.png`, top row; `_emodulation.png`, bottom row) | `fixed_points_grad_<run>.pkl` (+ `.pca.npz` sidecar) | Fixed points M* = F(M*; x) solved by gradient descent (`core/grad_fixed_points.py`) under each period's constant input for 64 stimulus angles, drawn as hidden(M*) and W ⊙ M*. x–y: the two-PC basis fitted on the memory-period ("longdelay") fixed points; z: the target cos-output of the point's stimulus (0 outside Response). Points colored by stimulus; grey points carry no stimulus identity: the Context panel's own solve (one point, all seeds alike) plus its memory-seeded ring and naive-seeded probes, the Memory panel's fixation-trajectory and naive probes (`_GRAD_FP_3D_OVERLAY_PROBES`). Black path: the recorded within-period trajectory of stimulus 0, from the state the trial is in when the period begins (×, the last recorded frame of the previous period; the first panel starts at its own first frame) to this period's fixed point (arrowhead); a figure drawn before 2026-12-17 starts the path at the previous period's fixed point. Dashed ring: strict fixed points joined in stimulus order. Every candidate is drawn solid (`ONETASK_GRAD_FP_3D_SOLID_CANDIDATES = True`, as in the two-task 3D figures); convergence is reported by `onetask_interp_fixed_points` (residual per angle) and `onetask_fixed_point_classification`. In this run all context, memory and response candidates and the memory-seeded ring are strict fixed points (leak-normalized residual ≤ 0.01), 20 of the 64 stimulus-period candidates are approximate (0.011–0.043) and the random-seeded probes do not converge (0.11). The hidden row's x–y content is rotated 90° (`_rotate_hidden_3d_content`). |
+| e–h | `onetask_grad_fixed_points_3d` (`_hidden.png`, top row; `_emodulation.png`, bottom row) | `fixed_points_grad_<run>.pkl` (+ `.pca.npz` sidecar) | Fixed points M* = F(M*; x) solved by gradient descent (`core/grad_fixed_points.py`) under each period's constant input for 64 stimulus angles, drawn as hidden(M*) and W ⊙ M*. x–y: the two-PC basis fitted on the memory-period ("longdelay") fixed points; z: the target cos-output of the point's stimulus (0 outside Response). Points colored by stimulus; grey points carry no stimulus identity: the Context panel's own solve (one point, all seeds alike) plus its memory-seeded ring and its trajectory- and naive-seeded probes, the Memory panel's fixation-trajectory and naive probes and the Response panel's own trajectory- and naive-seeded probes (`_GRAD_FP_3D_OVERLAY_PROBES`). Black path: the recorded within-period trajectory of stimulus 0, from the state the trial is in when the period begins (×, the last recorded frame of the previous period; the first panel starts at its own first frame) to this period's fixed point (arrowhead); a figure drawn before 2026-12-17 starts the path at the previous period's fixed point. Dashed ring: strict fixed points joined in stimulus order. Every candidate is drawn solid (`ONETASK_GRAD_FP_3D_SOLID_CANDIDATES = True`, as in the two-task 3D figures); convergence is reported by `onetask_interp_fixed_points` (residual per angle) and `onetask_fixed_point_classification`. In this run every candidate of the four periods and of the memory-seeded ring is a strict fixed point (leak-normalized residual at most 2e-7; the solve starts from settled states), and the trajectory- and naive-seeded probes do not converge (residual 0.04 to 0.66; one Response trajectory-seeded candidate of 64 does, to an unstable point). The 64 angles end in 64 distinct Stimulus points, 19 Memory points and 14 Response points, so the Memory panel shows 19 points and the Response panel 14 vertical columns: the candidates of a column share x–y and differ in z, which is the target of each candidate's stimulus, not the network's output. The hidden row's x–y content is rotated 90° (`_rotate_hidden_3d_content`). |
 | color wheel | `onetask_stimulus_colorwheel` | none | The stimulus-direction colors (`stim_color`). |
-| i | `onetask_show` | `show_<run>.pkl` (`plot_trajectory_by_index`) | Stimuli 5 and 2. Each trace is the cos-output readout row applied to the modulated layer's linear response to one input component, `y_cos · (W + W ⊙ M(t)) · W_input x_component(t)`: the fixation input (grey), the rule input plus the layer bias (orange) and their sum (blue). The drawing of the two input pathways is hand-drawn. |
+| i | `onetask_show` | `show_<run>.pkl` (`plot_trajectory_by_index`) | Stimuli 5 and 2. Each trace is the cos-output readout row applied to the modulated layer's linear response to one input component, `y_cos · (W + W ⊙ M(t)) · W_input x_component(t)`: the fixation input (grey), the rule input plus the layer bias (orange) and their sum (blue). In this run the sum stays between +0.03 and +0.10 until the response period and is −0.79 (stimulus 5) and +1.16 (stimulus 2) in it. The drawing of the two input pathways is hand-drawn. |
 
-Composition notes: the composed figure has no panel d. Its fixed-point
+Composition notes: the composed figure has no panel d. It was assembled from
+the renders of seed 395, so its panels are not the ones `paper_plot.py`
+draws now (seed 952; the run-specific numbers in the table above are those
+of seed 952). Its fixed-point
 panels were rendered before `_period_display` mapped the pickles' "Delay"
 period to "Memory"; the current figures title that period "Memory" and label
 the basis "Memory PC", matching the trial bars and
@@ -32,12 +43,19 @@ the basis "Memory PC", matching the trial bars and
 
 ## Training settings of the single-task and two-task example networks
 
-The single-task figures (`ONETASK_ANAME`, seed 395) and the two-task figures
-of the standard setting (`delaygofamily_seed21_reg1e3+hidden200`) are drawn
-from networks of one architecture trained with different settings. The
-values below were read on 2026-12-12 from the two checkpoints
-(`savednet_<run>.pt`: `net_params`, `train_params`, `state_dict`) and their
-parameter files.
+Until 2026-12-20 the single-task figures were drawn from seed 395
+(`delaygo_seed395_hidden200+batch128+angle`), a network of the two-task
+example network's architecture (`delaygofamily_seed21_reg1e3+hidden200`)
+trained with different settings; the composed Figure 2 comes from it. The
+table below compares those two networks; its values were read on 2026-12-12
+from the two checkpoints (`savednet_<run>.pt`: `net_params`, `train_params`,
+`state_dict`) and their parameter files. Since 2026-12-20 `ONETASK_ANAME`
+names seed 952 of the
+[single-task networks with the two-task settings](#single-task-networks-with-the-two-task-settings),
+whose settings are those of the table's two-task column (its parameter file
+gives `m_time_scale` = 4000 ms, L2 = 1e-3, 6000 datasets and 60 validation
+batches, its checkpoint η = 1.0 and λ = 0.99), so the two example networks
+now differ in the trained tasks and the seed only.
 
 **Which network `paper_plot.py` draws now.** `TWOTASK_ANAME` and
 `TWOTASK_ATTRACTOR_ANAME` name the standard network
@@ -107,32 +125,37 @@ no input noise (`sigma_x` = 0), Δt = 40 ms.
   777 were trained (2026-06-04) and has set it to `False` since commit
   `531a665` (2026-06-19); every later single-task run has η fixed at 1.0. The
   README's statement that the single-task script keeps η fixed describes the
-  current script, not the network the single-task figures are drawn from: a
-  Methods text for Figure 2 has to say that η was learned, or the figures
-  have to be redrawn from a fixed-η run.
+  current script, not seed 395: a Methods text for a Figure 2 built from
+  seed 395 has to say that η was learned. The figures are drawn from a
+  fixed-η run since 2026-12-20 (seed 952).
 - **Comparing the two.** Figures that exist for both networks (for example
   `onetask_d_combine` and `twotask_d_combine`, both the top two PCs without
-  centering) differ in λ, L2 and η as well as in the number of tasks, so a
-  difference between them cannot be attributed to the second task alone.
+  centering) differed in λ, L2 and η as well as in the number of tasks while
+  the single-task ones came from seed 395, so a difference between them
+  could not be attributed to the second task alone. Five single-task
+  networks trained with the two-task column's settings exist since
+  2026-12-20 ([below](#single-task-networks-with-the-two-task-settings)),
+  and the single-task figures are drawn from one of them, seed 952.
 
-Saved single-task runs (`onetask/`; all 200 hidden units, λ = 0.9; the date
-is that of the parameter file):
+Saved single-task runs (`onetask/`; all 200 hidden units; λ = 0.9 except in
+the last row, where it is 0.99; the date is that of the parameter file):
 
 | Runs | Date | η | L2 | `n_datasets` | Analysis |
 |---|---|---|---|---|---|
-| seed 395 (no L2 tag) | 2026-06-04 | trained, 1.207 | 1e-4 | 3000 | complete; the paper figures |
+| seed 395 (no L2 tag) | 2026-06-04 | trained, 1.207 | 1e-4 | 3000 | complete; the paper figures until 2026-12-20 |
 | seed 777 (no L2 tag) | 2026-06-04 | trained, 1.185 | 1e-4 | 3000 | folder without the cross-period PCA cache |
 | seed 865 (no L2 tag) | 2026-07-14 | fixed, 1.0 | 1e-4 | 500 | folder without the cross-period PCA cache |
 | seeds 114, 153, 429 (`L21e3`) | 2026-07-15 to 16 | fixed, 1.0 | 1e-3 | 5000 | folders without the cross-period PCA cache |
 | seeds 501, 569, 719 (`L21e2`) | 2026-07-15 to 16 | fixed, 1.0 | 1e-2 | 5000 | folders without the cross-period PCA cache |
 | seeds 458, 825, 985 (`L21e4`, `+morestimulus`) | 2026-07-21 to 22 | fixed, 1.0 | 1e-4 | 10000 | none |
+| seeds 174, 181, 952, 974, 999 (`L21e3`, `+twotasksetting`) | 2026-12-20 | fixed, 1.0 | 1e-3 | 6000 | complete, fixed points solved from settled states; seed 952: the paper figures |
 
 The three runs without an L2 tag are therefore not one cohort: only seed 777
 shares seed 395's settings, and seed 865 has a fixed η and a sixth of the
 training. No fixed-η run with seed 395's L2 and training length exists.
 
-All twelve were trained when `one_task.py` still wrote the recorded states
-(`param_<run>_result.npz`, 2 to 3 GB each).
+The twelve runs of the first six rows were trained when `one_task.py` still
+wrote the recorded states (`param_<run>_result.npz`, 2 to 3 GB each).
 `one_task/migrate_one_task_traces.py` rebuilt the network of each monitored
 stage from them (`stages_<run>.pt`, 76 MB for the twelve), which is what
 `one_task_analysis.py` reads now; the rebuilt networks reproduce the recorded
@@ -251,7 +274,8 @@ For seed 21:
   [the record of the ten networks](two_task_rnn.md#the-ten-standard-networks-solved-from-settled-states)).
   The six figures and the two of the published network
   (`twotask_driscoll_fixed_points`, `_3d`) were redrawn with `--only`; the
-  one-task figures of the same renderers follow at their next redraw.
+  one-task figures of the same renderers were redrawn on 2026-12-20, from
+  seed 952.
 - **Interpolation pass.** `interp_fixed_points_*` was solved again and
   reproduces the solve of 2026-09-20: the same count of strict fixed points
   at every mixture and period, the points within 0.003 ring radii (Context:
@@ -267,6 +291,109 @@ For seed 21:
   redraw are those of the table below.
 - **Files removed.** The `m_pca_attractor_cycle_*` and `m_pca_ring_ALL_*`
   files of 2026-09-20 (copies in `twotasks_rnn/dense_unsettled/`).
+
+### Single-task networks with the two-task settings
+
+`one_task.py --two-task-setting` trains the single-task network (MemoryPro
+alone) with the training settings of the two-task column of the table
+above: λ = 0.99 (`m_time_scale` = 4000 ms), L2 = 1e-3, 6000 datasets, the
+learning-rate schedule with factor 0.5 and patience 10, and 60 validation
+batches. η is fixed at 1.0 in both scripts. A test
+(`test/test_training_seed_growth.py`) compares the parameters the option
+gives with those of `two_task.py`: they are equal but for the rule. The L2
+tag is the only training setting in a single-task run name, so these runs
+end in `+twotasksetting` and are not counted with seeds 114, 153 and 429
+(`L21e3`, λ = 0.9).
+
+Five networks were trained and analyzed on 2026-12-20 (seeds 174, 181, 952,
+974 and 999, drawn at random; one GPU job per network, logs in
+`log/one_task_two_task_setting/seed<S>.log`):
+
+```bash
+python one_task/one_task.py --two-task-setting --seed <S>
+python one_task/one_task_analysis.py --fp-settle-ms 100000 --fp-plateau-window 5000 \
+    --aname delaygo_seed<S>_L21e3+hidden200+batch128+angle+twotasksetting
+```
+
+- **Analysis options.** `--fp-settle-ms` and `--fp-plateau-window` were
+  added to `one_task_analysis.py` for these runs. They are the solver's
+  `settle_ms` and `plateau_window`, as in `two_task_analysis.py`, and
+  default to 0, which is the solve of the earlier single-task runs. With
+  λ = 0.99 the state at the end of a trial period is far from where the
+  held input takes it: the two-task seed 21 had 0 to 43 of 64 strict fixed
+  points a period in a solve from the period ends
+  ([above](#the-full-analysis-of-2026-12-17)). The options are not read
+  from the run. An analysis of these runs without them clears the run's
+  folder and solves from the period ends again: `one_task_analysis.py`
+  with no `--aname` analyzes every run in `onetask/`, and
+  `run_one_task_pipeline.py` passes neither option.
+- **Training.** In all five the validation accuracy is 1.00 at the first
+  monitored point (batch 100) and at the last. One or two of the 60
+  monitored points of a run lie below 1.00 (the lowest: 0.61, seed 999 at
+  batch 3300). The validation loss at the last point is 6.4e-3 to 9.4e-3.
+- **Fixed points.** Every period of every network has 64 of 64 strict fixed
+  points, all of them stable, and so does the memory-seed probe of the
+  Context input. The held input brings all 64 states to the criterion before
+  the optimizer starts.
+- **Discrete Memory and Response points.** The 64 angles end in 64 distinct
+  points with the stimulus on, in 11 to 19 points in the Memory period and
+  in 8 to 14 in the Response period (neighbours around the ring within 0.01
+  ring radii count as one point, `distinct_points` of
+  `two_task_rnn/mpn_fixed_point_comparison.py`). The ten two-task networks
+  of the same settings have 13 to 23 and 8 to 16
+  ([docs/two_task_rnn.md](two_task_rnn.md#the-ten-standard-networks-solved-from-settled-states)).
+  Seed 395 has 41 and 20, but in a solve from the period ends (44 of its 64
+  Stimulus candidates are strict fixed points), so that count is not
+  comparable.
+- **Synthesized-seed probes.** As in the two-task networks, few of their
+  candidates are fixed points: 0 to 7 of 64 a probe, all unstable.
+- **Timing.** Training took 20 min on an L40S and 40 to 41 min on an RTX
+  8000, the analysis 13 min and 19 to 21 min (8 CPUs each).
+
+#### The single-task paper figures since 2026-12-20
+
+`ONETASK_ANAME` names seed 952 of these five since 2026-12-20, so
+`python figures/paper_plot.py one_task` draws the single-task figures from a
+network with the training settings of the two-task example network. For a
+later review:
+
+- **How seed 952 was chosen.** The single-task figures were rendered for
+  each of the five networks
+  (`log/one_task_two_task_setting/figure_check/seed<S>/`) and looked at. It
+  is a pick for legibility, not a typical run: seed 952 has the most
+  distinct fixed points to draw, spread around the whole ring in the hidden
+  and in the W ⊙ M plane.
+
+  | Seed | Memory points | Response points | Example trial: Stimulus, Memory, Response start (ms) | Sum of the two components of `onetask_show` before the response |
+  |---|---|---|---|---|
+  | 174 | 11 | 8 | 520, 1560, 2920 | −0.11 to +0.04 |
+  | 181 | 19 | 9 | 440, 680, 1480 | −0.03 to +0.03 |
+  | 952 | 19 | 14 | 600, 2120, 3280 | +0.03 to +0.10 |
+  | 974 | 12 | 10 | 320, 1360, 1720 | −0.02 to +0.03 |
+  | 999 | 17 | 12 | 560, 1720, 2800 | −0.01 to +0.02 |
+
+  The price is in `onetask_show`: the sum of the fixation and the rule
+  component sits slightly above zero until the response period, where seeds
+  181, 974 and 999 hold it within 0.03 of zero. The test trials of a run are
+  drawn from its task seed, so the period lengths of the example trial
+  differ between the runs.
+- **Fixed-point figures against those of seed 395.** Every candidate of the
+  four periods is a strict fixed point (seed 395: 44 of the 64 Stimulus
+  candidates), and the Memory and Response panels show 19 and 14 distinct
+  points where seed 395 had 41 and 20 in its solve from the period ends. In
+  the Response panel of the 3D figures the candidates of one point form a
+  vertical column (row e–h of the
+  [panel table](#figure-2-the-single-task-mpn-on-memorypro)).
+- **Stability figure.** `onetask_fixed_point_stability` draws strict fixed
+  points only, so its panels of the trajectory- and naive-seeded probes are
+  empty but for the one Response trajectory-seeded point.
+- **RNN control.** The mode run skipped `onetask_rnn_fixed_points_3d`: the
+  fixed-point pickle of the single-task RNN had no PCA sidecar. The sidecar
+  was written with `python core/fixed_point_pca.py <pickle>`, which leaves
+  the pickle unchanged, and the figure drawn with `--only`.
+- **Folder.** A mode run clears `paper_plot/`, so the 38 two-task figures of
+  seed 21 that were in it are gone; `python figures/paper_plot.py two_task`
+  draws them again. The folder holds the 32 single-task figures.
 
 ## The cross-period variance across the two-task runs (`twotask_d_combine_seeds`)
 

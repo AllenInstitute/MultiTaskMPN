@@ -53,6 +53,9 @@ seeds) are written to ./onetask_data/ and re-plotted if multiple runs exist.
 Usage:
     python one_task_analysis.py                 # every run in ./onetask/
     python one_task_analysis.py --aname <name>  # a specific run
+    # a run with the slow retention of the two-task networks (one_task.py
+    # --two-task-setting): solve from settled states, as two_task_analysis.py does
+    python one_task_analysis.py --aname <name> --fp-settle-ms 100000 --fp-plateau-window 5000
 """
 import re
 import copy
@@ -150,7 +153,8 @@ def _rebuild_net(net_params):
 
 def long_period_fixed_points(aname, save_dir, cfg, trial_seed,
                              fp_n_seeds=5, fp_steps=500_000,
-                             run_fixed_points=True):
+                             run_fixed_points=True, fp_settle_ms=0.0,
+                             fp_plateau_window=0):
     """Take the trained single-task network, generate test data with each trial
     period extended in turn (long fixation / stimulus / delay / response), fit a
     top-2 PCA on the pooled DELAY-period states, and scatter each variant's
@@ -158,7 +162,9 @@ def long_period_fixed_points(aname, save_dir, cfg, trial_seed,
     attractor analysis. Done for THREE representations — the hidden state, the
     raw modulation M, and the effective modulation W ⊙ M — one figure each.
     Requires the live checkpoint savednet_{aname}.pt. Every variant draws its
-    trials from `trial_seed`, so a rerun shows the same trials."""
+    trials from `trial_seed`, so a rerun shows the same trials.
+    `fp_settle_ms` and `fp_plateau_window` are the gradient solver's
+    `settle_ms` and `plateau_window` (see --fp-settle-ms, --fp-plateau-window)."""
     ckpt_path = ONETASK_DIR / f"savednet_{aname}.pt"
     if not ckpt_path.exists():
         print(f"  [long-fp] checkpoint not found ({ckpt_path}); skipping.")
@@ -369,7 +375,11 @@ def long_period_fixed_points(aname, save_dir, cfg, trial_seed,
                 # — and it is the only probe that can reach a fixed point no
                 # trajectory passes through. One extra 64-point solve per distinct
                 # input, on the selected template seed only.
-                traj_seed_probes=True, rescue_lbfgs_steps=200)
+                traj_seed_probes=True, rescue_lbfgs_steps=200,
+                # Both off (0) by default: the period-seeded probes start at
+                # the end of the trial period and every synthesized-seed probe
+                # runs all of fp_steps.
+                settle_ms=fp_settle_ms, plateau_window=fp_plateau_window)
             export_fixed_point_pca(fixed_point_path)
         except Exception as exc:
             print(f"  [grad-fp] failed: {exc}")
@@ -847,7 +857,8 @@ def _stage_traces(net_params, state_dicts, test_input_np):
             np.stack(Winput) if Winput else np.array([]), net_out)
 
 
-def main(aname, fp_n_seeds=5, fp_steps=500_000, run_fixed_points=True):
+def main(aname, fp_n_seeds=5, fp_steps=500_000, run_fixed_points=True,
+         fp_settle_ms=0.0, fp_plateau_window=0):
     """Run every analysis for ONE trained single-task run, in the order the
     module docstring lists them.
 
@@ -862,6 +873,9 @@ def main(aname, fp_n_seeds=5, fp_steps=500_000, run_fixed_points=True):
     from an earlier full run survive for paper_plot to read. `fp_n_seeds` is how
     many trial templates that solve tries before keeping the best-converging one;
     `fp_steps` is the maximum Adam iteration count before L-BFGS polishing.
+    `fp_settle_ms` holds each period's input that long before its solve and
+    `fp_plateau_window` stops the synthesized-seed probes on a loss plateau
+    (both 0 = off; see the command-line help).
     """
     param_path = ONETASK_DIR / f"param_{aname}_param.json"
     ckpt_path = ONETASK_DIR / f"savednet_{aname}.pt"
@@ -1700,7 +1714,9 @@ def main(aname, fp_n_seeds=5, fp_steps=500_000, run_fixed_points=True):
         long_period_fixed_points(aname, save_dir, cfg, seed,
                                  fp_n_seeds=fp_n_seeds,
                                  fp_steps=fp_steps,
-                                 run_fixed_points=run_fixed_points)
+                                 run_fixed_points=run_fixed_points,
+                                 fp_settle_ms=fp_settle_ms,
+                                 fp_plateau_window=fp_plateau_window)
     except Exception as exc:
         print(f"  [long-fp] failed: {exc}")
         import traceback
@@ -1824,6 +1840,24 @@ if __name__ == "__main__":
                         help="Maximum Adam steps for gradient fixed-point "
                              "optimization (default 500000, matching two-task; "
                              "early stopping still applies).")
+    parser.add_argument("--fp-settle-ms", type=float, default=0.0,
+                        help="Before each period-seeded dense solve, run the "
+                             "network this long (ms of trial time) on the period's "
+                             "held input, so the optimizer starts where the "
+                             "end-of-period state settles. Default 0: start at "
+                             "the end of the trial period, which finds the fixed "
+                             "points of a network with the default modulation "
+                             "time constant of 400 ms; a network trained with "
+                             "--two-task-setting (4000 ms) needs it (100000, as "
+                             "in the two-task analysis). The pickle records the "
+                             "value (settle_ms).")
+    parser.add_argument("--fp-plateau-window", type=int, default=0,
+                        help="The dense solve's synthesized-seed probes stop Adam "
+                             "when the mean loss of the last this many steps is "
+                             "not more than 1e-4 below the mean of the window "
+                             "before. Default 0: every probe runs to --fp-steps; "
+                             "the two-task analysis uses 5000. The pickle records "
+                             "the value (plateau_window).")
     parser.add_argument("--no-fixed-points", dest="run_fixed_points",
                         action="store_false",
                         help="Skip the time-consuming gradient fixed-point solver "
@@ -1843,7 +1877,9 @@ if __name__ == "__main__":
         try:
             main(a, fp_n_seeds=args.fp_n_seeds,
                  fp_steps=args.fp_steps,
-                 run_fixed_points=args.run_fixed_points)
+                 run_fixed_points=args.run_fixed_points,
+                 fp_settle_ms=args.fp_settle_ms,
+                 fp_plateau_window=args.fp_plateau_window)
         except Exception as exc:
             print(f"  FAILED {a}: {exc}")
             import traceback

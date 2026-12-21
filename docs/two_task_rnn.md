@@ -1456,7 +1456,8 @@ ring radii of each other.
 **The dense solver can start from the held states.**
 `solve_period_modulation_fixed_points` (`core/grad_fixed_points.py`) takes
 `settle_ms`, 0 by default (the solve as before), and
-`two_task_analysis.py --fp-settle-ms` passes it. Each probe seeded from a
+`two_task_analysis.py --fp-settle-ms` passes it (`one_task_analysis.py` has
+the same option since 2026-12-20). Each probe seeded from a
 recorded period state (the four periods and the memory-seed probe) first
 runs the network that long on its held input, and the optimizer starts
 where that arrives. Where every settled state meets the criterion, Adam is
@@ -1654,9 +1655,11 @@ of the last `plateau_window` steps is not more than the fraction
 `plateau_rel_tol` below the mean of the window before (`loss_plateaued`;
 checked once a window). `solve_period_modulation_fixed_points` passes it
 to the synthesized-seed probes only and leaves it off by default (0), so
-the single-task and the sibling analyses solve as before;
-`two_task_analysis.py` turns it on with `--fp-plateau-window` (default
-5000, tolerance 1e-4; 0 gives the solve of the ten networks above). The
+the single-task and the sibling analyses solve as before
+(`one_task_analysis.py` takes `--fp-plateau-window` since 2026-12-20, off
+by default); `two_task_analysis.py` turns it on with `--fp-plateau-window`
+(default 5000, tolerance 1e-4; 0 gives the solve of the ten networks
+above). The
 files record `plateau_window` and `plateau_rel_tol`. Replayed on the 120
 saved histories by the same script, this rule stops after 20 000 to 45 000
 steps (median 25 000) and keeps 5.3% of them; the loss at the stop is

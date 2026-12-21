@@ -480,7 +480,9 @@ TWOTASK_DRISCOLL_ANAME = "delaygofamily_seed0_rnndriscoll+hidden256"
 ONETASK_DIR = Path("onetask")
 # Default single-task run for the one-task figures (aname under onetask/{aname}/).
 # Used by onetask_show, onetask_modulation_snapshot, onetask_long_fixed_points, etc.
-ONETASK_ANAME = "delaygo_seed395_hidden200+batch128+angle"
+# A run of `one_task.py --two-task-setting`, so it shares the training settings of
+# TWOTASK_ANAME (docs/paper_figures.md says how it was chosen among the five).
+ONETASK_ANAME = "delaygo_seed952_L21e3+hidden200+batch128+angle+twotasksetting"
 # Runs used for the example-trial illustration. Set to ONETASK_ANAME so the
 # input/output illustration comes from the SAME network as onetask_show; can be
 # pointed at a different seed here if desired (they read separate example_trial
