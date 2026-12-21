@@ -146,10 +146,9 @@ matches its render of 2026-12-21, (a) in every cell (largest difference 0.01).
   `longresponse_naiveseed`, 128 for each task). None of them converged, so
   they are not fixed points, although the key of (b) names a grey point
   "Fixed Points". All 64 colored points of every panel converged.
-- **Hollow markers of (c)** are points whose solve did not converge: 1 of 88
-  in the Stimulus and 5 of 88 in the Response period (α = 0.4 to 0.6).
-  `paper_plot.py` draws every point solid since later that day
-  (`INTERP_ALPHA_FP_SOLID_CANDIDATES`); the positions are the same.
+- **Unconverged points of (c)** are drawn solid like the others
+  (`INTERP_ALPHA_FP_SOLID_CANDIDATES`): 1 of 88 in the Stimulus and 5 of 88 in
+  the Response period, at α = 0.4 to 0.6.
 
 More on the panels: [docs/paper_figures.md](../docs/paper_figures.md#the-full-analysis-of-2026-12-17)
 (the fixed-point solves) and
