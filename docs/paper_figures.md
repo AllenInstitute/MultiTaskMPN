@@ -3,9 +3,10 @@
 Which `paper_plot.py` figure (and which analysis cache) each panel of the
 composed paper figures comes from, with the details the captions leave out.
 Figure 1 is covered in [docs/biology.md](biology.md). The composed figures
-themselves are in `uploaded/`; [uploaded/README.md](../uploaded/README.md)
-links every panel of the current ones (Figures 2 to 4) to its `paper_plot.py`
-function, its cache and the network it was drawn from.
+themselves are in `ready_figure/`;
+[ready_figure/README.md](../ready_figure/README.md) links every panel of the
+current ones (Figures 2 to 4) to its `paper_plot.py` function, its cache and
+the network it was drawn from.
 
 ## Figure 2: the single-task MPN on MemoryPro
 
@@ -35,11 +36,11 @@ and Response to 3840 ms.
 | color wheel | `onetask_stimulus_colorwheel` | none | The stimulus-direction colors (`stim_color`). |
 | i | `onetask_show` | `show_<run>.pkl` (`plot_trajectory_by_index`) | Stimuli 5 (225°) and 2 (90°). Each trace is the sin θ readout row applied to the modulated layer's linear response to one input component, `y_sin · (W + W ⊙ M(t)) · W_input x_component(t)`: the fixation input (grey), the rule input plus the layer bias (orange) and their sum (blue). In this run the sum stays between +0.03 and +0.10 until the response period and is −0.79 (stimulus 5) and +1.16 (stimulus 2) in it. The drawing of the two input pathways is hand-drawn. |
 
-Composition notes: the composed figure (`uploaded/fig2.png` of 2026-12-21)
+Composition notes: the composed figure (`ready_figure/fig2.png` of 2026-12-21)
 was assembled from the renders of seed 395, so its panels are not the ones
 `paper_plot.py` draws now (seed 952; the run-specific numbers in the table
 above are those of seed 952). What differs between the two, panel by panel,
-is in [uploaded/README.md](../uploaded/README.md#figure-2-fig2png).
+is in [ready_figure/README.md](../ready_figure/README.md#figure-2-fig2png).
 
 ## Training settings of the single-task and two-task example networks
 

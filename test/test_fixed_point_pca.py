@@ -191,6 +191,31 @@ class FixedPointPCATests(unittest.TestCase):
                     labels = axis_labels(axis)
                     self.assertEqual(labels, ["Memory PC1", "Memory PC2"][:len(labels)])
 
+    def test_interp_alpha_points_are_solid_and_the_unconverged_ones_reported(self):
+        """The switch fills every point or the converged ones only; the save
+        message counts the unconverged points either way."""
+        states = np.random.default_rng(0).normal(size=(3, 4, 5))
+        converged = np.ones((3, 4), dtype=bool)
+        converged[1, :2] = False
+        data = {"alphas": [0.0, 0.5, 1.0],
+                "results": {"longresponse": {"fixed_hidden": states, "is_fixed": converged,
+                                             "period_title": "Response"}}}
+        basis = Mock(transform=lambda flat: flat[:, :2])
+        self.assertTrue(paper.INTERP_ALPHA_FP_SOLID_CANDIDATES)
+        for renderer in (paper._render_interp_alpha_fp_2d, paper._render_interp_alpha_fp_3d):
+            for solid, n_hollow in ((True, 0), (False, 2)):
+                with self.subTest(renderer=renderer.__name__, solid=solid), \
+                        patch.object(paper, "INTERP_ALPHA_FP_SOLID_CANDIDATES", solid), \
+                        patch.object(paper, "_ensure_out_dir"), \
+                        patch.object(paper, "_save_fig") as save:
+                    renderer(data, "fixed_hidden", Path("alpha.png"), basis)
+                    figure = save.call_args.args[0]
+                    self.addCleanup(paper.plt.close, figure)
+                    points = figure.axes[0].collections
+                    self.assertEqual(len(points), 12)
+                    self.assertEqual(sum(len(p.get_facecolor()) == 0 for p in points), n_hollow)
+                    self.assertIn("Response 2/12", save.call_args.kwargs["extra"])
+
     def test_two_task_3d_can_show_all_candidates_solid(self):
         entry = {
             "stim": np.array([0, 1]),

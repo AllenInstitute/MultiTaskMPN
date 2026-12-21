@@ -621,17 +621,12 @@ def stim_color(k, n=ONETASK_N_STIM):
 # in a monochrome ramp. The FULL plasma range is used, so alpha=1 lands on
 # plasma's near-white yellow and the ramp spans the widest luminance it has
 # (0.07 -> 0.91, against 0.08 -> 0.71 for the (0.03, 0.82) truncation used
-# earlier). The known cost: HOLLOW (non-converged) markers are drawn in the ramp
-# color as an outline only, so a hollow point near alpha=1 is close to invisible
-# on white. Kept anyway because in the standard run (seed21) every point
-# converges (88/88 per period/representation), and the wider ramp is what makes
-# the sweep direction unmistakable. The seed7 mpnw1e6a01 run that TWOTASK_ANAME
-# named on 2026-12-15 and 2026-12-16 (deleted on 2026-12-19) had such points:
-# 6 and 5 of its 8 Response points at alpha 1.0 and 0.9 were hollow, and the
-# ten runs of that setting trained since leave 35 to 69 of their 88 Response
-# solves unconverged. If such points have to be read,
-# give the hollow markers their own truncated stroke color rather than pulling
-# this range back in — that keeps both.
+# earlier). The known cost: a HOLLOW marker is an outline in the ramp color only,
+# so near alpha=1 it is close to invisible on white. The two-task alpha figures
+# draw every point solid (INTERP_ALPHA_FP_SOLID_CANDIDATES); the sibling cue
+# sweeps still draw unconverged points hollow. If such points have to be read
+# near alpha=1, give the hollow markers their own truncated stroke color rather
+# than pulling this range back in — that keeps both.
 _ALPHA_CMAP = "plasma"
 _ALPHA_CMAP_RANGE = (0.0, 1.0)           # dark indigo (alpha=0) → yellow (alpha=1)
 
@@ -12241,10 +12236,10 @@ def plot_onetask_grad_fixed_points():
 # panel per period.
 #
 # Hue is reserved for stimulus direction (see SCHEME.md), so within a panel the
-# probe is distinguished by MARKER. In 2D and one-task 3D, fill denotes
-# convergence (filled = strict, hollow = over threshold); two-task gradient 3D
-# deliberately renders every candidate solid. Stroke markers have no face, so
-# they take a plain `color=` and ignore the fill/edge distinction.
+# probe is distinguished by MARKER. In 2D, fill denotes convergence (filled =
+# strict, hollow = over threshold); the 3D figures deliberately render every
+# candidate solid (one-task: ONETASK_GRAD_FP_3D_SOLID_CANDIDATES). Stroke markers
+# have no face, so they take a plain `color=` and ignore the fill/edge distinction.
 _GRAD_FP_STROKE_MARKERS = ("x", "+", "1", "2", "3", "4", "|", "_")
 # A naive-seeded point farther than this relative distance from its reference
 # fixed points did not land on them, so the ring angle it is labelled with is
@@ -12404,16 +12399,17 @@ def _grad_fp_overlay_legend(ax, results, names, base_s=18, fontsize=6):
 # Which added probes each 3D panel draws, named explicitly rather than derived, so
 # the content of every panel is decided in exactly one place:
 #   Context — the ring-alike memory-seeded ring (the point-and-ring coexistence),
-#              plus the naive shell.
-#   Delay    — the same naive shell. Delay shares fixation's input (the solver
-#              measures the distance as 0), so that single solve is this panel's
-#              naive result too — see _grad_fp_period_panels. This sharing is
+#              plus the trajectory- and naive-seeded shells.
+#   Delay    — the same two shells. Delay shares fixation's input (the solver
+#              measures the distance as 0), so those solves are this panel's
+#              result too — see _grad_fp_period_panels. This sharing is
 #              licensed by that measurement, which is why it does not extend to the
 #              response panel: its input differs by construction (fixation off), so
-#              the fixation-input solutions are NOT fixed points of its map, and
-#              drawing them there would put an untested claim under the same gray
-#              circles the other panels use for genuine ones.
-#   Response — its OWN naive-seeded solve, actually solved under the response input.
+#              the fixation-input solutions are NOT fixed points of its map.
+#   Response — its OWN trajectory- and naive-seeded solves, actually solved under
+#              the response input.
+# Being solid does not mean converged: most of the trajectory- and naive-seeded
+# candidates did not (ready_figure/README.md: counts for the paper figures).
 #   Stimulus — none; its own added ring is a second lower-amplitude branch that the
 #              2D figures carry.
 _GRAD_FP_3D_OVERLAY_PROBES = {
@@ -16588,6 +16584,32 @@ def plot_two_task_interp_fixed_points(period="longdelay"):
             n_trained=TWOTASK_N_STIM, period=period, src_name=pkl_path.name)
 
 
+# Marker fill of the alpha fixed-point figures (twotask_interp_alpha_fixed_points_2d
+# / _3d and their counterparts for the published RNN). True draws every point solid,
+# as the 3D fixed-point figures do, and reports the unconverged ones in the save
+# message; False draws them hollow.
+INTERP_ALPHA_FP_SOLID_CANDIDATES = True
+
+
+def _interp_alpha_fp_filled(entry, shape):
+    """Which points of one period the alpha renderers fill, (n_alpha, n_stim)."""
+    if INTERP_ALPHA_FP_SOLID_CANDIDATES:
+        return np.ones(shape, dtype=bool)
+    return np.asarray(entry.get("is_fixed", np.ones(shape, bool)), dtype=bool)
+
+
+def _interp_alpha_fp_convergence_note(results, periods):
+    """Unconverged points per drawn period, for the save message."""
+    counts = []
+    for period in periods:
+        converged = results[period].get("is_fixed")
+        if converged is not None:
+            converged = np.asarray(converged, dtype=bool)
+            name = _period_display(results[period].get("period_title", period))
+            counts.append(f"{name} {int((~converged).sum())}/{converged.size}")
+    return f"  (unconverged points: {', '.join(counts)})" if counts else ""
+
+
 def _interp_alpha_fp_projection(d, rep_key, basis):
     """The data both alpha fixed-point renderers draw, prepared once so the 3D
     figure and its 2D view cannot drift apart: (results, periods, alphas,
@@ -16663,8 +16685,7 @@ def _render_interp_alpha_fp_3d(d, rep_key, out_path, basis):
     for j, v in enumerate(periods):
         ax = fig.add_subplot(n_rows, 1, j + 1, projection="3d")
         xy = proj_by_period[v]                       # (n_alpha, n_stim, 2)
-        good = np.asarray(results[v].get("is_fixed",
-                          np.ones(xy.shape[:2], bool)), dtype=bool)
+        filled = _interp_alpha_fp_filled(results[v], xy.shape[:2])
         # NOT colored by stimulus: every line takes the SAME universal sequential
         # ramp, dark at alpha=0 → light at alpha=1 (_ALPHA_CMAP), so color encodes
         # only the sweep direction. This also retires the old fixation special case
@@ -16678,10 +16699,10 @@ def _render_interp_alpha_fp_3d(d, rep_key, out_path, basis):
             # Line across alpha for this stimulus (PC1=y, PC2=z vs alpha=x).
             ax.plot(alphas, xy[:, s, 0], xy[:, s, 1], "-", color=line_col,
                     linewidth=1.1, alpha=0.5, zorder=2)
-            # Per-alpha ramp points: converged filled, over-threshold hollow.
+            # Per-alpha ramp points (fill: INTERP_ALPHA_FP_SOLID_CANDIDATES).
             for ai in range(na):
                 col = _alpha_ramp_color(t[ai])
-                if good[ai, s]:
+                if filled[ai, s]:
                     ax.scatter(alphas[ai], xy[ai, s, 0], xy[ai, s, 1], color=col,
                                marker="o", s=12, edgecolor="none",
                                alpha=0.9, zorder=3)
@@ -16725,7 +16746,7 @@ def _render_interp_alpha_fp_3d(d, rep_key, out_path, basis):
     # differs, see above) so the subplot rects match. hspace is negative because 3D
     # axes carry large internal margins.
     fig.subplots_adjust(left=0.11, right=0.98, bottom=0.02, top=0.94, hspace=-0.05)
-    _save_fig(fig, out_path)
+    _save_fig(fig, out_path, extra=_interp_alpha_fp_convergence_note(results, periods))
 
 
 def _render_interp_alpha_fp_2d(d, rep_key, out_path, basis, pc=0):
@@ -16745,8 +16766,8 @@ def _render_interp_alpha_fp_2d(d, rep_key, out_path, basis, pc=0):
         and it costs almost nothing: on this run max|PC2| / max|PC1| is 0.96-1.03
         for all three representations, so restricting it to PC1 would widen the
         range by at most ~4%;
-      * the alpha ramp (`_ALPHA_CMAP`), the mid-tone connector, and filled =
-        converged / hollow = over the relative-step threshold.
+      * the alpha ramp (`_ALPHA_CMAP`), the mid-tone connector, and the marker
+        fill (`INTERP_ALPHA_FP_SOLID_CANDIDATES`).
 
     It departs in two places, both because 2D has room the cube did not: the alpha
     axis is SHARED and labelled once at the bottom instead of redrawn per panel,
@@ -16781,14 +16802,13 @@ def _render_interp_alpha_fp_2d(d, rep_key, out_path, basis, pc=0):
     for j, v in enumerate(periods):
         ax = axs[j][0]
         xy = proj_by_period[v]                       # (n_alpha, n_stim, 2)
-        good = np.asarray(results[v].get("is_fixed",
-                          np.ones(xy.shape[:2], bool)), dtype=bool)
+        filled = _interp_alpha_fp_filled(results[v], xy.shape[:2])
         for s in range(n_stim):
             ax.plot(alphas, xy[:, s, pc], "-", color=line_col, linewidth=1.1,
                     alpha=0.5, zorder=2)
             for ai in range(xy.shape[0]):
                 col = _alpha_ramp_color(t[ai])
-                if good[ai, s]:
+                if filled[ai, s]:
                     ax.scatter(alphas[ai], xy[ai, s, pc], color=col, marker="o",
                                s=12, edgecolor="none", alpha=0.9, zorder=3)
                 else:
@@ -16830,7 +16850,7 @@ def _render_interp_alpha_fp_2d(d, rep_key, out_path, basis, pc=0):
     # PNGs instead — the 3D panels are separated by 69 px (0.230 in) of blank at
     # 300 dpi — and hspace here is set to reproduce that.
     fig.get_layout_engine().set(w_pad=0.005, h_pad=0.005, hspace=0.15, wspace=0.0)
-    _save_fig(fig, out_path)
+    _save_fig(fig, out_path, extra=_interp_alpha_fp_convergence_note(results, periods))
 
 
 def _plot_two_task_interp_alpha_fp(render_fn, stem, log_label):
@@ -16863,9 +16883,9 @@ def plot_two_task_interp_alpha_fixed_points_2d():
     x = the pro<->anti interpolation level alpha, y = PC1 of the delayanti
     delay-period basis. Exactly `twotask_interp_alpha_fixed_points_3d` seen
     straight down its PC2 axis — same panels, same basis, same alpha ramp
-    (dark at alpha=0 -> light at alpha=1), filled = converged / hollow = not — so
-    a fan that splits or merges with alpha reads as a curve instead of as depth in
-    a cube. One figure per representation:
+    (dark at alpha=0 -> light at alpha=1), every point solid
+    (INTERP_ALPHA_FP_SOLID_CANDIDATES) — so a fan that splits or merges with alpha
+    reads as a curve instead of as depth in a cube. One figure per representation:
       twotask_interp_alpha_fixed_points_2d_{seed}_modulation.png  (+ emodulation, hidden)
     Reads interp_fixed_points_{aname}.pkl (which stores all three representations).
     """

@@ -182,6 +182,7 @@ with the λ tag when λ ≠ 0.99
 | `pretraining/`, `pretraining_analysis/` | Pretraining runs and analysis caches |
 | `paper_plot/`, `paper_plot_responsive/` | Publication figures (the second holds the lesion figures rendered from the activity-matched controls) |
 | `cartoon_plot/` | Schematic cartoons (`figures/cartoon.py`) |
+| `ready_figure/` | Composed paper figures, assembled by hand from `paper_plot/` (tracked by git, unlike the other folders of this table) |
 | `log/` | stdout/stderr copies of the training, pipeline and pretraining runs (`core/run_logging.py`) |
 
 Single-task and two-task runs keep networks, not recorded states: beside the
@@ -210,9 +211,9 @@ conversion was checked.
   Synaptic Physiology dynamics) and which panels are schematics.
 - [docs/paper_figures.md](docs/paper_figures.md): which figure and cache
   each panel of the composed paper figures comes from.
-- [uploaded/README.md](uploaded/README.md): the composed paper figures as
-  uploaded, each panel linked to its `paper_plot.py` function, data and
-  network.
+- [ready_figure/README.md](ready_figure/README.md): the composed paper
+  figures (`ready_figure/*.png`), each panel linked to its `paper_plot.py`
+  function, data and network.
 - [docs/two_task_rnn.md](docs/two_task_rnn.md): record of the two-task RNN
   study against Driscoll et al. 2024, Fig. 2: which training settings give
   the stimulus-coded or the response-coded solution, and what the paper's

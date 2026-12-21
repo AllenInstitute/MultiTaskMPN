@@ -3,10 +3,10 @@
 The PNGs in this folder are the paper figures as assembled by hand. Almost
 every panel is a figure of [`figures/paper_plot.py`](../figures/paper_plot.py);
 a few illustrations are drawn by hand. This file links each panel to its
-function, its data and the script that writes the data. The PNGs are not
-tracked by git; this file is.
+function, its data and the script that writes the data. The PNGs and this file
+are tracked by git (the folder was called `uploaded/` until 2026-12-21).
 
-| File | Figure | Uploaded | Checked against the code |
+| File | Figure | Version of | Checked against the code |
 |---|---|---|---|
 | `fig2.png` | [Figure 2](#figure-2-fig2png): the single-task MPN on MemoryPro | 2026-12-21 | 2026-12-21 |
 | `fig3.png` | [Figure 3](#figure-3-fig3png): the MPN trained on MemoryPro and MemoryAnti | 2026-12-21 | 2026-12-21 |
@@ -29,7 +29,7 @@ tracked by git; this file is.
 - *By hand* lists what was added or retyped during assembly, so it is not in
   the output of the code.
 
-**When a figure is uploaded or replaced**: compare every panel with a render
+**When a figure is added or replaced**: compare every panel with a render
 of its function, then update its table, networks, differences and the dates
 above.
 
@@ -70,11 +70,10 @@ above.
 | g, h | 41 Memory and 20 Response points | 19 and 14 |
 | i | the blue sum is slightly below zero before the response | slightly above zero |
 
-- **cos and sin are swapped in (a) and (i).** The channel drawn dark and named
-  cos in (a) is sin θ and the light one is cos θ, for the two modalities and
-  the response. The axis of (i) is sin θ, not cos θ. `paper_plot.py` names them
-  right since 2026-12-21. The z axis of the fixed-point panels is computed as
-  cos θ and is right.
+- **Grey points of (g) and (h)** are searches started from states that carry no
+  stimulus, 128 in each panel; 53 and 49 of them converged. Those of (e) are
+  the Context fixed point, a ring of 64 fixed points and the 128 searches of
+  (g).
 - **Colors of (d).** The Stimulus and Memory curves are dark purple and dark
   green: the panel is a render from August 2026, when the code used `#8c62b4`
   and `#0e8122` for these periods (commit `544d550`, reverted in `6a6b3cc`).
@@ -106,8 +105,7 @@ What each panel measures, and how the two networks were trained:
   *target* output has, not the network's output: in the Response row the
   cosine of the required response direction (the stimulus direction in
   MemoryPro, the opposite one in MemoryAnti), in the Stimulus row 0. (c) uses
-  the first PC of the MemoryAnti Memory fixed points; the figure still labels
-  it "Delay PC1", the code "Memory PC1" since 2026-12-21.
+  the first PC of the MemoryAnti Memory fixed points.
 - **Stimuli shown.** The black path of (b) and (d) is the stimulus at 0°. (e)
   shows stimulus 6 (270°, upper row) and 2 (90°, lower row).
 - **By hand**: the key of (b); the wheels of (e) and their boxes; the color
@@ -140,25 +138,18 @@ ring centered, in the full state space):
   it has the sign of the stimulus in MemoryPro and the opposite one in
   MemoryAnti.
 
-**(a) and (e) match the current render**; (a) also in every cell (largest
-difference 0.01). **(b), (c) and (d) show the same result from an earlier
-fixed-point solve** of this network, older than the renders kept in the
-snapshots (2026-12-07 on). What differs from the render of 2026-12-21:
+**Same network and same data as `paper_plot.py` draws now**; every panel
+matches its render of 2026-12-21, (a) in every cell (largest difference 0.01).
 
-| Panel | Figure | `paper_plot.py` now |
-|---|---|---|
-| b, d, Response | one grey point | a short row of grey points |
-| b, d, W ⊙ M Stimulus | points spread along the whole ring | fewer distinct points on the same ring |
-| c | lines at slightly different heights, because the axis comes from the older Memory fixed points | |
-| c | every marker filled | hollow markers for unconverged points: 1 of 88 in the Stimulus and 5 of 88 in the Response period (α = 0.4 to 0.6) |
-
-- **The axis of (e) is sin θ, not cos θ**: it shows the first response output
-  (`paper_plot.py` labels it so since 2026-12-21). The z axis of (b) and (d)
-  is computed as cos θ and is right.
-- **Color bar label of (a) is wrong.** It reads "Fraction var. in first 4
-  dim"; the values are the share of variance in the first **2** PCs
-  (`top_k = 2` in the cache). The code draws no label there; the text comes
-  from a 2025 version of the figure.
+- **Grey points of the Response row in (b) and (d)** are searches started from
+  states that carry no stimulus (`longresponse_trajseed` and
+  `longresponse_naiveseed`, 128 for each task). None of them converged, so
+  they are not fixed points, although the key of (b) names a grey point
+  "Fixed Points". All 64 colored points of every panel converged.
+- **Hollow markers of (c)** are points whose solve did not converge: 1 of 88
+  in the Stimulus and 5 of 88 in the Response period (α = 0.4 to 0.6).
+  `paper_plot.py` draws every point solid since later that day
+  (`INTERP_ALPHA_FP_SOLID_CANDIDATES`); the positions are the same.
 
 More on the panels: [docs/paper_figures.md](../docs/paper_figures.md#the-full-analysis-of-2026-12-17)
 (the fixed-point solves) and
