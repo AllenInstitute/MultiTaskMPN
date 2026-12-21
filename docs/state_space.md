@@ -239,7 +239,8 @@ silently changing the analysis.
 and four L2 cohorts, for the same three representations as the original
 scatter: hidden, effective modulation, and effective modulation with linear
 decay removed. Lines are means across networks, shading is sample SD, and
-the x axis counts stimulus steps (40 ms per step for these networks).
+the x axis is the time since stimulus onset in ms (40 ms per step for these
+networks).
 It uses one compatible untrained configuration without PCA ranking.
 Old single-step entries are explicitly skipped. Different horizons are
 truncated to their common length; different simulation time steps are rejected.
@@ -454,7 +455,8 @@ that training setting.
 the main cohort, `state_space_category_vs_untrained_l2e4.png`:
 the untrained networks and the L2 = 1e-4 runs only, the hidden state above
 the effective modulation, drawn like the other grey scatters of the paper
-figures, one grey point per network and the median as a red dash. The two
+figures, one grey point per network and no summary line (until 2026-12-21
+the median was a red dash; the save message still gives it). The two
 stacked panels share the column labels, the y axis and its label. They have
 the rows of the stacked figures the figure stands beside
 (`state_space_pca_stacked` and the stacked rule-cue sweeps): together
@@ -827,7 +829,8 @@ cache was written before the fix; the one-task and two-task runs have one
 fixation channel, so their solves are unchanged.
 
 **The PC pair and the example runs are chosen by fixed-point separation.**
-Every figure picks two of its six joint delay PCs by how well they separate
+Every figure picks two of its six joint delay PCs ("Joint Memory 1 PC" on
+the axes, after the period's name in the heatmaps) by how well they separate
 the fixed points it draws, measured as the mean distance from each group's
 centroid to the nearest other group's centroid divided by the mean distance
 of the fixed points from their own group's centroid
@@ -1039,8 +1042,12 @@ skips with the commands to run until its caches exist.
   (`memory_cue_interp`): the rule-cue sweep, drawn by the
   renderers of `sibling_cue_interp`: a MemoryPro stimulus held while the cue
   moves from MemoryPro's (alpha = 0) to MemoryAnti's (alpha = 1), one trial
-  per stimulus direction, lines in the stimulus rainbow and markers on the
-  alpha ramp. The plane is the rule PC (the joint stimulus PC along which
+  per stimulus direction, markers on the alpha ramp. Unlike in the DelayDM
+  sweep the lines do not show the stimulus: they are all drawn in the ramp's
+  mid tone, as in `twotask_interp_alpha_fixed_points_{2d,3d}`, so color is
+  alpha only (`_CUE_INTERP_PLAIN_LINE_FAMILIES`; MemoryPro / MemoryAnti and
+  DelayPro / DelayAnti since 2026-12-21, the stimulus rainbow before). The
+  plane is the rule PC (the joint stimulus PC along which
   the trials' common displacement from alpha = 0 to 1 is largest) and the
   other PC along which the alpha = 0 direction means vary most, so the `2d`
   rows read "the stimulus, held" and "the rule". Each representation draws
@@ -1194,7 +1201,8 @@ its caches exist.
   triangles for DelayAnti, colored by stimulus direction.
 - `2inm_delaypro_cue_interp_long_response_endpoint_{emodulation,hidden}_{2d,3d}`
   (`delaypro_cue_interp`): a DelayPro stimulus held while the cue moves from
-  DelayPro's (alpha = 0) to DelayAnti's (alpha = 1).
+  DelayPro's (alpha = 0) to DelayAnti's (alpha = 1), drawn as the
+  MemoryPro / MemoryAnti sweep.
 - `2inm_delaypro_cue_interp_long_response_endpoint_stacked_2d`
   (`delaypro_cue_interp_stacked`): the compact two-panel view of that sweep.
 

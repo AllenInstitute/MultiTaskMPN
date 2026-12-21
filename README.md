@@ -210,6 +210,9 @@ conversion was checked.
   Synaptic Physiology dynamics) and which panels are schematics.
 - [docs/paper_figures.md](docs/paper_figures.md): which figure and cache
   each panel of the composed paper figures comes from.
+- [uploaded/README.md](uploaded/README.md): the composed paper figures as
+  uploaded, each panel linked to its `paper_plot.py` function, data and
+  network.
 - [docs/two_task_rnn.md](docs/two_task_rnn.md): record of the two-task RNN
   study against Driscoll et al. 2024, Fig. 2: which training settings give
   the stimulus-coded or the response-coded solution, and what the paper's

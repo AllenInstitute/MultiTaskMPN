@@ -1221,6 +1221,44 @@ class FigureTests(unittest.TestCase):
         self.assertEqual(top.get_title(), "DelayPro stimulus\n→ DelayAnti cue")
         self.assertIn("hidden: Joint Response PC3 (stimulus PC)", save.call_args.kwargs["extra"])
 
+    def test_pro_anti_sweep_lines_do_not_show_the_stimulus(self):
+        """Every sweep line of the pro / anti families is the connector of the
+        two-task alpha figures, and the markers are the alpha ramp."""
+        connector = paper_plot._alpha_ramp_color(0.5)[:3]
+        ramp = [paper_plot._alpha_ramp_color(t)[:3] for t in np.linspace(0.0, 1.0, 11)]
+        for family, functions in (
+                ("fdgo", (paper_plot.plot_multitask_delaypro_cue_interp,
+                          paper_plot.plot_multitask_delaypro_cue_interp_stacked)),
+                ("delaygo", (paper_plot.plot_multitask_memory_cue_interp,
+                             paper_plot.plot_multitask_memory_cue_interp_stacked))):
+            figures = [call.args[0] for function in functions for call in
+                       self._render_memory(function, self.MEMORY_CACHES,
+                                           family=family)[0].call_args_list]
+            self.assertEqual(len(figures), 5)        # 2d and 3d of each representation, stacked
+            for figure in figures:
+                for ax in figure.axes:
+                    with self.subTest(family=family, axes=ax.get_ylabel()):
+                        self.assertEqual(len(ax.lines), 8)
+                        for line in ax.lines:
+                            np.testing.assert_allclose(
+                                paper_plot.mpl.colors.to_rgb(line.get_color()), connector)
+                            self.assertEqual(line.get_alpha(), 0.5)
+                        np.testing.assert_allclose(
+                            [points.get_facecolor()[0][:3] for points in ax.collections], ramp)
+
+    def test_other_sweep_lines_keep_their_groups(self):
+        """DelayDM lines stay in the stimulus rainbow and DMC lines in their
+        memory cluster's color."""
+        sweep = {"stim_idx": np.arange(8)}
+        to_rgb = paper_plot.mpl.colors.to_rgb
+        np.testing.assert_allclose(
+            [to_rgb(c) for c in paper_plot._cue_interp_line_colors("delaydm1", None, sweep)],
+            [to_rgb(paper_plot.stim_color(k, 8)) for k in range(8)])
+        groups = np.array([1, 0] * 4)
+        np.testing.assert_allclose(
+            [to_rgb(c) for c in paper_plot._cue_interp_line_colors("dmcgo", groups, sweep)],
+            [to_rgb(paper_plot._CUE_INTERP_CLUSTER_COLORS[int(g)]) for g in groups])
+
     def test_each_pro_anti_family_reads_only_its_own_caches(self):
         figures = {
             "delaygo": (paper_plot.plot_multitask_memory_stimulus_endpoints,

@@ -630,7 +630,7 @@ def main(seed, feature, clean=True, untrained_init_seed=None):
         save_dir=save_dir,
     )
 
-    all_input = ["Fix On", "Fix Off", "Stim 1 Cos", "Stim 1 Sin", "Stim 2 Cos", "Stim 2 Sin"] + task_params_c["rules"]
+    all_input = ["Fix On", "Fix Off", "Stim 1 Sin", "Stim 1 Cos", "Stim 2 Sin", "Stim 2 Cos"] + task_params_c["rules"]
     input_corr = np.corrcoef(input_W.T)
     mask = np.triu(np.ones_like(input_corr, dtype=bool), k=1)
     fig, ax = plt.subplots(1,1,figsize=(5,5))

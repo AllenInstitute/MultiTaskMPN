@@ -167,6 +167,30 @@ class FixedPointPCATests(unittest.TestCase):
                     raw = self.data["results"]["longdelay"][call.args[1]]
                     np.testing.assert_allclose(call.args[3].mean_, raw.reshape(len(raw), -1).mean(axis=0))
 
+    def test_interp_alpha_axes_name_the_memory_period(self):
+        """The basis of the alpha figures is the Memory period's, and the axes
+        call it that (SCHEME.md: Memory, not Delay)."""
+        states = np.random.default_rng(0).normal(size=(3, 4, 5))
+        data = {"alphas": [0.0, 0.5, 1.0],
+                "results": {period: {"fixed_hidden": states, "period_title": title}
+                            for period, title in (("longstimulus", "Stimulus"),
+                                                  ("longresponse", "Response"))}}
+        basis = Mock(transform=lambda flat: flat[:, :2])
+        for renderer, axis_labels in (
+                (paper._render_interp_alpha_fp_2d, lambda ax: [ax.get_ylabel()]),
+                (paper._render_interp_alpha_fp_3d,
+                 lambda ax: [ax.get_ylabel(), ax.get_zlabel()])):
+            with self.subTest(renderer=renderer.__name__), \
+                    patch.object(paper, "_ensure_out_dir"), \
+                    patch.object(paper, "_save_fig") as save:
+                renderer(data, "fixed_hidden", Path("alpha.png"), basis)
+                figure = save.call_args.args[0]
+                self.addCleanup(paper.plt.close, figure)
+                self.assertEqual(len(figure.axes), 2)
+                for axis in figure.axes:
+                    labels = axis_labels(axis)
+                    self.assertEqual(labels, ["Memory PC1", "Memory PC2"][:len(labels)])
+
     def test_two_task_3d_can_show_all_candidates_solid(self):
         entry = {
             "stim": np.array([0, 1]),

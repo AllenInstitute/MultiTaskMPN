@@ -2,7 +2,10 @@
 
 Which `paper_plot.py` figure (and which analysis cache) each panel of the
 composed paper figures comes from, with the details the captions leave out.
-Figure 1 is covered in [docs/biology.md](biology.md).
+Figure 1 is covered in [docs/biology.md](biology.md). The composed figures
+themselves are in `uploaded/`; [uploaded/README.md](../uploaded/README.md)
+links every panel of the current ones (Figures 2 to 4) to its `paper_plot.py`
+function, its cache and the network it was drawn from.
 
 ## Figure 2: the single-task MPN on MemoryPro
 
@@ -25,21 +28,18 @@ and Response to 3840 ms.
 
 | Panel | Figure(s) | Cache | Notes |
 |---|---|---|---|
-| a | `onetask_example_trial` (`_input.png`, `_output.png`) | example-trial pickle | Inputs: fixation, modality 1 cos/sin, modality 2 cos/sin, rule cues; outputs: fixation and response cos θ / sin θ with their targets. The network drawing between them is hand-drawn. |
+| a | `onetask_example_trial` (`_input.png`, `_output.png`) | example-trial pickle | Inputs: fixation, modality 1 sin/cos, modality 2 sin/cos, rule cues; outputs: fixation and response sin θ / cos θ with their targets. The network drawing between them is hand-drawn. |
 | b | `onetask_modulation_snapshot_single` (`onetask_emodulation_snapshot_single.png`, `onetask_hidden_snapshot_single.png`, each with a `_cbar.png`) | `modulation_snapshot_<run>.pkl` | Stimulus 1 at the middle of the response period (`t_mid_resp`): the effective modulation W ⊙ M (hidden × input) and the hidden-state vector, each on a symmetric scale clipped at the 99th percentile of its own values (W ⊙ M: ±0.065; hidden: ±0.65). The raw M of the same step has 7% of its entries at the bound ±1, so its own scale is ±1; a ±0.65 bar belongs to the hidden strip, not to the matrix. |
-| c | `onetask_d_combine` (left) and `onetask_pc_cumvar` (right) | `d_combine_<run>.pkl` (`cross_period_dimensionality`) | Left: for each pair of periods, the fraction of the "Test" period's variance captured by the top two PCs fitted on the "Fit" period (`top_k = 2` in the pickle; exact SVD of the period's states, no centering), for hidden activity and W ⊙ M. Right: each period's own cumulative variance curve over 1–11 PCs, period colors as in the trial bar. |
+| c, d | `onetask_d_combine` (c) and `onetask_pc_cumvar` (d) | `d_combine_<run>.pkl` (`cross_period_dimensionality`) | c: for each pair of periods, the fraction of the "Test" period's variance captured by the top two PCs fitted on the "Fit" period (`top_k = 2` in the pickle; exact SVD of the period's states, no centering), for hidden activity and W ⊙ M. d: each period's own cumulative variance curve over 1–11 PCs, period colors as in the trial bar. |
 | e–h | `onetask_grad_fixed_points_3d` (`_hidden.png`, top row; `_emodulation.png`, bottom row) | `fixed_points_grad_<run>.pkl` (+ `.pca.npz` sidecar) | Fixed points M* = F(M*; x) solved by gradient descent (`core/grad_fixed_points.py`) under each period's constant input for 64 stimulus angles, drawn as hidden(M*) and W ⊙ M*. x–y: the two-PC basis fitted on the memory-period ("longdelay") fixed points; z: the target cos-output of the point's stimulus (0 outside Response). Points colored by stimulus; grey points carry no stimulus identity: the Context panel's own solve (one point, all seeds alike) plus its memory-seeded ring and its trajectory- and naive-seeded probes, the Memory panel's fixation-trajectory and naive probes and the Response panel's own trajectory- and naive-seeded probes (`_GRAD_FP_3D_OVERLAY_PROBES`). Black path: the recorded within-period trajectory of stimulus 0, from the state the trial is in when the period begins (×, the last recorded frame of the previous period; the first panel starts at its own first frame) to this period's fixed point (arrowhead); a figure drawn before 2026-12-17 starts the path at the previous period's fixed point. Dashed ring: strict fixed points joined in stimulus order. Every candidate is drawn solid (`ONETASK_GRAD_FP_3D_SOLID_CANDIDATES = True`, as in the two-task 3D figures); convergence is reported by `onetask_interp_fixed_points` (residual per angle) and `onetask_fixed_point_classification`. In this run every candidate of the four periods and of the memory-seeded ring is a strict fixed point (leak-normalized residual at most 2e-7; the solve starts from settled states), and the trajectory- and naive-seeded probes do not converge (residual 0.04 to 0.66; one Response trajectory-seeded candidate of 64 does, to an unstable point). The 64 angles end in 64 distinct Stimulus points, 19 Memory points and 14 Response points, so the Memory panel shows 19 points and the Response panel 14 vertical columns: the candidates of a column share x–y and differ in z, which is the target of each candidate's stimulus, not the network's output. The hidden row's x–y content is rotated 90° (`_rotate_hidden_3d_content`). |
 | color wheel | `onetask_stimulus_colorwheel` | none | The stimulus-direction colors (`stim_color`). |
-| i | `onetask_show` | `show_<run>.pkl` (`plot_trajectory_by_index`) | Stimuli 5 and 2. Each trace is the cos-output readout row applied to the modulated layer's linear response to one input component, `y_cos · (W + W ⊙ M(t)) · W_input x_component(t)`: the fixation input (grey), the rule input plus the layer bias (orange) and their sum (blue). In this run the sum stays between +0.03 and +0.10 until the response period and is −0.79 (stimulus 5) and +1.16 (stimulus 2) in it. The drawing of the two input pathways is hand-drawn. |
+| i | `onetask_show` | `show_<run>.pkl` (`plot_trajectory_by_index`) | Stimuli 5 (225°) and 2 (90°). Each trace is the sin θ readout row applied to the modulated layer's linear response to one input component, `y_sin · (W + W ⊙ M(t)) · W_input x_component(t)`: the fixation input (grey), the rule input plus the layer bias (orange) and their sum (blue). In this run the sum stays between +0.03 and +0.10 until the response period and is −0.79 (stimulus 5) and +1.16 (stimulus 2) in it. The drawing of the two input pathways is hand-drawn. |
 
-Composition notes: the composed figure has no panel d. It was assembled from
-the renders of seed 395, so its panels are not the ones `paper_plot.py`
-draws now (seed 952; the run-specific numbers in the table above are those
-of seed 952). Its fixed-point
-panels were rendered before `_period_display` mapped the pickles' "Delay"
-period to "Memory"; the current figures title that period "Memory" and label
-the basis "Memory PC", matching the trial bars and
-[SCHEME.md](../SCHEME.md).
+Composition notes: the composed figure (`uploaded/fig2.png` of 2026-12-21)
+was assembled from the renders of seed 395, so its panels are not the ones
+`paper_plot.py` draws now (seed 952; the run-specific numbers in the table
+above are those of seed 952). What differs between the two, panel by panel,
+is in [uploaded/README.md](../uploaded/README.md#figure-2-fig2png).
 
 ## Training settings of the single-task and two-task example networks
 
@@ -404,7 +404,9 @@ later review:
   the pickle unchanged, and the figure drawn with `--only`.
 - **Folder.** A mode run clears `paper_plot/`, so the 38 two-task figures of
   seed 21 that were in it are gone; `python figures/paper_plot.py two_task`
-  draws them again. The folder holds the 32 single-task figures.
+  draws them again. The 32 single-task figures were cleared in turn by the
+  `multiple_tasks` run of 2026-12-21; `python figures/paper_plot.py one_task`
+  draws them again.
 
 ## The cross-period variance across the two-task runs (`twotask_d_combine_seeds`)
 
@@ -542,10 +544,10 @@ figure holds on either.
 
 `twotask_example_output` (mode `two_task`) shows five trials of the run
 `TWOTASK_ANAME` names side by side, the two rules in turn (MemoryPro,
-MemoryAnti, ...) and each trial at another stimulus direction (90°, 45°,
-315°, 270° and 180°: the direction labels 0, 1, 3, 4 and 6 of the eight
+MemoryAnti, ...) and each trial at another stimulus direction (0°, 45°,
+135°, 180° and 270°: the direction labels 0, 1, 3, 4 and 6 of the eight
 trained ones). The upper row is the fixation output, the lower row the
-response cos and sin; the target is the faded band under the network's
+response sin and cos; the target is the faded band under the network's
 trace, and the strip above a column marks the trial periods. The column
 title gives the stimulus direction in degrees, read from the stimulus input
 of the trial.

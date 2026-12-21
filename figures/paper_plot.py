@@ -877,31 +877,39 @@ def _period_display(name):
 
     Pass anything that is about to become a title / legend entry / tick label for
     a PERIOD; non-period strings and already-correct names pass through unchanged.
+    A note in parentheses is kept: "Fixation (memory seed)" -> "Context (memory seed)".
     """
     if not isinstance(name, str):
         return name
-    return _PERIOD_DISPLAY_RENAMES.get(name.strip().lower(), name)
+    period, note_start, note = name.partition(" (")
+    period = _PERIOD_DISPLAY_RENAMES.get(period.strip().lower(), period)
+    return period + note_start + note
+
+
+def _period_key_display(key):
+    """Display name of a saved period key: "longdelay" -> "Memory"."""
+    return _period_display(str(key).removeprefix("long").capitalize())
 
 
 # ─── Input / output channel colors ────────────────────────────────────────────
 # Colors for the example-trial input and output traces. A muted qualitative set,
 # deliberately distinct from the vivid stimulus rainbow (stim_color) and the pale
-# period-bar pastels (_ONETASK_PERIOD_COLORS). Within a modality the cos/sin
-# channels share a hue as a (dark, light) pair. Fixation↔Fixation shares a color
-# across the input and output figures. The response Cos/Sin get their OWN hue
+# period-bar pastels (_ONETASK_PERIOD_COLORS). A direction θ takes two channels,
+# (sin θ, cos θ) in this order (core/mpn_tasks.py: add_x_loc, add_y_loc), which
+# share a hue as a (dark, light) pair. Fixation↔Fixation shares a color
+# across the input and output figures. The response sin/cos get their OWN hue
 # (purple), deliberately distinct from the stimulus modalities so the readout is
 # not confused with an input modality.
 _IO_FIXATION = "#555555"              # dark gray
 _IO_FIXATION2 = "#aaaaaa"             # light gray = fixation-off (pairs with above)
-# Mod1 and Mod2 share the SAME green cos/sin pair, so cos↔cos and sin↔sin match
+# Mod1 and Mod2 share the SAME green sin/cos pair, so sin↔sin and cos↔cos match
 # across the two stimulus modalities (they are the same physical channel, just a
-# different modality). Within the pair the cos/sin keeps the (dark, light)
-# convention.
-_IO_MOD2 = ("#1b9e77", "#6fceae")     # green  (cos dark, sin light) = stimulus cos/sin
-_IO_MOD1 = _IO_MOD2                   # Modality 1 shares Modality 2's cos/sin colors
+# different modality).
+_IO_MOD2 = ("#1b9e77", "#6fceae")     # green  (sin dark, cos light) = stimulus sin/cos
+_IO_MOD1 = _IO_MOD2                   # Modality 1 shares Modality 2's sin/cos colors
 _IO_TASK = "#d95f02"                  # orange (single channel)
 _IO_TASK2 = "#fdae6b"                 # light orange = second (inactive) task cue
-_IO_RESPONSE = ("#7e3ff2", "#c4a3f5")  # purple (cos dark, sin light) = readout
+_IO_RESPONSE = ("#7e3ff2", "#c4a3f5")  # purple (sin dark, cos light) = readout
 # Sum of the component traces in the cancellation figures (onetask_show,
 # twotask_cancel). A deep blue: the classic high-contrast partner of the orange
 # task cue, and far from the grays (fixation), the green (stimulus) and the
@@ -3735,7 +3743,7 @@ def _state_space_timecourses(results):
 
 
 def plot_state_space_r_timecourse():
-    """Local-step r versus stimulus step: untrained, then four L2 cohorts.
+    """Local-step r versus time since stimulus onset: untrained, then four L2 cohorts.
 
     Same three representations as state_space_dist_angle. Distances and task
     pairs stay fixed at their first-step values. Lines show the mean across
@@ -3784,6 +3792,7 @@ def plot_state_space_r_timecourse():
         print(f"  Different recorded horizons: drawing the common first {n_steps} steps.")
     dt_ms = courses[0]["dt_ms"]
     steps = np.arange(1, n_steps + 1)
+    times_ms = steps * dt_ms     # the state after step k, k * dt after onset (SCHEME.md)
     names = {name for name, _ in _STATE_SPACE_DIST_ANGLE_PANELS}
     lines = [bar for bar in _STATE_SPACE_R_BARS if bar[0] in names]
     fig, axs = plt.subplots(1, len(panels), figsize=(2.25 * len(panels), 3.0), sharey=True)
@@ -3799,15 +3808,15 @@ def plot_state_space_r_timecourse():
             spread = values.std(axis=0, ddof=1) if len(runs) > 1 else np.zeros(n_steps)
             if not np.isfinite(values).all():
                 print(f"  {title}/{key}: undefined r; gaps preserve the fixed cohort.")
-            ax.plot(steps, mean, color=color, linestyle="--" if decay_removed else "-",
+            ax.plot(times_ms, mean, color=color, linestyle="--" if decay_removed else "-",
                     marker="o", markersize=3)
-            ax.fill_between(steps, mean - spread, mean + spread, color=color, alpha=0.12)
+            ax.fill_between(times_ms, mean - spread, mean + spread, color=color, alpha=0.12)
         if not runs:
             ax.text(0.5, 0.5, "No multi-step data", ha="center", va="center",
                     transform=ax.transAxes, color="0.4")
         ax.set_title(f"{title} (n={len(runs)})")
-        ax.set_xlabel(f"Stimulus step ({dt_ms:g} ms/step)")
-        ax.set_xticks(steps)
+        ax.set_xlabel("Time since stimulus\nonset (ms)")
+        ax.set_xticks(times_ms)
         ax.axhline(0, color="0.7", linewidth=0.6)
         ax.spines[["top", "right"]].set_visible(False)
     axs[0].set_ylabel("Distance–angle Pearson r")
@@ -4581,11 +4590,11 @@ def plot_state_space_category_vs_untrained():
 # _STATE_SPACE_STACK_WIDTH_IN wide, which two columns of points fill;
 # _STATE_SPACE_STACK_XPAD is the room, in column steps, left of the first
 # column and right of the last, just enough for the two column labels to
-# stand side by side at this width. The margins hold the shared y label, the
-# tick labels and the legend; the saved image is cropped to its content.
+# stand side by side at this width. The margins hold the shared y label and
+# the tick labels; the saved image is cropped to its content.
 _STATE_SPACE_STACK_WIDTH_IN = 1.0
 _STATE_SPACE_STACK_XPAD = 0.45
-_STATE_SPACE_STACK_MARGINS_IN = dict(left=0.62, right=0.06, bottom=0.28, top=0.26)
+_STATE_SPACE_STACK_MARGINS_IN = dict(left=0.62, right=0.06, bottom=0.28, top=0.06)
 
 
 def plot_state_space_category_vs_untrained_l2e4():
@@ -4598,8 +4607,8 @@ def plot_state_space_category_vs_untrained_l2e4():
 
     A plain version of plot_state_space_category_vs_untrained, drawn like the
     other grey scatters of the paper figures: one grey point per network
-    (_LESION_POINT_COLOR, none marked by its own permutation test) and the
-    median over networks as the red dash. The two panels are stacked and
+    (_LESION_POINT_COLOR, none marked by its own permutation test), with no
+    summary line; the medians are in the save message. The two panels are stacked and
     share the column labels (under the bottom panel), the y axis and its one
     label; they carry no name of their own. Together they are as tall as
     the panels of the stacked figures (_PRO_ANTI_CUE_STACK_BOX_IN; the PCA
@@ -4640,8 +4649,6 @@ def plot_state_space_category_vs_untrained_l2e4():
                 continue
             ax.scatter(position + _run_offsets(values.size, 0.07, 0.3), values,
                        **{**_SCATTER_POINT_STYLE, "color": _LESION_POINT_COLOR})
-            ax.hlines(np.median(values), position - 0.3, position + 0.3,
-                      color=_TREND_LINE_COLOR, linewidth=1.8, zorder=4)
         summaries.append(
             f"{key}: " + ", ".join(f"{name} n={values.size} median S={np.median(values):.3f}"
                                    for (_, name, _), values in zip(columns, scores) if values.size)
@@ -4660,15 +4667,6 @@ def plot_state_space_category_vs_untrained_l2e4():
     # One y label for both panels, centered on the stack.
     fig.text(0.16 / width, (margins["bottom"] + box / 2) / height, "Category separation S",
              rotation=90, ha="center", va="center", fontsize=8)
-    if SHOW_LEGEND:
-        median = mpl.lines.Line2D([], [], color=_TREND_LINE_COLOR, linewidth=1.8,
-                                  label="median over networks")
-        # Flush with the panels' right edge: the entry is wider than a panel,
-        # so it reaches left over the tick labels instead of widening the image.
-        fig.legend(handles=[median], loc="lower right", frameon=False, fontsize=6,
-                   handletextpad=0.4, borderaxespad=0.0,
-                   bbox_to_anchor=((margins["left"] + panel_width) / width,
-                                   (margins["bottom"] + box + 0.05) / height))
     _save_fig(fig, _state_space_out("category_vs_untrained_l2e4.png"),
               extra="  " + "; ".join(summaries))
 
@@ -7179,8 +7177,8 @@ def plot_input_weight_correlation():
     # Transform raw rule names to their display/session names; stimulus-channel
     # labels are already display-ready.
     rule_labels = [_TASK_DISPLAY.get(r, r) for r in rules]
-    all_input = ["Fix On", "Fix Off", "Stim 1 Cos", "Stim 1 Sin",
-                 "Stim 2 Cos", "Stim 2 Sin"] + rule_labels
+    all_input = ["Fix On", "Fix Off", "Stim 1 Sin", "Stim 1 Cos",
+                 "Stim 2 Sin", "Stim 2 Cos"] + rule_labels
     input_corr = np.corrcoef(input_W.T)
     mask = np.triu(np.ones_like(input_corr, dtype=bool), k=0)
 
@@ -10883,7 +10881,7 @@ def plot_onetask_example_trial():
     """
     Figures: one representative single-task trial, saved as TWO files:
       onetask_example_trial_input.png  — 4 vertically-stacked input subplots:
-        Fixation, Modality 1 (cos+sin), Modality 2 (cos+sin), Task cue.
+        Fixation, Modality 1 (sin+cos), Modality 2 (sin+cos), Task cue.
         Read from ONETASK_INPUT_ANAME.
       onetask_example_trial_output.png — network vs target output.
         Read from ONETASK_OUTPUT_ANAME (may be a different seed than the input).
@@ -10891,7 +10889,7 @@ def plot_onetask_example_trial():
     [-1, 1] on every panel.
 
     Input channel layout (low_dim, no fixate_off): 0=Fixation, 1-2=Modality 1
-    (cos,sin), 3-4=Modality 2 (cos,sin), 5=Task cue.
+    (sin,cos), 3-4=Modality 2 (sin,cos), 5=Task cue.
     """
     _ensure_out_dir()
 
@@ -10964,14 +10962,14 @@ def plot_onetask_example_trial():
     dt_in = d.get("dt", 40)
     period_spans = _period_spans(d)
 
-    # (channel indices, per-channel colors+labels, panel ylabel). Colors: cos/sin
+    # (channel indices, per-channel colors+labels, panel ylabel). Colors: sin/cos
     # of a modality share a hue (dark/light); the Fixation color is reused in
     # the output figure for its fixation channel.
     n_in = inp.shape[1]
     input_groups = [
         ([0], [_IO_FIXATION], ["Fixation"], "Fixation"),
-        ([1, 2], [_IO_MOD1[0], _IO_MOD1[1]], ["Mod1 cos", "Mod1 sin"], "Stimulus\nModality 1"),
-        ([3, 4], [_IO_MOD2[0], _IO_MOD2[1]], ["Mod2 cos", "Mod2 sin"], "Stimulus\nModality 2"),
+        ([1, 2], [_IO_MOD1[0], _IO_MOD1[1]], ["Mod1 sin", "Mod1 cos"], "Stimulus\nModality 1"),
+        ([3, 4], [_IO_MOD2[0], _IO_MOD2[1]], ["Mod2 sin", "Mod2 cos"], "Stimulus\nModality 2"),
         ([5], [_IO_TASK], ["Task cue"], "Rule"),
     ]
     # keep only groups whose channels exist in this input
@@ -11014,45 +11012,45 @@ def plot_onetask_example_trial():
     period_spans_out = _period_spans(d_out)
 
     # Illustrative transient error: for the first couple of timesteps of the
-    # RESPONSE period, add an offset to the plotted Output Sin channel (channel 2)
-    # that DECREASES to zero over those steps — so the sin readout starts slightly
+    # RESPONSE period, add an offset to the plotted Output Cos channel (channel 2)
+    # that DECREASES to zero over those steps — so the cos readout starts slightly
     # off target at response onset and converges. Display-only; does not touch the
     # saved data or the target trace.
     ONETASK_OUT_ERR_STEPS = 2            # number of response steps to perturb
-    ONETASK_OUT_ERR_MAG = 0.5            # initial additive error on Output Sin
+    ONETASK_OUT_ERR_MAG = 0.5            # initial additive error on Output Cos
     r0 = d_out.get("response_start")
     if r0 is not None and net_out.shape[-1] >= 3 and ONETASK_OUT_ERR_STEPS > 0:
         r0 = int(r0)
-        sin_i = 2
+        cos_i = 2
         # Decaying weights 1 → 0 over the perturbed steps (linear ramp-down).
         weights = np.linspace(1.0, 0.0, ONETASK_OUT_ERR_STEPS, endpoint=False)
         for k in range(ONETASK_OUT_ERR_STEPS):
             t = r0 + k
             if t >= T_out:
                 break
-            net_out[t, sin_i] = net_out[t, sin_i] + ONETASK_OUT_ERR_MAG * weights[k]
+            net_out[t, cos_i] = net_out[t, cos_i] + ONETASK_OUT_ERR_MAG * weights[k]
 
-    # Output channels are [Fixation, Output Cos, Output Sin]. Fixation shares the
-    # input figure's fixation color; the response Cos/Sin get their OWN purple hue
+    # Output channels are [Fixation, Output Sin, Output Cos]. Fixation shares the
+    # input figure's fixation color; the response Sin/Cos get their OWN purple hue
     # (_IO_RESPONSE), distinct from the stimulus modalities so the readout isn't
     # confused with an input modality. Extra channels (if any) fall back to the
     # stimulus greens.
     out_colors = [_IO_FIXATION, _IO_RESPONSE[0], _IO_RESPONSE[1],
                   _IO_MOD1[0], _IO_MOD1[1]]
-    # Panel y-labels by output-channel meaning. The response cosθ and sinθ
+    # Panel y-labels by output-channel meaning. The response sinθ and cosθ
     # channels are drawn TOGETHER on one panel (labeled "Response"); Fixation
-    # keeps its own panel. Mathtext $\cos\theta$ keeps cos/sin tight against θ.
-    out_ylabels = ["Fixation", "Response\n" + r"$\cos\theta$",
-                   "Response\n" + r"$\sin\theta$"]
-    # Legend labels: the full "Response cosθ" wording when a channel stands
-    # alone, and short cos/sin inside the shared Response panel (where the panel
+    # keeps its own panel. Mathtext $\sin\theta$ keeps sin/cos tight against θ.
+    out_ylabels = ["Fixation", "Response\n" + r"$\sin\theta$",
+                   "Response\n" + r"$\cos\theta$"]
+    # Legend labels: the full "Response sinθ" wording when a channel stands
+    # alone, and short sin/cos inside the shared Response panel (where the panel
     # y-label already says "Response").
-    out_leglabels = ["Fixation", "Response " + r"$\cos\theta$",
-                     "Response " + r"$\sin\theta$"]
-    out_shortlabels = ["Fixation", r"$\cos\theta$", r"$\sin\theta$"]
+    out_leglabels = ["Fixation", "Response " + r"$\sin\theta$",
+                     "Response " + r"$\cos\theta$"]
+    out_shortlabels = ["Fixation", r"$\sin\theta$", r"$\cos\theta$"]
 
     # Group output channels into panels: Fixation (channel 0) on its own, and
-    # the response cos/sin channels (1, 2) together on a single panel so the
+    # the response sin/cos channels (1, 2) together on a single panel so the
     # readout's two components share a figure. Extra channels fall back to their
     # own panel each.
     n_out = net_out.shape[-1]
@@ -11078,7 +11076,7 @@ def plot_onetask_example_trial():
             ax.plot(net_out[:, ch], color=col, zorder=3, label=lab)
         _add_period_lines(ax, period_spans_out)
         # Panel y-label: per-channel meaning when alone, "Response" when the
-        # cos/sin components are combined on one panel.
+        # sin/cos components are combined on one panel.
         if combined:
             ylab = "Response"
         else:
@@ -11150,7 +11148,7 @@ def plot_onetask_modulation_magnitude():
     input MEANING. For each input channel c, the plastic matrix M's modulation of
     that channel is the hidden-unit vector M · W_input[:, c]; its L2 magnitude over
     hidden units (mean ± std across trials) shows how strongly each input drives
-    the plastic weights over the trial. The two stimulus modalities' cos/sin
+    the plastic weights over the trial. The two stimulus modalities' sin/cos
     channels are combined into a SINGLE "Stimulus" trajectory (per-trial mean over
     that block), so the figure shows three curves — Fixation, Stimulus, Task cue —
     colored to match the example-trial input figure. Each curve carries a ±std
@@ -11286,10 +11284,10 @@ def _plot_dmc_category_colorwheel():
 
 def plot_onetask_show():
     """
-    Figure: per-stimulus fixon / task / combine modulation-component traces
-    (the single-task "cancellation" figure), reloaded from the pickle saved by
-    one_task_analysis.py. Shows how the fixon and task contributions cancel
-    until the response period.
+    Figure: per-stimulus fixon / task / combine modulation-component traces of
+    the first response output, sin θ (the single-task "cancellation" figure),
+    reloaded from the pickle saved by one_task_analysis.py. Shows how the fixon
+    and task contributions cancel until the response period.
     """
     _ensure_out_dir()
     pkl_path = ONETASK_DIR / ONETASK_ANAME / f"show_{ONETASK_ANAME}.pkl"
@@ -11369,7 +11367,7 @@ def plot_onetask_show():
             _add_period_strip(ax, period_spans, xmax=T - 1)
         if i == 0:
             _legend(ax, frameon=True, fontsize=6, loc="best")
-            ax.set_ylabel("Readout projection", fontsize=9)
+            ax.set_ylabel("Output sin θ", fontsize=9)
 
     fig.tight_layout()
     out_path = OUT_DIR / "onetask_show.png"
@@ -12270,16 +12268,18 @@ def _grad_fp_probe_style(entry, name="", base_s=18):
     return dict(marker="o", s=base_s * 4.0, fill=False, z=2)
 
 
+# Synthesized seed sources of the fixed-point pickles -> legend wording.
+_SYNTH_SEED_LABELS = {"naive_rank1": "naive seeds", "naive_random": "naive seeds",
+                      "traj_noise": "trajectory seeds"}
+
+
 def _grad_fp_seed_label(entry):
     """Short legend label naming where a probe's optimizer STARTED, which is the
     only thing that differs between the probes sharing a panel."""
     if entry.get("is_diagonal", True):
         return "own state"
     src = str(entry.get("seed_source", "") or "other")
-    if src == "naive_rank1":
-        return "naive seeds"
-    stem = src[4:] if src.startswith("long") else src
-    return f"{stem.capitalize()} seed"
+    return _SYNTH_SEED_LABELS.get(src, f"{_period_key_display(src)} seed")
 
 
 def _grad_fp_same_input(results, a, b, tol=0.0):
@@ -12384,8 +12384,9 @@ def _grad_fp_overlay_legend(ax, results, names, base_s=18, fontsize=6):
         n_on_ring = entry.get("ring_dist")
         if n_on_ring is not None:
             rd = np.asarray(n_on_ring, dtype=float)
+            ring = entry.get("ring_ref")
             label += (f" [{int((rd <= _GRAD_FP_RING_TOL).sum())}/{rd.size} on "
-                      f"{entry.get('ring_ref', 'ref')}]")
+                      f"{_period_key_display(ring) if ring else 'reference'}]")
         handles.append(plt.Line2D(
             [0], [0], marker=style["marker"], linestyle="None",
             markerfacecolor=("0.35" if (style["fill"] and not stroke) else "none"),
@@ -13010,8 +13011,9 @@ def _plot_onetask_grad_fixed_points_3d(rep_key, out_name):
 def plot_onetask_grad_fixed_points_3d():
     """
     3D versions of the gradient fixed-point figures: x-y = shared delay-period
-    PCA of the fixed points, z = cos-output readout (response cos θ), which is
-    ~0 except in the response period. One figure per representation:
+    PCA of the fixed points, z = the target cos-output of each point's stimulus
+    (response cos θ), 0 except in the response period. One figure per
+    representation:
       onetask_grad_fixed_points_3d_modulation.png
       onetask_grad_fixed_points_3d_emodulation.png
       onetask_grad_fixed_points_3d_hidden.png
@@ -14045,6 +14047,9 @@ def plot_two_task_driscoll_interp_alpha_fixed_points_3d():
 # and long-delay-endpoint artifacts in each family's joint six-PC
 # delay-trajectory basis; paper_plot never refits PCA on fixed points. The
 # cohort figures (plot_sibling_cohort_*) follow further down.
+# The DelayDM and DMC sibling figures read the first memory period (delay1), which
+# the heatmaps of the same networks call "Memory 1"; DelayDM has a second one.
+_SIBLING_DELAY_PERIOD_NAME = _PHASE_DISPLAY["delay1"]
 _MULTITASK_SIBLING_FAMILIES = {
     "delaydm1": ("delaydm1", "delaydm2"),
     "dmcgo": ("dmcgo", "dmcnogo"),
@@ -14474,7 +14479,7 @@ def _plot_multitask_sibling_fixed_point_geometry_representation(
     projection cache of the run of this representation's endpoint figure.
     """
     aname = _multitask_sibling_aname(family, plot_name)
-    pc_label = "Joint Delay"
+    pc_label = f"Joint {_SIBLING_DELAY_PERIOD_NAME}"
     path = (TWO_IN_MULTIPLES_DIR / aname
             / f"{family}_delay_pc_projections_{aname}.pkl")
     entry = data.get("representations", {}).get(plot_name)
@@ -14875,8 +14880,8 @@ def _plot_multitask_long_delay_endpoint_representation(
         x_var = f" ({100 * evr[bx]:.1f}%)" if evr.size > bx else ""
         y_var = f" ({100 * evr[by]:.1f}%)" if evr.size > by else ""
         aligned_note = "" if panel_offsets is None else ", task-aligned"
-        ax.set_xlabel(f"Joint Delay PC{pc_x}{x_var}{aligned_note}")
-        ax.set_ylabel(f"Joint Delay PC{pc_y}{y_var}{aligned_note}")
+        ax.set_xlabel(f"Joint {_SIBLING_DELAY_PERIOD_NAME} PC{pc_x}{x_var}{aligned_note}")
+        ax.set_ylabel(f"Joint {_SIBLING_DELAY_PERIOD_NAME} PC{pc_y}{y_var}{aligned_note}")
         limit_padding = _MULTITASK_ENDPOINT_LIMIT_PADDING
         if family == "delaydm1" and plot_name == "e_modulation":
             limit_padding = _MULTITASK_DELAYDM_EMODULATION_LIMIT_PADDING
@@ -15012,9 +15017,10 @@ def plot_multitask_delaydm_fixed_point_geometry():
 # over the residual threshold (long-delay endpoints settle until they meet it,
 # so they are hollow only past the settling cap; caches written before
 # settling carry no mask and draw filled); the connecting
-# lines carry the plain endpoint figure's grouping instead (see
-# `_cue_interp_line_colors`). Read from the projections that
-# sibling_fixed_point_analysis.save_cue_interp_pc_projections writes.
+# lines carry the plain endpoint figure's grouping instead, or nothing for
+# the pro / anti families (see `_cue_interp_line_colors`). Read from the
+# projections that sibling_fixed_point_analysis.save_cue_interp_pc_projections
+# writes.
 _MULTITASK_CUE_INTERP_METHODS = ("gradient", "long_delay_endpoint")
 _MULTITASK_CUE_INTERP_PANEL_IN = 1.8      # in; matches the two-task alpha figures
 _MULTITASK_CUE_INTERP_LIMIT_PADDING = 0.12   # 3D view, shared over panels
@@ -15290,9 +15296,14 @@ def _cue_interp_sweep_arrays(sweep, context):
 #   the swap under the sibling's cue is visible.
 #   DelayDM: the plain figure's clusters are the stimulus directions, so a
 #   line takes its direction's rainbow color (family 1), as the endpoints do.
+#   MemoryPro / MemoryAnti and DelayPro / DelayAnti: no color for the
+#   stimulus. Every line is the connector of the two-task alpha figures
+#   (`_render_interp_alpha_fp_2d`), the ramp's mid tone, so hue carries alpha
+#   only.
 _CUE_INTERP_CLUSTER_COLORS = {1: c_vals[1], 0: c_vals[2]}   # blue, green
 _CUE_INTERP_CLUSTER_NAMES = {1: "Respond to category 1",
                              0: "Respond to category 2"}
+_CUE_INTERP_PLAIN_LINE_FAMILIES = ("delaygo", "fdgo")   # drawn as the two-task alpha figures
 _SIBLING_N_STIM = 8      # the task generator's eight stimulus directions
 # The eight DMC stimulus locations (`core.mpn_tasks.dmc_`), offset from the
 # ring directions 2 pi k / 8 so none lies on the category boundary at 0 / pi;
@@ -15317,9 +15328,12 @@ def _cue_interp_sweep_groups(family, rules, base_rule, sweep):
     return ((base_task == 0) == (stim < half)).astype(int)
 
 
-def _cue_interp_line_colors(groups, sweep):
+def _cue_interp_line_colors(family, groups, sweep):
     """One line color per sweep point: the memory cluster when the family has
-    clusters (`groups`), else the stimulus direction's rainbow color."""
+    clusters (`groups`), else the stimulus direction's rainbow color. None for
+    a family whose lines show neither (_CUE_INTERP_PLAIN_LINE_FAMILIES)."""
+    if family in _CUE_INTERP_PLAIN_LINE_FAMILIES:
+        return None
     if groups is not None:
         return [_CUE_INTERP_CLUSTER_COLORS[int(label)] for label in groups]
     stim = np.asarray(sweep["stim_idx"], dtype=int)
@@ -15382,13 +15396,18 @@ def _draw_cue_interp_sweep(ax, alphas, y, good, line_colors, z=None):
     x is alpha; `y` (and `z` for a 3D axes) are (n_alpha, n_points)
     coordinates of the trials along alpha. Each line takes its entry of
     `line_colors` (cluster or stimulus direction, see
-    `_cue_interp_line_colors`); each alpha's markers take the ramp color at
-    that alpha, filled when converged and hollow otherwise.
+    `_cue_interp_line_colors`), or, when that is None, the connector of the
+    two-task alpha figures (the ramp's mid tone, fainter, so the markers carry
+    the gradient); each alpha's markers take the ramp color at that alpha,
+    filled when converged and hollow otherwise.
     """
     t = _alpha_ramp_norm(alphas)
+    line_alpha = 0.75
+    if line_colors is None:
+        line_colors, line_alpha = [_alpha_ramp_color(0.5)] * y.shape[1], 0.5
     for s in range(y.shape[1]):
         coords = (alphas, y[:, s]) if z is None else (alphas, y[:, s], z[:, s])
-        ax.plot(*coords, "-", color=line_colors[s], linewidth=1.1, alpha=0.75,
+        ax.plot(*coords, "-", color=line_colors[s], linewidth=1.1, alpha=line_alpha,
                 zorder=2)
     for ai in range(alphas.size):
         col = _alpha_ramp_color(t[ai])
@@ -15438,15 +15457,16 @@ def _cue_interp_axis_limits(sweeps, index):
 
 
 def _render_multitask_cue_interp_2d(entry, alphas, family, method, pair,
-                                    out_path, plane_note, rules=None, period_name="Delay"):
-    """x = alpha, y = one Joint Delay PC (`period_name` names the period the
+                                    out_path, plane_note, rules=None,
+                                    period_name=_SIBLING_DELAY_PERIOD_NAME):
+    """x = alpha, y = one joint PC (`period_name` names the period the
     basis was fitted on); rows are the plane's two PCs and
     columns the base rules whose stimulus is held (two for DelayDM, one for
     DMC). Each panel's y limits hug its own lines (`_cue_interp_panel_ylim`),
     so columns are not on a shared scale; the 3D view below uses the same
-    plane. Lines are colored by the plain endpoint figure's clusters: the
-    base trial's memory cluster for DMC, the stimulus direction for DelayDM
-    (`_cue_interp_line_colors`)."""
+    plane. Lines are colored by the plain endpoint figure's clusters (the
+    base trial's memory cluster for DMC, the stimulus direction for DelayDM),
+    or all alike for the pro / anti families (`_cue_interp_line_colors`)."""
     _ensure_out_dir()
     rules = _MULTITASK_SIBLING_FAMILIES[family] if rules is None else rules
     sweeps = _cue_interp_sweeps(entry, family)
@@ -15472,7 +15492,7 @@ def _render_multitask_cue_interp_2d(entry, alphas, family, method, pair,
             ax = axs[row, col]
             proj, good = _cue_interp_sweep_arrays(
                 sweep, f"{family}/cue-interp/{method}/{base_rule}")
-            colors = _cue_interp_line_colors(groups_by_sweep[base_rule], sweep)
+            colors = _cue_interp_line_colors(family, groups_by_sweep[base_rule], sweep)
             drawn = proj[:, :, index]
             _draw_cue_interp_sweep(ax, alphas, drawn, good, line_colors=colors)
             ax.set_xlim(alphas.min() - xpad, alphas.max() + xpad)
@@ -15496,21 +15516,25 @@ def _render_multitask_cue_interp_2d(entry, alphas, family, method, pair,
     # panels hold nothing but the sweep.
     fig.get_layout_engine().set(w_pad=0.005, h_pad=0.005, hspace=0.15,
                                 wspace=0.05)
-    grouping = ("stimulus direction"
-                if all(g is None for g in groups_by_sweep.values())
-                else "alpha = 0 cluster")
+    if family in _CUE_INTERP_PLAIN_LINE_FAMILIES:
+        coloring = "all lines in one color"
+    elif all(g is None for g in groups_by_sweep.values()):
+        coloring = "lines colored by stimulus direction"
+    else:
+        coloring = "lines colored by alpha = 0 cluster"
     _save_fig(fig, out_path,
               extra=(f"  ({method}; Joint {period_name} PC{pc_x}-PC{pc_y}, {plane_note}; "
-                     f"{alphas.size} alphas; bases {list(sweeps)}; lines colored "
-                     f"by {grouping}{_cue_interp_view_note(sweeps)})"))
+                     f"{alphas.size} alphas; bases {list(sweeps)}; "
+                     f"{coloring}{_cue_interp_view_note(sweeps)})"))
 
 
 def _render_multitask_cue_interp_3d(entry, alphas, family, method, pair,
-                                    out_path, plane_note, rules=None, period_name="Delay"):
+                                    out_path, plane_note, rules=None,
+                                    period_name=_SIBLING_DELAY_PERIOD_NAME):
     """3D view of `_render_multitask_cue_interp_2d`: x = alpha, y/z = the two
-    Joint Delay PCs of the same plane, one panel per base rule. Panel geometry
+    joint PCs of the same plane, one panel per base rule. Panel geometry
     and axis styling follow the two-task alpha 3D figure so the two read as a
-    pair; lines carry the same group colors as the 2D view."""
+    pair; lines are colored as in the 2D view."""
     from mpl_toolkits.mplot3d import Axes3D  # noqa: F401 (enables 3d projection)
     _ensure_out_dir()
     rules = _MULTITASK_SIBLING_FAMILIES[family] if rules is None else rules
@@ -15529,7 +15553,7 @@ def _render_multitask_cue_interp_3d(entry, alphas, family, method, pair,
         _draw_cue_interp_sweep(
             ax, alphas, proj[:, :, bx], good, z=proj[:, :, by],
             line_colors=_cue_interp_line_colors(
-                _cue_interp_sweep_groups(family, rules, base_rule, sweep),
+                family, _cue_interp_sweep_groups(family, rules, base_rule, sweep),
                 sweep))
         ax.set_xlim(alphas.min(), alphas.max())
         ax.set_ylim(*ylim)
@@ -16407,8 +16431,10 @@ def plot_multitask_memory_cue_interp():
     settled in the stimulus period:
       2inm_memory_cue_interp_long_stimulus_endpoint_{emodulation,hidden}_{2d,3d}.png
     The MemoryPro / MemoryAnti counterpart of plot_multitask_sibling_cue_interp,
-    drawn by the same renderers (one trial per stimulus direction, lines in
-    the stimulus rainbow, markers on the alpha ramp). The plane is one
+    drawn by the same renderers (one trial per stimulus direction, markers on
+    the alpha ramp). Unlike there the lines do not show the stimulus: they are
+    all drawn in one color, as in plot_two_task_interp_alpha_fixed_points_2d /
+    _3d, and hue is alpha only (_CUE_INTERP_PLAIN_LINE_FAMILIES). The plane is one
     stimulus PC and the rule PC of the joint stimulus basis
     (`_pro_anti_sweep_pc_pair`), so the `2d` rows show the stimulus staying
     where it is and every trial moving together along the rule PC. Each
@@ -16429,7 +16455,7 @@ def plot_multitask_delaypro_cue_interp():
       2inm_delaypro_cue_interp_long_response_endpoint_{emodulation,hidden}_{2d,3d}.png
     The DelayPro / DelayAnti counterpart of plot_multitask_memory_cue_interp,
     with the same renderers, plane rule (one stimulus PC and the rule PC, here
-    of the joint response basis) and run selection.
+    of the joint response basis), line color and run selection.
     """
     _plot_pro_anti_cue_interp(_DELAYPRO_FAMILY)
 
@@ -16485,7 +16511,7 @@ def _plot_pro_anti_cue_interp_stacked(family):
         _draw_cue_interp_sweep(
             ax, alphas, drawn, good,
             line_colors=_cue_interp_line_colors(
-                _cue_interp_sweep_groups(family, rules, base_rule, sweep), sweep))
+                family, _cue_interp_sweep_groups(family, rules, base_rule, sweep), sweep))
         xpad = 0.1 * max(alphas.max() - alphas.min(), 1e-9)
         ax.set_xlim(alphas.min() - xpad, alphas.max() + xpad)
         ax.set_ylim(*_cue_interp_panel_ylim(drawn))
@@ -16515,8 +16541,8 @@ def plot_multitask_memory_cue_interp_stacked():
 
     Two panels, one under the other, each a panel of the `2d` figures of
     plot_multitask_memory_cue_interp drawn the same way (alpha on x, one line
-    per stimulus direction in the stimulus rainbow, markers on the alpha
-    ramp): the top one is the hidden state's panel and the bottom one W * M's
+    per stimulus direction, all in one color, markers on the alpha ramp):
+    the top one is the hidden state's panel and the bottom one W * M's
     (_PRO_ANTI_CUE_STACK_PANELS; by default each representation's stimulus PC,
     the top panel of its `2d` figure). The two panels together take the
     footprint of ONE `2d` panel: the same width, about half the height each.
@@ -16674,13 +16700,13 @@ def _render_interp_alpha_fp_3d(d, rep_key, out_path, basis):
         # Cube box, same as the grad 3D panels. Stretching it along x (alpha) was
         # tried to spend the column's spare width: mplot3d caps the drawn box by the
         # panel HEIGHT, so a 2:1 stretch bought ~6% width and brought the alpha
-        # axis's far tick label into the "Delay PC1" label. Not worth it.
+        # axis's far tick label into the "Memory PC1" label. Not worth it.
         ax.set_box_aspect((1, 1, 1))
         # More-negative labelpad pulls each axis label in closer to its axis.
         ax.set_xlabel(r"$\alpha$", fontsize=7, labelpad=-15)
-        ax.set_ylabel("Delay PC1", fontsize=7, labelpad=-17)
+        ax.set_ylabel("Memory PC1", fontsize=7, labelpad=-17)
         # z-axis label on EVERY panel, same small size as the other axis labels.
-        ax.set_zlabel("Delay PC2", fontsize=7, labelpad=-17)
+        ax.set_zlabel("Memory PC2", fontsize=7, labelpad=-17)
         ax.set_xticks([alphas.min(), alphas.max()])
         ax.set_yticklabels([])
         ax.set_zticklabels([])
@@ -16705,8 +16731,8 @@ def _render_interp_alpha_fp_3d(d, rep_key, out_path, basis):
 def _render_interp_alpha_fp_2d(d, rep_key, out_path, basis, pc=0):
     """2D view of `_render_interp_alpha_fp_3d`: the same panels, the same alpha
     sweep, the same shared basis and the same marker conventions, with the z axis
-    (Delay PC2) dropped — so this is that figure seen straight down PC2, x = alpha
-    and y = Delay PC1. Reading one PC against alpha is what makes a fan
+    (Memory PC2) dropped — so this is that figure seen straight down PC2, x = alpha
+    and y = Memory PC1. Reading one PC against alpha is what makes a fan
     splitting or merging legible as a curve rather than as depth in a cube.
 
     Deliberately shares three things with the 3D renderer so the two can be read
@@ -16785,7 +16811,7 @@ def _render_interp_alpha_fp_2d(d, rep_key, out_path, basis, pc=0):
         # whose y/z tick labels are hidden too. The numbers were also what filled
         # the gap between the panels (only 4 px of it was actually blank), so
         # hiding them is what lets that gap read as a gap.
-        ax.set_ylabel(f"Delay PC{pc + 1}", fontsize=7)
+        ax.set_ylabel(f"Memory PC{pc + 1}", fontsize=7)
         ax.yaxis.set_major_locator(mpl.ticker.MaxNLocator(3))
         ax.tick_params(axis="x", labelsize=7)
         ax.tick_params(axis="y", labelleft=False)
@@ -17585,12 +17611,17 @@ def plot_two_task_d_combine_seeds_snr():
               extra=f" ({len(anames)} runs: seeds {seeds})")
 
 
+# Task names saved in the two-task pickles -> display names.
+_TWOTASK_PICKLE_TASK_NAMES = {"Go": _TASK_DISPLAY["delaygo"],
+                              "Anti": _TASK_DISPLAY["delayanti"]}
+
+
 def plot_two_task_pc_cumvar():
     """
     Figure: cumulative variance explained vs number of PCs, per task and period,
     for the two-task network — the two-task analog of onetask_pc_cumvar. Rows are
     the available representations (hidden / raw modulation / effective
-    modulation), and columns are tasks (Go / Anti). Each panel plots one curve
+    modulation), and columns are tasks (MemoryPro / MemoryAnti). Each panel plots one curve
     per trial period, showing how many PCs each period's trajectory needs.
 
     Reads the self-contained pc_cumvar pickle written by two_task_analysis.py
@@ -17643,7 +17674,8 @@ def plot_two_task_pc_cumvar():
             ax.tick_params(labelsize=8)
             ax.spines[["top", "right"]].set_visible(False)
             if r == 0:
-                ax.set_title(tnames[ti], fontsize=10)
+                ax.set_title(_TWOTASK_PICKLE_TASK_NAMES.get(tnames[ti], tnames[ti]),
+                             fontsize=10)
             if r == len(names) - 1:
                 ax.set_xlabel("No. of PCs", fontsize=9)
             if ti == 0:
@@ -17740,7 +17772,8 @@ def plot_two_task_m_pca():
 
 def plot_two_task_cancel():
     """
-    Figure: fixon/task cancellation projection traces for the two-task network,
+    Figure: fixon/task cancellation projection traces for the two-task network
+    (projection on the first response output, sin θ),
     for selected stimuli (default 2 & 6) × both task columns — 2x2 panels. Each
     panel shows Combine (= Fix On + Task + Bias), Fix On, Task+Bias, and Fixoff
     (if fixate_off). Reads the self-contained cancel pickle written by
@@ -17855,7 +17888,7 @@ def plot_two_task_cancel():
             _add_period_strip(axs[0][c], period_spans, xmax=T - 1)
 
     # Shared y-label centered across the panels.
-    fig.supylabel("Proj Cos Mag", fontsize=9)
+    fig.supylabel("Output sin θ", fontsize=9)
 
     fig.tight_layout()
     out_path = OUT_DIR / f"twotask_cancel_{_twotask_seed_tag()}.png"
@@ -17976,11 +18009,25 @@ def plot_two_task_outputsubspace_cancel():
     _save_fig(fig, out_path)
 
 
+def _sin_cos_channel_names(names):
+    """Input-channel names with each stimulus pair named in the order its
+    channels have, (sin, cos). Pickles written before 2026-12-21 name the pair
+    (Cos, Sin); newer ones pass through unchanged."""
+    renamed, seen = [], set()
+    for name in names:
+        stem, _, part = str(name).rpartition(" ")
+        if part in ("Sin", "Cos"):
+            name = f"{stem} {'Cos' if stem in seen else 'Sin'}"
+            seen.add(stem)
+        renamed.append(name)
+    return renamed
+
+
 def plot_two_task_w_gram_matrix():
     """
     Figure: input-embedding Gram matrix (W_initial_linear^T @ W_initial_linear)
     for the two-task network, FINAL training stage only. The 7x7 matrix shows,
-    per pair of input channels (Fixon, Stim1 Cos/Sin, Stim2 Cos/Sin, Task1,
+    per pair of input channels (Fixon, Stim1 Sin/Cos, Stim2 Sin/Cos, Task1,
     Task2), the inner product of their learned embedding vectors: diagonal =
     per-channel gain (norm^2), off-diagonal = overlap between channel embeddings
     in hidden space. Reads the self-contained pickle written by
@@ -17991,7 +18038,7 @@ def plot_two_task_w_gram_matrix():
     if d is None:
         return
 
-    keys = d["keys"]
+    keys = _sin_cos_channel_names(d["keys"])
     gram = np.asarray(d["gram_final"], dtype=float)   # (7, 7) final stage
 
     fig, ax = plt.subplots(1, 1, figsize=(4.2, 3.9))
@@ -18160,10 +18207,10 @@ def _twotask_trial_periods(trial_input, shift_index):
 
 def _twotask_stimulus_angle(trial_input, shift_index):
     """Stimulus direction (degrees in [0, 360)) of one two-task trial, from
-    the (cos, sin) pair of the modality that carries the stimulus."""
+    the (sin, cos) pair of the modality that carries the stimulus."""
     block = trial_input[:, 2 - shift_index:6 - shift_index]
     pairs = block[int(np.argmax(np.abs(block).sum(axis=1)))].reshape(2, 2)
-    cos, sin = pairs[int(np.argmax(np.abs(pairs).sum(axis=1)))]
+    sin, cos = pairs[int(np.argmax(np.abs(pairs).sum(axis=1)))]
     return float(np.round(np.degrees(np.arctan2(sin, cos))) % 360)
 
 
@@ -18177,8 +18224,8 @@ def _twotask_example_outputs(aname, n_trials=TWOTASK_EXAMPLE_N_TRIALS):
     cannot evaluate, else
         {"dt": ms per step,
          "trials": [{"rule", "stimulus_angle", "periods", "target", "output"}]}
-    with target and output as (time, 3) arrays: fixation, response cos and
-    response sin.
+    with target and output as (time, 3) arrays: fixation, response sin and
+    response cos.
     """
     import torch
     evaluation_trials, mpn, stage_snapshots = _import_network_code()
@@ -18227,7 +18274,7 @@ def _twotask_example_outputs(aname, n_trials=TWOTASK_EXAMPLE_N_TRIALS):
 
 def _draw_twotask_example_output(example, out_path):
     """One column per example trial: the fixation output above the response
-    (cos, sin) output, each target as a faded band under the network's trace.
+    (sin, cos) output, each target as a faded band under the network's trace.
     Titles name the rule and the stimulus direction; the strip above a column
     and the dashed lines mark the trial periods."""
     trials, dt = example["trials"], example["dt"]
@@ -18236,7 +18283,7 @@ def _draw_twotask_example_output(example, out_path):
     # response starts.
     panels = (("Fixation", (0,), "lower left"), ("Response", (1, 2), "upper left"))
     colors = (_IO_FIXATION, *_IO_RESPONSE)
-    labels = ("Fixation", r"$\cos\theta$", r"$\sin\theta$")
+    labels = ("Fixation", r"$\sin\theta$", r"$\cos\theta$")
     # One y range for every panel, widened if a network overshoots the targets.
     limit = max(1.2, 1.05 * max(float(np.abs(trial[key]).max())
                                 for trial in trials for key in ("target", "output")))
@@ -18283,7 +18330,7 @@ def plot_two_task_example_output():
     network (TWOTASK_ANAME). TWOTASK_EXAMPLE_N_TRIALS trials side by side:
     the two rules in turn, each trial at another stimulus direction, the
     target as a faded band under the network's output (fixation above, the
-    response cos and sin below).
+    response sin and cos below).
 
     This figure reads no analysis cache: it runs the saved network on trials
     of the run's own test set (`_twotask_example_outputs`), so it needs torch

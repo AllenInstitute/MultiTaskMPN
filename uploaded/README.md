@@ -1,0 +1,206 @@
+# Composed paper figures: which code draws which panel
+
+The PNGs in this folder are the paper figures as assembled by hand. Almost
+every panel is a figure of [`figures/paper_plot.py`](../figures/paper_plot.py);
+a few illustrations are drawn by hand. This file links each panel to its
+function, its data and the script that writes the data. The PNGs are not
+tracked by git; this file is.
+
+| File | Figure | Uploaded | Checked against the code |
+|---|---|---|---|
+| `fig2.png` | [Figure 2](#figure-2-fig2png): the single-task MPN on MemoryPro | 2026-12-21 | 2026-12-21 |
+| `fig3.png` | [Figure 3](#figure-3-fig3png): the MPN trained on MemoryPro and MemoryAnti | 2026-12-21 | 2026-12-21 |
+| `fig4.png` | [Figure 4](#figure-4-fig4png): the MPN trained on 15 tasks | 2026-12-21 | 2026-12-21 |
+
+**Reading the tables**
+
+- *Function* is in `figures/paper_plot.py`. `python figures/paper_plot.py
+  --only <key>` draws it alone into `paper_plot/` without clearing the folder;
+  a run of a whole mode (`one_task`, `multiple_tasks`, ...) clears it first.
+- *Output* leaves out the `_n` that `paper_plot.py` adds to a file name when
+  legends are on (the default).
+- `<run>` is the name of the network. A panel may come from another network
+  than the one `paper_plot.py` draws now. That is fine as long as both show
+  the same result; each section names both networks and what differs.
+- A *stimulus label* k is the direction 45°·k, as the stimulus wheel draws it.
+  The two channels of a direction, in the stimulus input and in the response
+  output, are (sin θ, cos θ) in this order (`add_x_loc` and `add_y_loc` in
+  `core/mpn_tasks.py`).
+- *By hand* lists what was added or retyped during assembly, so it is not in
+  the output of the code.
+
+**When a figure is uploaded or replaced**: compare every panel with a render
+of its function, then update its table, networks, differences and the dates
+above.
+
+## Figure 2 (`fig2.png`)
+
+| Panel | Function (`--only` key) | Output | Data in `onetask/<run>/` |
+|---|---|---|---|
+| a, traces | `plot_onetask_example_trial` (`onetask_example_trial`) | `onetask_example_trial_input.png`, `onetask_example_trial_output.png` | `example_trial_<run>.pkl` |
+| b | `plot_onetask_modulation_snapshot_single` (`onetask_modulation_snapshot_single`) | `onetask_emodulation_snapshot_single.png` (matrix, W ⊙ M), `onetask_hidden_snapshot_single.png` (strip), a `_cbar.png` for each | `modulation_snapshot_<run>.pkl` |
+| c | `plot_onetask_d_combine` (`onetask_d_combine`) | `onetask_d_combine.png`, `onetask_d_combine_colorbar.png` | `d_combine_<run>.pkl` |
+| d | `plot_onetask_pc_cumvar` (`onetask_pc_cumvar`) | `onetask_pc_cumvar.png` | `d_combine_<run>.pkl` (its `cumvar`) |
+| e–h | `plot_onetask_grad_fixed_points_3d` (`onetask_grad_fixed_points_3d`) | `onetask_grad_fixed_points_3d_hidden.png` (top row), `onetask_grad_fixed_points_3d_emodulation.png` (bottom row) | `fixed_points_grad_<run>.pkl` |
+| f and i, stimulus wheel | `plot_onetask_stimulus_colorwheel` (`onetask_stimulus_colorwheel`) | `onetask_stimulus_colorwheel.png` | none |
+| i, traces | `plot_onetask_show` (`onetask_show`) | `onetask_show.png` (stimulus 5, 225°, left; stimulus 2, 90°, right) | `show_<run>.pkl` |
+
+- **Data written by** `one_task/one_task_analysis.py --aname <run>`, from a
+  network trained by `one_task/one_task.py`. The fixed points are solved by
+  `core/grad_fixed_points.py`.
+- **Network of the figure**: `delaygo_seed395_hidden200+batch128+angle`, in
+  every panel (λ = 0.9, L2 = 1e-4, η trained).
+- **Network drawn now**: `ONETASK_ANAME` =
+  `delaygo_seed952_L21e3+hidden200+batch128+angle+twotasksetting` (λ = 0.99,
+  L2 = 1e-3, η = 1.0), since 2026-12-20. To draw seed 395 again, set
+  `ONETASK_ANAME` to its name.
+- **By hand**: the network drawing of (a) with its connectors; the pathway
+  drawing of (i); the boxes that mark a stimulus on the two wheels of (i); the
+  key of (e) and its "Output null" labels; titles, most axis labels and the
+  legend texts of (a) and (i).
+
+**Same result in both networks**, checked panel by panel. What differs:
+
+| Panel | Figure (seed 395) | `paper_plot.py` now (seed 952) |
+|---|---|---|
+| a, i | Stimulus, Memory and Response start at 400, 1920 and 2640 ms | 600, 2120 and 3280 ms |
+| b | color scales ±0.091 (W ⊙ M) and ±0.77 (hidden) | ±0.065 and ±0.65 |
+| c, d | | single values differ, same pattern |
+| e | the black path stays at the center | the path runs to a point on the ring |
+| g, h | 41 Memory and 20 Response points | 19 and 14 |
+| i | the blue sum is slightly below zero before the response | slightly above zero |
+
+- **cos and sin are swapped in (a) and (i).** The channel drawn dark and named
+  cos in (a) is sin θ and the light one is cos θ, for the two modalities and
+  the response. The axis of (i) is sin θ, not cos θ. `paper_plot.py` names them
+  right since 2026-12-21. The z axis of the fixed-point panels is computed as
+  cos θ and is right.
+- **Colors of (d).** The Stimulus and Memory curves are dark purple and dark
+  green: the panel is a render from August 2026, when the code used `#8c62b4`
+  and `#0e8122` for these periods (commit `544d550`, reverted in `6a6b3cc`).
+  The code now draws them in the pastel period colors of the other panels,
+  `#c3b1e1` and `#bbf7d0` ([SCHEME.md](../SCHEME.md)); the values are the
+  same.
+
+What each panel measures, and how the two networks were trained:
+[docs/paper_figures.md](../docs/paper_figures.md#figure-2-the-single-task-mpn-on-memorypro).
+
+## Figure 3 (`fig3.png`)
+
+| Panel | Function (`--only` key) | Output | Data in `twotasks/<run>/` |
+|---|---|---|---|
+| a | `plot_two_task_d_combine_hidden_effmod` (`twotask_d_combine_hidden_effmod`) | `twotask_d_combine_hidden_effmod_seed21.png` | `d_combine_<run>.pkl` |
+| b (MemoryPro), d (MemoryAnti) | `plot_two_task_grad_fixed_points_3d` (`twotask_grad_fixed_points_3d`) | `twotask_grad_fixed_points_3d_seed21_stimpc_hidden.png` (two upper rows), `twotask_grad_fixed_points_3d_seed21_stimpc_emodulation.png` (two lower rows); b is the left and d the right column of each | `fixed_points_grad_<run>_delaygo.pkl`, `fixed_points_grad_<run>_delayanti.pkl` |
+| c | `plot_two_task_interp_alpha_fixed_points_2d` (`twotask_interp_alpha_fixed_points_2d`) | `twotask_interp_alpha_fixed_points_2d_seed21_hidden.png` (two upper rows), `twotask_interp_alpha_fixed_points_2d_seed21_emodulation.png` (two lower rows) | `interp_fixed_points_<run>.pkl`; the axis from `fixed_points_grad_<run>_delayanti.pkl` |
+| c, α bar | `plot_two_task_alpha_colorscheme` (`twotask_alpha_colorscheme`) | `twotask_alpha_colorscheme.png` | the α values of `interp_fixed_points_<run>.pkl` |
+| e | `plot_two_task_cancel` (`twotask_cancel`) | `twotask_cancel_seed21.png` | `cancel_seed21_reg1e3+hidden200.pkl` |
+| e, stimulus wheel | `plot_onetask_stimulus_colorwheel` (`onetask_stimulus_colorwheel`) | `onetask_stimulus_colorwheel.png` | none |
+
+- **Data written by** `two_task/two_task_analysis.py --aname <run>`, from a
+  network trained by `two_task/two_task.py`. The fixed points are solved by
+  `core/grad_fixed_points.py`.
+- **Network**: `delaygofamily_seed21_reg1e3+hidden200` in every panel, the
+  one `paper_plot.py` draws now (`TWOTASK_ANAME`).
+- **Axes that differ between the panels.** (b) and (d) use the first two PCs
+  of the MemoryAnti Stimulus fixed points. Their z axis is the cos θ the
+  *target* output has, not the network's output: in the Response row the
+  cosine of the required response direction (the stimulus direction in
+  MemoryPro, the opposite one in MemoryAnti), in the Stimulus row 0. (c) uses
+  the first PC of the MemoryAnti Memory fixed points; the figure still labels
+  it "Delay PC1", the code "Memory PC1" since 2026-12-21.
+- **Stimuli shown.** The black path of (b) and (d) is the stimulus at 0°. (e)
+  shows stimulus 6 (270°, upper row) and 2 (90°, lower row).
+- **By hand**: the key of (b); the wheels of (e) and their boxes; the color
+  bar label of (a); titles, row names, most axis labels and the legend texts
+  of (e).
+
+**What the panels show** (numbers from the current caches of this network;
+"ring cosine" compares the two tasks' fixed points at the same stimulus, each
+ring centered, in the full state space):
+
+- (a) Share of the row period's variance in the first two PCs of the column
+  period. Hidden: the Context, Stimulus and Memory periods of both tasks share
+  a subspace (0.37 to 0.99), and each Response has one of its own (0.63 and
+  0.68 in its own PCs, at most 0.20 in any other). W ⊙ M is a checkerboard:
+  the Stimulus, Memory and Response periods of one task share a subspace (0.42
+  to 0.55), the two tasks hardly do (at most 0.22), and Context goes only
+  partly with its own task (0.06 to 0.38).
+- (b, d) Stimulus: the hidden ring is the same in both tasks (ring cosine
+  +0.96), the W ⊙ M ring is not (−0.21; +0.51 with the opposite stimulus).
+  Response: the two tasks use different hidden units (4 and 5 units, none
+  shared), so both ring cosines are exactly 0. The 64 stimuli end in 8 and 9
+  distinct points, drawn as vertical columns because z is each stimulus's
+  target.
+- (c) From α = 0 to 1 the hidden Stimulus ring stays (cosine with the ring at
+  α = 0 from 1.00 to 0.96) while the W ⊙ M one turns over gradually (to
+  −0.23). Both Response rings change between α = 0.3 and 0.7, from the points
+  of one task to those of the other.
+- (e) Until the response the fixation and the rule contribution to the sin θ
+  output cancel. When the fixation input ends, the rule contribution is left:
+  it has the sign of the stimulus in MemoryPro and the opposite one in
+  MemoryAnti.
+
+**(a) and (e) match the current render**; (a) also in every cell (largest
+difference 0.01). **(b), (c) and (d) show the same result from an earlier
+fixed-point solve** of this network, older than the renders kept in the
+snapshots (2026-12-07 on). What differs from the render of 2026-12-21:
+
+| Panel | Figure | `paper_plot.py` now |
+|---|---|---|
+| b, d, Response | one grey point | a short row of grey points |
+| b, d, W ⊙ M Stimulus | points spread along the whole ring | fewer distinct points on the same ring |
+| c | lines at slightly different heights, because the axis comes from the older Memory fixed points | |
+| c | every marker filled | hollow markers for unconverged points: 1 of 88 in the Stimulus and 5 of 88 in the Response period (α = 0.4 to 0.6) |
+
+- **The axis of (e) is sin θ, not cos θ**: it shows the first response output
+  (`paper_plot.py` labels it so since 2026-12-21). The z axis of (b) and (d)
+  is computed as cos θ and is right.
+- **Color bar label of (a) is wrong.** It reads "Fraction var. in first 4
+  dim"; the values are the share of variance in the first **2** PCs
+  (`top_k = 2` in the cache). The code draws no label there; the text comes
+  from a 2025 version of the figure.
+
+More on the panels: [docs/paper_figures.md](../docs/paper_figures.md#the-full-analysis-of-2026-12-17)
+(the fixed-point solves) and
+[the ten networks of this setting](../docs/paper_figures.md#the-cross-period-variance-across-the-two-task-runs-twotask_d_combine_seeds)
+(how typical (a) is).
+
+## Figure 4 (`fig4.png`)
+
+| Panel | Function (`--only` key) | Output | Data | Written by |
+|---|---|---|---|---|
+| a | `plot_clustered_input` (`input`) | `multitask_clustered_input_normalized.png` | `multiple_tasks_analysis/<run>/cluster_info_<run>.pkl` | `multiple_task/multiple_task_analysis.py` |
+| b | `plot_clustered_hidden` (`hidden`) | `multitask_clustered_hidden_normalized.png` | the same file | the same script |
+| c | `plot_clustered_modulation` (`modulation`) | `multitask_clustered_modulation_normalized.png` | `cluster_info_mod_<run>.pkl` in the same folder (`modulation_all_normalized`) | the same script |
+| a–c, color bar | `plot_multitask_heatmap_colorbar` (`heatmap_colorbar`) | `multitask_heatmap_colorbar.png` | none | |
+| d | `plot_multitask_delaypro_cue_interp_stacked` (`delaypro_cue_interp_stacked`) | `2inm_delaypro_cue_interp_long_response_endpoint_stacked_2d.png` | `two_in_multiples/<run>/fdgo_cue_interp_long_response_endpoint_pc_projections_<run>.pkl` | `multiple_task/sibling_fixed_point_analysis.py` |
+| d, α bar | `plot_sibling_alpha_colorscheme` (`sibling_alpha_colorscheme`) | `2inm_alpha_colorscheme.png` | the α values of the sweep caches | the same script |
+| e | `plot_state_space_pca_stacked` (`state_space_pca_stacked`) | `state_space_pca_stacked.png` | `state_space/state_space_pca_<run>_noise0.01.pkl` | `multiple_task/state_space_shift.py` |
+| f | `plot_state_space_category_vs_untrained_l2e4` (`state_space_category_vs_untrained_l2e4`) | `state_space_category_vs_untrained_l2e4.png` | `state_space/state_space_structure_results.pkl` | `multiple_task/state_space_structure.py` |
+
+- **Networks of the figure**, all of the L2 = 1e-4 cohort
+  (`everything_seed<S>_L21e4+hidden300+batch128+angle`):
+
+  | Panel | Seed | Chosen by |
+  |---|---|---|
+  | a–c | 427 | `ANAME`, set by `_set_multitask_l2` |
+  | d, hidden | 427 | the most legible sweep of the 25 cached runs (`_pro_anti_sweep_selection`, for each representation) |
+  | d, W ⊙ M | 728 | the same rule |
+  | e | 202 | the highest category separation S in W ⊙ M (`_load_best_state_space_trial`) |
+  | f | 25 trained and 8 untrained networks | the whole cohort |
+
+- **By hand**: the period and cluster legend above (a); titles and most axis
+  labels; the red marks, which point to the Response rows of DelayPro and
+  DelayAnti; the legend of (e); "Trained" in (f), where the code writes
+  L2 = 1e-4.
+
+**Same networks and same data as `paper_plot.py` draws now**; every panel
+matches its render of 2026-12-21.
+
+- **Legend of (e).** Green also holds ReactMatch2Sample and orange
+  ReactNonMatch2Sample. The code's legend says so ("Pro Reaction / Match",
+  "Anti Reaction / Non-match"); the retyped one leaves it out. S in (f) uses
+  the same six groups.
+
+More on the panels: [docs/multitask_analysis.md](../docs/multitask_analysis.md)
+(a–c) and [docs/state_space.md](../docs/state_space.md) (d–f).

@@ -17,7 +17,7 @@ For each trial period (fixation / stimulus / delay / response) it:
      period-midpoint input fixed, giving a TRUE fixed point M* (with `settle_ms`
      the network is first run on that input from the end-of-period M, and the
      optimizer starts where it arrives; see `settle_on_held_input`);
-  4. saves M*, its derived views (W⊙M*, hidden(M*), cos-output at M*), both the
+  4. saves M*, its derived views (W⊙M*, hidden(M*), sin θ output at M*), both the
      raw and leak-normalized scale-free residuals, and an `is_fixed` mask based
      on the normalized residual so slow decay cannot manufacture convergence.
 
@@ -549,7 +549,8 @@ def derive_fixed_point_views(
     solved under (B, n_input), and the per-point speeds q(M*), returns a dict:
       fixed_WM      : effective modulation W⊙M* (or None if W is None)
       fixed_hidden  : hidden state produced by M* under const_input (B, hidden)
-      fixed_out_cos : cos-output readout at M* (B,) — channel 1 (~0 except response)
+      fixed_out_cos : readout of output channel 1 at M* (B,), which is sin θ despite
+                      the key, kept because saved pickles use it (~0 except response)
       rel_step      : raw scale-free ||F(M*)-M*|| / ||M*|| (B,)
       rel_step_undamped : rel_step / (1-lambda), comparable across time constants
       is_fixed      : rel_step_undamped <= rel_tol_undamped (B,)
@@ -926,14 +927,14 @@ def solve_period_modulation_fixed_points(
           f"{marginal_tol:g}. Raw and normalized diagnostics are both saved.")
 
     def _hidden_from_M(M_np, x_np):
-        """Hidden state and cos-output readout produced by setting the layer's
+        """Hidden state and first response output produced by setting the layer's
         modulation to M_np and running one forward pass under input x_np. M is
         restored afterward. Returns (hidden (batch,hidden), out_cos (batch,)).
 
-        out_cos is output channel 1 ("Output Cos"); it should be ~0 during
+        out_cos is output channel 1, which is sin θ despite the name (the outputs
+        are fixation, sin θ, cos θ); it should be ~0 during
         fixation/stimulus/delay (fixation-on holds the output at zero via the
-        fixon/task cancellation) and nonzero only in the response period — this
-        is the z-axis of the 3D fixed-point figures."""
+        fixon/task cancellation) and nonzero only in the response period."""
         mp = net.mp_layers[0]
         saved_M, saved_M_pre = mp.M, getattr(mp, "M_pre", None)
         with torch.no_grad():

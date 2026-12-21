@@ -193,7 +193,7 @@ def interpolation(interp, i_pro, i_anti):
         for probe in PERIODS:
             r = interp["results"][probe]
             print(f"{rep:8s}{probe:14s}" + pair_line(flat(r[key][i_pro]), flat(r[key][i_anti])))
-    print("INTERPOLATION SOLVER, cosine read-out at the 8 points: Pro input | Anti input")
+    print("INTERPOLATION SOLVER, sine read-out at the 8 points: Pro input | Anti input")
     for probe in PERIODS:
         out = np.asarray(interp["results"][probe]["fixed_out_cos"], float)
         print(f"   {probe:14s} " + " | ".join(

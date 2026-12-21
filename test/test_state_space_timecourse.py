@@ -258,9 +258,11 @@ class TimecourseFigureTests(unittest.TestCase):
         self.assertEqual(len(fig.axes), 5)
         self.assertIn("n=2", fig.axes[0].get_title())
         ax = fig.axes[2]  # L2=1e-4
-        np.testing.assert_array_equal(ax.lines[0].get_xdata(), [1, 2, 3])
+        # Time since stimulus onset in ms, not the step index (dt_ms = 40).
+        np.testing.assert_array_equal(ax.lines[0].get_xdata(), [40, 80, 120])
+        np.testing.assert_array_equal(ax.get_xticks(), [40, 80, 120])
+        self.assertIn("(ms)", ax.get_xlabel())
         np.testing.assert_allclose(ax.lines[0].get_ydata(), [0.3] * 3)
-        self.assertIn("40 ms", ax.get_xlabel())
         bounds = ax.collections[0].get_paths()[0].vertices[:, 1]
         self.assertAlmostEqual(bounds.min(), 0.3 - np.std([0.2, 0.4], ddof=1))
         self.assertAlmostEqual(bounds.max(), 0.3 + np.std([0.2, 0.4], ddof=1))

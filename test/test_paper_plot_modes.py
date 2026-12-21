@@ -1160,14 +1160,10 @@ class PaperPlotModeTests(unittest.TestCase):
             for collection in points:
                 self.assertEqual(tuple(collection.get_facecolor()[0][:3]), grey)
                 self.assertEqual(len(collection.get_edgecolors()), 0)
-            # the medians in red; no null band, no divider, no p text
-            medians = [collection for collection in axis.collections
-                       if isinstance(collection, paper_plot.mpl.collections.LineCollection)]
-            np.testing.assert_allclose(
-                [collection.get_segments()[0][0][1] for collection in medians], [0.001, 0.2])
-            self.assertEqual(len(axis.collections), len(points) + len(medians))
-            self.assertFalse(any(np.allclose(line.get_xdata(), [0.75, 0.75])
-                                 for line in axis.lines))
+            # nothing else but the zero line: no median dash, no null band,
+            # no divider, no p text
+            self.assertEqual(len(axis.collections), len(points))
+            self.assertEqual([list(line.get_ydata()) for line in axis.lines], [[0.0, 0.0]])
         # shared axes: the column labels under the bottom panel only, one y
         # scale and one y label
         figure.canvas.draw()
@@ -1176,8 +1172,7 @@ class PaperPlotModeTests(unittest.TestCase):
                           if label.get_visible()], ["Untrained", "$L_2 = 10^{-4}$"])
         self.assertEqual(top.get_ylim(), bottom.get_ylim())
         self.assertEqual([text.get_text() for text in figure.texts], ["Category separation S"])
-        self.assertEqual([text.get_text() for text in figure.legends[0].get_texts()],
-                         ["median over networks"])
+        self.assertEqual(figure.legends, [])
         # sparse round ticks: at most two intervals on the short panels
         low, high = top.get_ylim()
         self.assertLessEqual(len([tick for tick in top.get_yticks() if low <= tick <= high]), 3)
@@ -1194,10 +1189,6 @@ class PaperPlotModeTests(unittest.TestCase):
         # the columns keep just the room their labels need on each side
         pad = paper_plot._STATE_SPACE_STACK_XPAD
         np.testing.assert_allclose(top.get_xlim(), (-pad, 1 + pad))
-        # the legend ends at the panels' right edge
-        legend_box = figure.legends[0].get_window_extent().transformed(
-            figure.dpi_scale_trans.inverted())
-        np.testing.assert_allclose(legend_box.x1, boxes[0].x1, atol=1e-6)
         np.testing.assert_allclose([box.height for box in boxes], (side - gap) / 2, atol=1e-6)
         np.testing.assert_allclose(boxes[0].y1 - boxes[1].y0, side, atol=1e-6)
         np.testing.assert_allclose(boxes[0].x0, boxes[1].x0, atol=1e-6)
@@ -1458,7 +1449,7 @@ class PaperPlotModeTests(unittest.TestCase):
                         self.assertEqual(axis.get_yticks(minor=minor).size, 0)
                         self.assertEqual(axis.get_xticklabels(minor=minor), [])
                         self.assertEqual(axis.get_yticklabels(minor=minor), [])
-                    self.assertTrue(axis.get_xlabel().startswith("Joint Delay PC"))
+                    self.assertTrue(axis.get_xlabel().startswith("Joint Memory 1 PC"))
 
         self.assertEqual(legend_names, {
             "2inm_delaydm_long_delay_endpoint_legend.png",
@@ -1552,10 +1543,10 @@ class PaperPlotModeTests(unittest.TestCase):
         for call in save_fig.call_args_list:
             self.addCleanup(paper_plot.plt.close, call.args[0])
         self.assertEqual(len(figure.axes), 2)
-        self.assertTrue(figure.axes[0].get_xlabel().startswith("Joint Delay PC1"))
-        self.assertTrue(figure.axes[0].get_ylabel().startswith("Joint Delay PC2"))
-        self.assertTrue(figure.axes[1].get_xlabel().startswith("Joint Delay PC3"))
-        self.assertTrue(figure.axes[1].get_ylabel().startswith("Joint Delay PC4"))
+        self.assertTrue(figure.axes[0].get_xlabel().startswith("Joint Memory 1 PC1"))
+        self.assertTrue(figure.axes[0].get_ylabel().startswith("Joint Memory 1 PC2"))
+        self.assertTrue(figure.axes[1].get_xlabel().startswith("Joint Memory 1 PC3"))
+        self.assertTrue(figure.axes[1].get_ylabel().startswith("Joint Memory 1 PC4"))
         self.assertEqual(figure.axes[0].get_title(), "")
         self.assertEqual(figure.axes[1].get_title(), "")
         # The selected panel is task-aligned, the default one raw.

@@ -16,8 +16,8 @@ def _trial_input(stimulus_deg, modality=0, n_steps=12):
     trial = np.zeros((n_steps, 7))
     trial[:9, 0] = 1.0
     first = 1 + 2 * modality
-    trial[3:6, first:first + 2] = [np.cos(np.radians(stimulus_deg)),
-                                   np.sin(np.radians(stimulus_deg))]
+    trial[3:6, first:first + 2] = [np.sin(np.radians(stimulus_deg)),
+                                   np.cos(np.radians(stimulus_deg))]
     return trial
 
 

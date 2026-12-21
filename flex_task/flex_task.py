@@ -362,7 +362,7 @@ for _ in range(5):
         if task_params['in_out_mode'] in ('low_dim_pos',):
             output_dim_labels = ('Fixate', 'Cos', '-Cos', 'Sin', '-Sin')
         elif task_params['in_out_mode'] in ('low_dim',):
-            output_dim_labels = ('Fixate', 'Cos', 'Sin')
+            output_dim_labels = ('Fixate', 'Sin', 'Cos')
         else:
             raise NotImplementedError()
     

@@ -1432,16 +1432,16 @@ def main(aname, fp_n_seeds=5, fp_steps=500_000, interp_n_alpha=10,
                     x_fix_on_all.append(null)
                     x_fix_off_all.append(x_fix_off)
 
-            Y_resp_cos = W_out[1, :].reshape(1, -1)
+            Y_resp_sin = W_out[1, :].reshape(1, -1)
 
-            fixon_proj1 = np.stack([Y_resp_cos @ (W + W * mod1_stim1[Tt]) @ (W_in @ x_fix_on_all[Tt]) for Tt in range(mod1_stim1.shape[0])], axis=0)
-            fixon_proj2 = np.stack([Y_resp_cos @ (W + W * mod2_stim1[Tt]) @ (W_in @ x_fix_on_all[Tt]) for Tt in range(mod1_stim1.shape[0])], axis=0)
-            x_task1_proj = np.stack([Y_resp_cos @ (W + W * mod1_stim1[Tt]) @ (W_in @ x_task1_all[Tt]) for Tt in range(mod1_stim1.shape[0])], axis=0)
-            x_task2_proj = np.stack([Y_resp_cos @ (W + W * mod2_stim1[Tt]) @ (W_in @ x_task2_all[Tt]) for Tt in range(mod1_stim1.shape[0])], axis=0)
-            fixoff_proj1 = np.stack([Y_resp_cos @ (W + W * mod1_stim1[Tt]) @ (W_in @ x_fix_off_all[Tt]) for Tt in range(mod1_stim1.shape[0])], axis=0)
-            fixoff_proj2 = np.stack([Y_resp_cos @ (W + W * mod2_stim1[Tt]) @ (W_in @ x_fix_off_all[Tt]) for Tt in range(mod1_stim1.shape[0])], axis=0)
+            fixon_proj1 = np.stack([Y_resp_sin @ (W + W * mod1_stim1[Tt]) @ (W_in @ x_fix_on_all[Tt]) for Tt in range(mod1_stim1.shape[0])], axis=0)
+            fixon_proj2 = np.stack([Y_resp_sin @ (W + W * mod2_stim1[Tt]) @ (W_in @ x_fix_on_all[Tt]) for Tt in range(mod1_stim1.shape[0])], axis=0)
+            x_task1_proj = np.stack([Y_resp_sin @ (W + W * mod1_stim1[Tt]) @ (W_in @ x_task1_all[Tt]) for Tt in range(mod1_stim1.shape[0])], axis=0)
+            x_task2_proj = np.stack([Y_resp_sin @ (W + W * mod2_stim1[Tt]) @ (W_in @ x_task2_all[Tt]) for Tt in range(mod1_stim1.shape[0])], axis=0)
+            fixoff_proj1 = np.stack([Y_resp_sin @ (W + W * mod1_stim1[Tt]) @ (W_in @ x_fix_off_all[Tt]) for Tt in range(mod1_stim1.shape[0])], axis=0)
+            fixoff_proj2 = np.stack([Y_resp_sin @ (W + W * mod2_stim1[Tt]) @ (W_in @ x_fix_off_all[Tt]) for Tt in range(mod1_stim1.shape[0])], axis=0)
 
-            bias_proj = Y_resp_cos @ bias
+            bias_proj = Y_resp_sin @ bias
 
         axs40[i, 0].plot(fixon_proj1 + x_task1_proj + bias_proj, color=c_vals[0], label="Combine", linewidth=3, alpha=0.5)
         axs40[i, 0].plot(fixon_proj1, color=c_vals[1], label="Fix On")
@@ -1481,7 +1481,7 @@ def main(aname, fp_n_seeds=5, fp_steps=500_000, interp_n_alpha=10,
         h2 = np.mean([(W + W * mod2_stim1[Tt]) @ (W_in @ x_fix_on_all[Tt])
                       for Tt in delay_window], axis=0)
 
-        y = Y_resp_cos.reshape(-1)
+        y = Y_resp_sin.reshape(-1)
         y = y / (np.linalg.norm(y) + 1e-12)
         fixon_p1 = float(y @ h1.reshape(-1))
         fixon_p2 = float(y @ h2.reshape(-1))
@@ -1514,7 +1514,7 @@ def main(aname, fp_n_seeds=5, fp_steps=500_000, interp_n_alpha=10,
             axs40[i, j].axvline(time_stamps_usual["delay_end"], linestyle="--", c=c_vals[-1])
             axs40[i, j].set_ylim([-1.5, 1.5])
             axs40[i, j].set_xlabel("Timestep", fontsize=12)
-            axs40[i, j].set_ylabel("Proj Cos Mag", fontsize=12)
+            axs40[i, j].set_ylabel("Output sin θ", fontsize=12)
             axs40[i, j].set_title(f"Stimulus {i}", fontsize=12)
             if i == 2 and j == 0:
                 axs40[i, j].legend(loc="upper left", frameon=True)
@@ -1735,9 +1735,9 @@ def main(aname, fp_n_seeds=5, fp_steps=500_000, interp_n_alpha=10,
         W = net.mp_layer0.W.data.detach().cpu().numpy()
 
     if task_params["fixate_off"]:
-        input_label = ["Fix On", "Fix Off", "Stim 1 Cos", "Stim 1 Sin", "Stim 2 Cos", "Stim 2 Sin", "Task 1", "Task 2"]
+        input_label = ["Fix On", "Fix Off", "Stim 1 Sin", "Stim 1 Cos", "Stim 2 Sin", "Stim 2 Cos", "Task 1", "Task 2"]
     else:
-        input_label = ["Fix On", "Stim 1 Cos", "Stim 1 Sin", "Stim 2 Cos", "Stim 2 Sin", "Task 1", "Task 2"]
+        input_label = ["Fix On", "Stim 1 Sin", "Stim 1 Cos", "Stim 2 Sin", "Stim 2 Cos", "Task 1", "Task 2"]
 
     Wcombs = [W_in, W, W @ W_in]
     wcomb_names = ["W_in", "W", "WW_in"]
@@ -1889,7 +1889,7 @@ def main(aname, fp_n_seeds=5, fp_steps=500_000, interp_n_alpha=10,
     plt.close(fig57)
 
     # Cell 58: per-stage Winput Gram matrices
-    keys = ["Fixon", "Stim 1 Cos", "Stim 1 Sin", "Stim 2 Cos", "Stim 2 Sin", "Task 1", "Task 2"]
+    keys = ["Fixon", "Stim 1 Sin", "Stim 1 Cos", "Stim 2 Sin", "Stim 2 Cos", "Task 1", "Task 2"]
     fig58, axs58 = plt.subplots(1, len(Winput_lst), figsize=(4 * len(Winput_lst), 4))
     if len(Winput_lst) == 1:
         axs58 = [axs58]
@@ -1940,7 +1940,7 @@ def main(aname, fp_n_seeds=5, fp_steps=500_000, interp_n_alpha=10,
     all2all = W_output @ W @ W_in
     fig63, ax63 = plt.subplots(1, 1, figsize=(4, 4))
     sns.heatmap(all2all, ax=ax63, center=0, cmap="coolwarm", square=True,
-                xticklabels=keys, yticklabels=["Fixon", "Stim Cos", "Stim Sin"])
+                xticklabels=keys, yticklabels=["Fixon", "Output Sin", "Output Cos"])
     fig63.tight_layout()
     fig63.savefig(fp(f"all2all_{hyp_dict['ruleset']}_seed{seed}_{hyp_dict['addon_name']}.png"), dpi=300)
     print("  Saved figure: " + str(fp(f"all2all_{hyp_dict['ruleset']}_seed{seed}_{hyp_dict['addon_name']}.png")))

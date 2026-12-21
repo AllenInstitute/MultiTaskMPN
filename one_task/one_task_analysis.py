@@ -317,8 +317,8 @@ def long_period_fixed_points(aname, save_dir, cfg, trial_seed,
                 # marker eats into the fill. Matches paper_plot's convention.
                 ax.scatter(p[-1, 0], p[-1, 1], color=col, marker="o", s=45,
                            edgecolor="none", alpha=0.85, zorder=3)
-            ax.set_xlabel("Delay PC1", fontsize=10)
-            ax.set_ylabel("Delay PC2", fontsize=10)
+            ax.set_xlabel("Memory PC1", fontsize=10)
+            ax.set_ylabel("Memory PC2", fontsize=10)
             ax.set_title(period_title.get(v, v), fontsize=11)
             ax.spines[["top", "right"]].set_visible(False)
             long_fp_save[rep][v] = {"proj": np.asarray(proj, dtype=float),
@@ -578,7 +578,7 @@ def modulation_magnitude_by_component(aname, save_dir, Ms_orig, W_input,
     embedded-input axis with that channel's input-embedding column:
         p_c[b, t, :] = M[b, t, :, :] @ W_input[:, c]        (raw M — Hebbian trace)
     Its per-timestep magnitude is the L2 norm over hidden units, ‖p_c[b, t, :]‖₂,
-    averaged over trials with a ±std band. The two stimulus modalities' cos/sin
+    averaged over trials with a ±std band. The two stimulus modalities' sin/cos
     channels are combined into a SINGLE "Stimulus" trajectory: the per-trial MEAN
     of their per-channel magnitudes, computed per trial and then averaged (so its
     std is not recoverable from the per-channel means alone). The figure therefore
@@ -1015,28 +1015,28 @@ def main(aname, fp_n_seeds=5, fp_steps=500_000, run_fixed_points=True,
 
     # ── Example single-trial input & output ──────────────────────────────────
     # One representative trial. Input layout (shift_index=1): channel 0 =
-    # fixation, channels [1,2] and [3,4] are two stimulus (cos,sin) groups, the
+    # fixation, channels [1,2] and [3,4] are two stimulus (sin,cos) groups, the
     # last channel = task cue. Only ONE stimulus group is active per trial, so
-    # we plot 4 channels: Fixation, Stim Cos, Stim Sin, Task Cue.
-    # Output (3 channels): Fixation, Output Cos, Output Sin (network output).
+    # we plot 4 channels: Fixation, Stim Sin, Stim Cos, Task Cue.
+    # Output (3 channels): Fixation, Output Sin, Output Cos (network output).
     b0 = 0
     fix_ch = 0
     task_ch = test_input_np.shape[-1] - 1
     # The two candidate stimulus groups; pick the one carrying signal in trial b0.
     groups = [(1, 2), (3, 4)]
     group_energy = [np.abs(test_input_np[b0, :, list(g)]).sum() for g in groups]
-    cos_ch, sin_ch = groups[int(np.argmax(group_energy))]
+    sin_ch, cos_ch = groups[int(np.argmax(group_energy))]
 
     figex, axex = plt.subplots(2, 1, figsize=(5, 5), sharex=True)
 
-    in_specs = [(fix_ch, "Fixation"), (cos_ch, "Stim Cos"),
-                (sin_ch, "Stim Sin"), (task_ch, "Task Cue")]
+    in_specs = [(fix_ch, "Fixation"), (sin_ch, "Stim Sin"),
+                (cos_ch, "Stim Cos"), (task_ch, "Task Cue")]
     for k, (ch, lab) in enumerate(in_specs):
         axex[0].plot(test_input_np[b0, :, ch], color=c_vals[k % len(c_vals)], label=lab)
     axex[0].set_ylabel("Input", fontsize=12)
     axex[0].set_title(f"Example trial (stimulus = {int(labels[b0, 0])})", fontsize=11)
 
-    out_labels = ["Fixation", "Output Cos", "Output Sin"]
+    out_labels = ["Fixation", "Output Sin", "Output Cos"]
     for out_idx in range(min(test_output_np.shape[-1], len(out_labels))):
         # Target output as a faded shadow (no legend entry), network output on top.
         axex[1].plot(test_output_np[b0, :, out_idx], color=c_vals_l[out_idx % len(c_vals_l)],
@@ -1765,13 +1765,13 @@ def main(aname, fp_n_seeds=5, fp_steps=500_000, run_fixed_points=True,
         else:
             W_input_final = np.eye(Ms_orig.shape[-1])
         # Full component layout, named like the example-trial figure: fixation,
-        # the two stimulus modalities' cos/sin, and the task cue (last channel).
+        # the two stimulus modalities' sin/cos, and the task cue (last channel).
         task_ch = n_raw - 1
         mag_specs = [(0, "Fixation")]
-        for (cos_ch, sin_ch), mod_name in (((1, 2), "Mod1"), ((3, 4), "Mod2")):
-            if sin_ch < task_ch:
-                mag_specs += [(cos_ch, f"{mod_name} cos"),
-                              (sin_ch, f"{mod_name} sin")]
+        for (sin_ch, cos_ch), mod_name in (((1, 2), "Mod1"), ((3, 4), "Mod2")):
+            if cos_ch < task_ch:
+                mag_specs += [(sin_ch, f"{mod_name} sin"),
+                              (cos_ch, f"{mod_name} cos")]
         mag_specs.append((task_ch, "Task cue"))
         modulation_magnitude_by_component(
             aname, save_dir, Ms_orig, W_input_final, mag_specs, dt,
