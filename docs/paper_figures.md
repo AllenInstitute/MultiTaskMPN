@@ -541,6 +541,62 @@ figure holds on either.
 - **Training.** Seed 21 ends training at an accuracy of 0.976 (test MSE
   0.0013); the other nine reach 1.0 (test MSE 0.0001 to 0.0007).
 
+## Pruning the plastic weights of the two-task networks (`twotask_w_hurt`)
+
+Test accuracy while the smallest entries of the plastic-layer weights W are
+set to zero, from the `w_hurt` pickle `two_task_analysis.py` writes for every
+run. Until 2026-12-21 the figure showed the network of seed 21 alone
+(`twotask_w_hurt_seed21`); since then it shows the mean over the ten networks
+of the standard setting (thick line) and each network (thin lines), each
+tested on its own trials. Its panel, like the two of
+`twotask_outputsubspace_cancel`, is as wide as one panel of
+`twotask_ring_cosine_settings` and of `twotask_interp_alpha_fixed_points_2d`,
+and half as tall.
+
+| Entries of W set to zero (%) | 0 to 90 | 95 | 98 | 99 | 99.9 |
+|---|---|---|---|---|---|
+| Accuracy, mean ± SD of ten networks (%) | 100 ± 0 | 99.3 ± 2.4 | 92.1 ± 13.8 | 54.5 ± 21.1 | 0.8 ± 2.6 |
+| Lowest to highest network (%) | 100 | 92.5 to 100 | 65.0 to 100 | 13.3 to 82.5 | 0 to 8.3 |
+
+Every network keeps full accuracy without 90% of its plastic weights. At 98%
+six of the ten still answer every trial and two are below 70%, so the mean
+there describes no single network; the thin lines show this.
+
+## Cancellation along the output axis (`twotask_outputsubspace_cancel`)
+
+The drive the fixation input gives the hidden layer in the second half of the
+Memory period, (W + W⊙M) W_in x_fix, for the same stimulus in MemoryPro and
+MemoryAnti (network of seed 21, eight stimuli). It is projected on the output
+axis (the sin θ row of `W_output`), on its orthogonal complement and on
+random directions. Upper panel: size of the projection of the sum of the two
+tasks' states; lower panel: that of the MemoryPro state alone.
+
+Of the two tasks' summed sizes, the sum keeps (median over the stimuli,
+lowest to highest of the ten standard networks):
+
+| Output axis | Orthogonal complement | Random directions |
+|---|---|---|
+| 0.5% to 4.7% | 78% to 81% | 68% to 73% |
+
+The two tasks' states cancel almost completely along the output axis, and the
+states as a whole do not. This does not say that nothing cancels elsewhere.
+In the orthogonal complement 53% to 61% of a state's squared size is the same
+for every stimulus, and this part is shared by the two tasks (cosine +0.95 to
++1.00). The part that changes with the stimulus is partly opposite there as
+well (cosine −0.85 to −0.59 over the ten networks, against −1.00 on the
+output axis, where the constant part is absent). The upper values of the
+complement and of the random directions are therefore nearly equal for the
+eight stimuli: they are mostly the shared constant part.
+
+Until 2026-12-21 the upper panel showed |Pro| + |Anti| for the last two
+categories, which cannot show a cancellation; the size of the sum is about 20%
+and 30% lower. `two_task_analysis.py` (`output_subspace_projections`) computes
+it for every run it analyzes, with random directions that are the same at
+every run. The files of the ten standard networks were rewritten
+on 2026-12-21 from the saved networks and their test trials, with the
+unchanged values reproduced to 2e-7; those of the ten networks of the second
+setting still hold the old values, which `paper_plot.py` refuses to draw.
+
 ## Example outputs of the two-task network (`twotask_example_output`)
 
 `twotask_example_output` (mode `two_task`) shows five trials of the run
@@ -600,6 +656,73 @@ at 4100), which the total followed; after the spike of batch 4100 the
 activity penalty rose from 8.9e-4 to 1.2e-3. At batch 6000 the validation
 loss was 9.5e-4: activity penalty 6.8e-4, weight penalty 1.3e-4, task term
 1.5e-4. The weight penalty stayed between 1.17e-4 and 1.30e-4.
+
+## Fixed points under a second training setting
+
+Two figures of mode `two_task` show that the arrangement of the two tasks'
+fixed points depends on how the network is trained. They compare the MPN's
+standard setting (both L2 coefficients 1e-3) with hidden-activity L2 0.1 and
+weight L2 1e-6, every other setting equal; ten networks each, on the same ten
+seeds.
+The figures call the second setting "Strong activity penalty". It also has the
+weaker weight penalty, so a difference between the settings cannot be
+assigned to one of the two coefficients.
+
+| Figure | File in `paper_plot/` | Networks |
+|---|---|---|
+| `twotask_interp_alpha_fixed_points_2d_strong_activity_penalty` | `..._seed353_hidden`, `..._seed353_emodulation` | seed 353 of the second setting (`TWOTASK_STRONG_PENALTY_ANAME`) |
+| `twotask_ring_cosine_settings` | `twotask_ring_cosine_settings` | all ten of each setting, and the published RNN of Driscoll et al. 2024 |
+
+**`twotask_interp_alpha_fixed_points_2d_strong_activity_penalty`** is
+`twotask_interp_alpha_fixed_points_2d` (Figure 3c, drawn from the standard
+network of seed 21) for a network of the second setting, in the MemoryAnti
+Memory plane of that network. In the W⊙M Stimulus row the lines of the
+standard network cross and end in the opposite order as α goes from 0 to 1;
+here they move together and nearly keep their order. This holds in every
+network: the rank correlation between the eight lines at α = 0 and at α = 1
+is −1.00 to −0.93 over the ten standard networks and +0.76 to +1.00 over the
+ten of the second setting. Seed 353 (+0.98) is the clearest of the ten in the
+Memory period, not a typical one: its hidden Memory cosine (+0.14) is the
+lowest. In its Response row 44 of the 88 points do not meet the
+fixed-point criterion (standard network of seed 21: 5 of 88); they are drawn
+solid like the others and counted in the save message.
+
+**`twotask_ring_cosine_settings`** gives, for every network, the cosine
+between the MemoryPro and the MemoryAnti fixed points of the same stimulus,
+each ring centred on its own mean: the MemoryPro input (α = 1) against the
+MemoryAnti input (α = 0) of the interpolation pass, eight directions. The
+black dashes are medians over the ten networks of a setting. The published
+RNN of Driscoll et al. 2024 is a single network (a diamond, no dash) and has
+no modulation, so it is in the hidden panel only; its values come from the
+same rule-cue sweep
+([below](#fixed-points-of-the-published-two-task-rnn)):
+
+| | MPN, standard | MPN, second setting | published RNN |
+|---|---|---|---|
+| Hidden, Stimulus | +0.98 | +0.87 | −0.38 |
+| Hidden, Memory | +0.97 | +0.47 | −0.77 |
+| Hidden, Response | 0.00 | 0.00 | −0.83 |
+| W⊙M, Stimulus | −0.32 | +0.47 | |
+| W⊙M, Memory | −0.45 | +0.07 | |
+| W⊙M, Response | 0.00 | 0.00 | |
+
+The negative cosines of the RNN say that a stimulus lies on one task's ring
+towards where the other task's ring has the opposite stimulus, the one with
+the same answer: partly so in the Stimulus period, mostly so in the Memory
+and Response periods. The RNN differs from the MPNs in more than its training
+setting (recurrent weights instead of modulation, 256 softplus units, 20 ms
+steps, any stimulus angle), so its distance from them is not an effect of the
+setting alone. All its points in the figure meet the solver's criterion.
+
+The ranges of the two MPN settings do not overlap for the hidden Memory
+cosine and for W⊙M in the Stimulus and Memory periods; the hidden Stimulus
+ranges meet (standard 0.938 to 0.993, second setting 0.795 to 0.944). In the
+Response period the two tasks use separate hidden units under both settings.
+Many Response points of the second setting do not meet the
+criterion in this pass (the save message counts them); the dense solve of the
+same twenty networks, converged at 64 of 64 points per task, gives the same
+Response cosine, 0. The ranges and the values per network are in
+[the record of the ten networks](two_task_rnn.md#the-cohort-of-ten-solved-from-settled-states).
 
 ## Fixed points of the published two-task RNN
 

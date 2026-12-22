@@ -244,6 +244,63 @@ def modulation_magnitude_by_component(save_dir, aname, Ms_orig, W_input,
           f"{save_dir / f'modulation_magnitude_{aname}.pkl'}")
 
 
+def output_subspace_projections(h_task1, h_task2, output_axis, n_random=10000):
+    """How far the two tasks' memory states of one stimulus cancel along the
+    output axis, against the rest of hidden space. (Cell 40.)
+
+    h_task1, h_task2: (hidden,) the drive the fixation input gives the hidden
+    layer in each task's Memory period. Returns (3 categories, 3 values). The
+    categories are the output axis, its orthogonal complement and random
+    directions (mean over `n_random`, the same ones for every state and run,
+    enough of them for a sampling error below 1%); the values are the size of
+    the projection of h_task1 + h_task2, of h_task1 and of h_task2. The sum is taken before the size in every category, so each of
+    them can show a cancellation. (Until 2026-12-21 the complement and the
+    random directions held the sum of the two sizes, which cannot.)"""
+    axis = np.asarray(output_axis, dtype=float)
+    axis = axis / (np.linalg.norm(axis) + 1e-12)
+    directions = np.random.default_rng(0).standard_normal((n_random, axis.size))
+    directions /= np.linalg.norm(directions, axis=1, keepdims=True)
+    h_task1, h_task2 = (np.asarray(h, dtype=float).reshape(-1) for h in (h_task1, h_task2))
+    states = np.stack([h_task1 + h_task2, h_task1, h_task2], axis=1)      # (hidden, 3)
+    along = axis @ states
+    return np.stack([np.abs(along),
+                     np.linalg.norm(states - np.outer(axis, along), axis=0),
+                     np.abs(directions @ states).mean(axis=0)])
+
+
+def save_output_subspace_cancel(projs_all, save_dir, ruleset, seed, addon_name):
+    """Draw and save the output-subspace scatter of one run. (Cell 41.)
+
+    projs_all: (3 categories, stimulus, 3 values) of output_subspace_projections.
+    Writes the figure and outputsubspace_cancel_seed{seed}_{addon_name}.pkl, which
+    paper_plot replots; `combined_is_size_of_sum` marks the values as computed
+    by the present output_subspace_projections."""
+    projs_all = np.asarray(projs_all, dtype=float)
+    labels = ["Projection to Sine Output", "Orthogonal Complement", "Random Vector"]
+    ylabels = ("Pro + Anti Projection", "Magnitude of Projection")
+    fig, axs = plt.subplots(1, 2, figsize=(4 * 2, 4))
+    for value, (ax, ylabel) in enumerate(zip(axs, ylabels)):
+        for category, points in enumerate(projs_all[:, :, value]):
+            ax.scatter(np.full(points.size, category), points, color=c_vals[category])
+        ax.set_xticks(range(len(labels)), labels, rotation=10, fontsize=12)
+        ax.tick_params(axis="both", which="both", labelsize=12)
+        ax.set_yscale("log")
+        ax.set_ylabel(ylabel, fontsize=12)
+    fig.tight_layout()
+    fig_path = Path(save_dir) / f"outputsubspace_cancel_{ruleset}_seed{seed}_{addon_name}.png"
+    fig.savefig(fig_path, dpi=300)
+    print("  Saved figure: " + str(fig_path))
+    plt.close(fig)
+
+    data = {"projs_all": projs_all, "category_labels": labels,
+            "combined_ylabel": ylabels[0], "magnitude_ylabel": ylabels[1],
+            "combined_is_size_of_sum": True}
+    data_path = Path(save_dir) / f"outputsubspace_cancel_seed{seed}_{addon_name}.pkl"
+    with open(data_path, "wb") as f:
+        pickle.dump(data, f, protocol=pickle.HIGHEST_PROTOCOL)
+    print("  Saved data: " + str(data_path))
+
+
 def analyze_similarity(Ms_orig, hs, net, net_params, label_task_comb, checktime,
                        compare="modulation", moddim=0):
     """Cosine-similarity structure of modulation / hidden states across the
@@ -1379,7 +1436,7 @@ def main(aname, fp_n_seeds=5, fp_steps=500_000, interp_n_alpha=10,
 
     print(trainable_parameters(net))
 
-    projs_all = [[], [], []]
+    projs_all = []
 
     # Self-contained data to replot the cancel figure. Every stimulus is stashed
     # (the traces are tiny) so which ones the paper figure shows stays a pure
@@ -1481,31 +1538,7 @@ def main(aname, fp_n_seeds=5, fp_steps=500_000, interp_n_alpha=10,
         h2 = np.mean([(W + W * mod2_stim1[Tt]) @ (W_in @ x_fix_on_all[Tt])
                       for Tt in delay_window], axis=0)
 
-        y = Y_resp_sin.reshape(-1)
-        y = y / (np.linalg.norm(y) + 1e-12)
-        fixon_p1 = float(y @ h1.reshape(-1))
-        fixon_p2 = float(y @ h2.reshape(-1))
-        projs_all[0].append([np.abs(fixon_p1 + fixon_p2), np.abs(fixon_p1), np.abs(fixon_p2)])
-
-        P_perp = np.eye(y.size) - np.outer(y, y)
-
-        def proj_perp_norm(h_vec):
-            h_vec = h_vec.reshape(-1)
-            return np.linalg.norm(P_perp @ h_vec)
-
-        perp_ctrl = proj_perp_norm(h1) + proj_perp_norm(h2)
-        projs_all[1].append([np.abs(perp_ctrl), np.abs(proj_perp_norm(h1)), np.abs(proj_perp_norm(h2))])
-
-        def random_proj(h_vec):
-            proj_mag_all = []
-            for _ in range(100):
-                r = np.random.randn(h_vec.size)
-                proj_mag = abs(h_vec @ r) / np.linalg.norm(r)
-                proj_mag_all.append(proj_mag)
-            return np.mean(proj_mag_all)
-
-        random_ctrl = random_proj(h1) + random_proj(h2)
-        projs_all[2].append([np.abs(random_ctrl), np.abs(random_proj(h1)), np.abs(random_proj(h2))])
+        projs_all.append(output_subspace_projections(h1, h2, Y_resp_sin.reshape(-1)))
 
     for i in range(8):
         for j in range(2):
@@ -1560,38 +1593,8 @@ def main(aname, fp_n_seeds=5, fp_steps=500_000, interp_n_alpha=10,
         traceback.print_exc()
 
     # Cell 41: cancellation magnitude scatter
-    fig41, axs41 = plt.subplots(1, 2, figsize=(4 * 2, 4))
-    for i in range(len(projs_all)):
-        for k in range(8):
-            axs41[0].scatter(i, projs_all[i][k][0], color=c_vals[i])
-            axs41[1].scatter(i, projs_all[i][k][1], color=c_vals[i])
-    for ax in axs41:
-        ax.set_xticks([i for i in range(len(projs_all))])
-        ax.set_xticklabels(["Projection to Cosine Output", "Orthogonal Complement", "Random Vector"], rotation=10, fontsize=12)
-        ax.tick_params(axis="both", which="both", labelsize=12)
-        ax.set_yscale("log")
-    axs41[0].set_ylabel("Cancelation between Same Stimulus", fontsize=12)
-    axs41[1].set_ylabel("Magnitude of Projection", fontsize=12)
-    fig41.tight_layout()
-    fig41.savefig(fp(f"outputsubspace_cancel_{hyp_dict['ruleset']}_seed{seed}_{hyp_dict['addon_name']}.png"), dpi=300)
-    print("  Saved figure: " + str(fp(f"outputsubspace_cancel_{hyp_dict['ruleset']}_seed{seed}_{hyp_dict['addon_name']}.png")))
-    plt.close(fig41)
-
-    # Save the output-subspace cancellation scatter data so paper_plot can
-    # replot it. projs_all[cat][stim] = [combined, |task1|, |task2|] where
-    # combined = |task1 + task2| (left panel) and |task1| is the individual
-    # magnitude (right panel). Categories: cosine-output / orthogonal / random.
-    outputsubspace_data = {
-        "projs_all": np.asarray(projs_all, dtype=float),   # (3 cat, 8 stim, 3 vals)
-        "category_labels": ["Projection to Cosine Output",
-                            "Orthogonal Complement", "Random Vector"],
-        "combined_ylabel": "Cancelation between Same Stimulus",
-        "magnitude_ylabel": "Magnitude of Projection",
-    }
-    outputsubspace_path = save_dir / f"outputsubspace_cancel_seed{seed}_{hyp_dict['addon_name']}.pkl"
-    with open(outputsubspace_path, "wb") as f:
-        pickle.dump(outputsubspace_data, f, protocol=pickle.HIGHEST_PROTOCOL)
-    print("  Saved data: " + str(outputsubspace_path))
+    save_output_subspace_cancel(np.stack(projs_all, axis=1), save_dir,
+                                hyp_dict['ruleset'], seed, hyp_dict['addon_name'])
 
     # ═════════════════════════════════════════════════════════════════════════
     # Cells 43-47: cross-task / cross-period PCA (figure2A_pca_fve)

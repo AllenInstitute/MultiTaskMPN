@@ -1290,7 +1290,14 @@ runs; log `settled_fixed_point_comparison_cohorts.log`):
   two ranges overlap.
 - **Response period.** The cosine is 0.00 in every network of both
   settings, in the three representations (the per-run tables of the same
-  log).
+  log). The dense solve, converged at 64 of 64 points per task, gives 0 as
+  well: the two tasks' Response points use separate hidden units.
+- **Paper figures.** `twotask_ring_cosine_settings` draws the hidden and
+  W⊙M cosines of the twenty networks beside the hidden ones of
+  [the paper's network](#the-papers-own-network), and
+  `twotask_interp_alpha_fixed_points_2d_strong_activity_penalty` the cue
+  sweep of seed 353
+  ([paper_figures.md](paper_figures.md#fixed-points-under-a-second-training-setting)).
 - **The dense solver agrees where it compares the tasks on one input.**
   Its 64 angles come from one template trial per rule. In seven standard
   networks and eight of this setting the two templates show the stimulus

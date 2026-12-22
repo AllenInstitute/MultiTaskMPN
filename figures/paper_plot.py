@@ -19,7 +19,8 @@ Figures are grouped into modes by the experiment they depend on:
     pretraining      pretraining → post-training transfer analyses
     two_task         two-task network (example outputs, training loss, cross-task /
                      cross-period PCA), the cross-period variance over the runs
-                     of its setting, and the fixed points of the published
+                     of its setting, its fixed points against those of a second
+                     training setting, and the fixed points of the published
                      two-task RNN of Driscoll et al. 2024
 
 Usage:
@@ -198,10 +199,11 @@ def _load_pkl_or_skip(pkl_path, hint="", use_name=False):
     return data
 
 
-def _load_twotask_glob_or_skip(pattern):
-    """Load the first pickle matching `pattern` under the configured two-task run
-    dir, or return None (with a "Skipped" message) if none match."""
-    run_dir = TWOTASKS_DIR / TWOTASK_ANAME
+def _load_twotask_glob_or_skip(pattern, aname=None):
+    """Load the first pickle matching `pattern` under the run dir of `aname`
+    (default: the configured two-task run), or return None (with a "Skipped"
+    message) if none match."""
+    run_dir = TWOTASKS_DIR / (aname or TWOTASK_ANAME)
     matches = sorted(run_dir.glob(pattern))
     if not matches:
         print(f"  Skipped: no {pattern} in {run_dir}. "
@@ -465,6 +467,12 @@ TWOTASK_ANAME = "delaygofamily_seed21_reg1e3+hidden200"
 # Attractor first-subplot figure (independent of TWOTASK_ANAME so it can come
 # from a different seed/regularization).
 TWOTASK_ATTRACTOR_ANAME = "delaygofamily_seed21_reg1e3+hidden200"
+# Example network of the second training setting: hidden-activity L2 0.1 and
+# weight L2 1e-6, where TWOTASK_ANAME's setting has both at 1e-3 (trained by
+# two_task_rnn/mpn_two_task_variant.py, see docs/two_task_rnn.md). Seed 353 is
+# the clearest of the setting's ten networks, not a typical one: its two tasks
+# share the Memory ring least. twotask_ring_cosine_settings shows all ten.
+TWOTASK_STRONG_PENALTY_ANAME = "delaygofamily_seed353_mpnw1e6a01+hidden200"
 
 # ── Published two-task RNN of Driscoll et al. 2024 (their Fig. 2 network) ──
 # Its weights are written as an RNN of this project by
@@ -542,12 +550,14 @@ def _read_twotask_dt(default=40):
     return default
 
 
-def _twotask_grad_fp_paths():
-    """(rule, path) for every gradient fixed-point pickle of the configured
-    two-task run — one per task rule, written by two_task_analysis.py as
-    twotasks/{aname}/fixed_points_grad_{aname}_{rule}.pkl. Sorted by rule name."""
-    run_dir = TWOTASKS_DIR / TWOTASK_ANAME
-    prefix = f"fixed_points_grad_{TWOTASK_ANAME}_"
+def _twotask_grad_fp_paths(aname=None):
+    """(rule, path) for every gradient fixed-point pickle of the two-task run
+    `aname` (default: the configured one) — one per task rule, written by
+    two_task_analysis.py as twotasks/{aname}/fixed_points_grad_{aname}_{rule}.pkl.
+    Sorted by rule name."""
+    aname = aname or TWOTASK_ANAME
+    run_dir = TWOTASKS_DIR / aname
+    prefix = f"fixed_points_grad_{aname}_"
     out = []
     for p in sorted(run_dir.glob(f"{prefix}*.pkl")):
         rule = p.name[len(prefix):-len(".pkl")]
@@ -16943,22 +16953,27 @@ def _render_interp_alpha_fp_2d(d, rep_key, out_path, basis, pc=0):
     _save_fig(fig, out_path, extra=_interp_alpha_fp_convergence_note(results, periods))
 
 
-def _plot_two_task_interp_alpha_fp(render_fn, stem, log_label):
+def _plot_two_task_interp_alpha_fp(render_fn, stem, log_label, aname=None,
+                                   representations=("modulation", "emodulation", "hidden")):
     """Shared driver for the task-interpolation alpha figures (3D and its 2D
     view): load the interp pickle once, fetch the delayanti delay-period basis per
     representation, and render each representation through `render_fn`. This
     alpha-sweep view deliberately retains its delay basis; the gradient
-    fixed-point figures now use a separate stimulus basis."""
-    d = _load_twotask_glob_or_skip("interp_fixed_points_*.pkl")
+    fixed-point figures now use a separate stimulus basis. `aname` is the run
+    drawn (default: the configured one), `representations` the figures made."""
+    aname = aname or TWOTASK_ANAME
+    d = _load_twotask_glob_or_skip("interp_fixed_points_*.pkl", aname)
     if d is None:
         return
-    tag = _twotask_seed_tag()
-    paths = _twotask_grad_fp_paths()
+    tag = _seed_tag(aname)
+    paths = _twotask_grad_fp_paths(aname)
     shared_bases = _twotask_shared_fp_bases(paths, log_label,
                                             period="longdelay") if paths else {}
     for rep_key, suffix in (("fixed_M", "modulation"),
                             ("fixed_WM", "emodulation"),
                             ("fixed_hidden", "hidden")):
+        if suffix not in representations:
+            continue
         basis = shared_bases.get(rep_key)
         if basis is None:
             print(f"  Skipped '{rep_key}': no delayanti delay basis "
@@ -16984,6 +16999,25 @@ def plot_two_task_interp_alpha_fixed_points_2d():
         "twotask_interp_alpha_fixed_points_2d", "twotask-interp-alpha-2d")
 
 
+def plot_two_task_interp_alpha_fixed_points_2d_strong_activity_penalty():
+    """
+    twotask_interp_alpha_fixed_points_2d of a network trained under the second
+    setting (TWOTASK_STRONG_PENALTY_ANAME: hidden-activity L2 0.1, weight L2
+    1e-6), in the MemoryAnti Memory plane of that network. Hidden activity and
+    W ⊙ M:
+      twotask_interp_alpha_fixed_points_2d_strong_activity_penalty_{seed}_hidden.png
+                                                               (+ emodulation)
+    Many Response points of this setting do not meet the fixed-point criterion
+    (44 of 88 in seed 353); they are drawn solid like the others and counted
+    in the save message.
+    """
+    _plot_two_task_interp_alpha_fp(
+        _render_interp_alpha_fp_2d,
+        "twotask_interp_alpha_fixed_points_2d_strong_activity_penalty",
+        "twotask-interp-alpha-2d-strong-penalty",
+        aname=TWOTASK_STRONG_PENALTY_ANAME, representations=("emodulation", "hidden"))
+
+
 def plot_two_task_interp_alpha_fixed_points_3d():
     """
     3D figure of the task-interpolation fixed points: per trial period, x = the
@@ -17004,6 +17038,192 @@ def plot_two_task_interp_alpha_fixed_points_3d():
     _plot_two_task_interp_alpha_fp(
         _render_interp_alpha_fp_3d,
         "twotask_interp_alpha_fixed_points_3d", "twotask-interp-alpha")
+
+
+# Axes boxes, (width, height) in inches, of the two-task figures that are set side
+# by side at one scale. _TWOTASK_PANEL_IN is the panel of
+# twotask_interp_alpha_fixed_points_2d as saved (its constrained layout sizes it)
+# and is used by twotask_ring_cosine_settings; twotask_w_hurt and
+# twotask_outputsubspace_cancel take the same width and half the height.
+# test/test_two_task_panel_sizes.py compares them.
+_TWOTASK_PANEL_IN = (1.593, 1.347)
+_TWOTASK_HALF_PANEL_IN = (_TWOTASK_PANEL_IN[0], _TWOTASK_PANEL_IN[1] / 2)
+# Space around those panels for their labels, before the saved file is cropped.
+_TWOTASK_PANEL_MARGIN_IN = 0.8
+
+
+def _twotask_panels(size, n_rows=1, n_cols=1, gap=0.15):
+    """(figure, [axes, row by row from the top left]): axes boxes of `size`
+    inches, `gap` inches apart, the panels of a column on one x axis and those of
+    a row on one y axis, whose tick labels stand at the lowest row and the first
+    column only. The boxes keep their size whatever the labels need: the margin
+    holds the labels, and the tight bounding box of the saved file crops what
+    they leave."""
+    panel_width, panel_height = size
+    margin = _TWOTASK_PANEL_MARGIN_IN
+    width = n_cols * panel_width + (n_cols - 1) * gap + 2 * margin
+    height = n_rows * panel_height + (n_rows - 1) * gap + 2 * margin
+    fig = plt.figure(figsize=(width, height))
+    axs = []
+    for row in range(n_rows):
+        bottom = margin + (n_rows - 1 - row) * (panel_height + gap)
+        for col in range(n_cols):
+            left = margin + col * (panel_width + gap)
+            ax = fig.add_axes([left / width, bottom / height,
+                               panel_width / width, panel_height / height],
+                              sharex=axs[col] if row else None,
+                              sharey=axs[row * n_cols] if col else None)
+            ax.spines[["top", "right"]].set_visible(False)
+            ax.tick_params(labelbottom=row == n_rows - 1, labelleft=col == 0)
+            axs.append(ax)
+    return fig, axs
+
+
+# twotask_ring_cosine_settings: the MPN training settings compared (any run of
+# the setting, legend label, point color), the published RNN beside them (legend
+# label, point color), the panels and the periods.
+_TWOTASK_RING_SETTINGS = (
+    (TWOTASK_ANAME, "MPN, standard", _LESION_POINT_COLOR),
+    (TWOTASK_STRONG_PENALTY_ANAME, "MPN, strong activity penalty", _SCATTER_POINT_COLOR),
+)
+_TWOTASK_RING_RNN = ("RNN of Driscoll et al. 2024", c_vals[0])
+_TWOTASK_RING_PANELS = (("fixed_hidden", "Hidden"), ("fixed_WM", "Modulated synapses"))
+_TWOTASK_RING_PERIODS = ("longstimulus", "longdelay", "longresponse")
+
+
+def _twotask_ring_cosine(pro, anti):
+    """Mean cosine between the two tasks' fixed points at the same stimulus,
+    (stimulus, ...) arrays in the same stimulus order, each ring centred on its
+    own mean: 1 the same ring, 0 rings in orthogonal directions, -1 a direction
+    held where the other task holds the opposite one. The 'cos_same' of
+    two_task_rnn/mpn_fixed_point_comparison.py."""
+    pro, anti = (np.asarray(ring, dtype=float).reshape(len(ring), -1) for ring in (pro, anti))
+    pro, anti = pro - pro.mean(axis=0), anti - anti.mean(axis=0)
+    norms = np.linalg.norm(pro, axis=1) * np.linalg.norm(anti, axis=1)
+    return float(np.mean(np.sum(pro * anti, axis=1) / (norms + 1e-12)))
+
+
+def _twotask_interp_ring_cosines(path, rep_keys):
+    """The two tasks' ring cosines of one network, from the fixed points of its
+    task-interpolation pass at the two ends: alpha 1, the MemoryPro input,
+    against alpha 0, the MemoryAnti input, on the same eight trials. Returns
+    ({rep_key: [cosine per period]}, unconverged points per period, points per
+    period)."""
+    with open(path, "rb") as f:
+        d = pickle.load(f)
+    alphas = np.asarray(d["alphas"], dtype=float)
+    ends = [int(alphas.argmax()), int(alphas.argmin())]
+    entries = [d["results"][period] for period in _TWOTASK_RING_PERIODS]
+    cosines = {rep_key: [_twotask_ring_cosine(*(entry[rep_key][i] for i in ends))
+                         for entry in entries] for rep_key in rep_keys}
+    converged = np.array([np.asarray(entry["is_fixed"], dtype=bool)[ends] for entry in entries])
+    return cosines, (~converged).sum(axis=(1, 2)), converged[0].size
+
+
+def _twotask_ring_cosine_series():
+    """What twotask_ring_cosine_settings draws: one (label, color, {rep_key:
+    (network, period) cosines}, unconverged points per period, points per
+    period) for each MPN training setting (_TWOTASK_RING_SETTINGS, every run of
+    it) and one for the published RNN, a single network without modulation. An
+    RNN whose sweep is missing is left out; None, with a "Skipped" message, when
+    a setting has no solved run."""
+    rep_keys = [rep_key for rep_key, _ in _TWOTASK_RING_PANELS]
+    sources = []
+    for aname, label, color in _TWOTASK_RING_SETTINGS:
+        paths = [run_dir / f"interp_fixed_points_{run_dir.name}.pkl"
+                 for run_dir in _twotask_setting_run_dirs(aname)]
+        missing = [path.parent.name for path in paths if not path.exists()]
+        if missing:
+            print(f"  {label}: no interp_fixed_points pickle in {', '.join(missing)}")
+        paths = [path for path in paths if path.exists()]
+        if not paths:
+            print(f"  Skipped: no run of the setting of {aname} has an interp_fixed_points "
+                  "pickle. Run two_task_analysis.py first.")
+            return None
+        sources.append((label, color, paths, rep_keys))
+    rnn_path = TWOTASK_RNN_DIR / f"interp_fixed_points_{TWOTASK_DRISCOLL_ANAME}.pkl"
+    if rnn_path.exists():
+        sources.append((*_TWOTASK_RING_RNN, [rnn_path], ["fixed_hidden"]))
+    else:
+        print(f"  {_TWOTASK_RING_RNN[0]} left out: {rnn_path} not found. "
+              "Run two_task_rnn/rnn_two_task_interp_fixed_points.py first.")
+
+    series = []
+    for label, color, paths, keys in sources:
+        cosines, unconverged, n_points = zip(
+            *(_twotask_interp_ring_cosines(path, keys) for path in paths))
+        series.append((label, color,
+                       {key: np.array([values[key] for values in cosines]) for key in keys},
+                       np.sum(unconverged, axis=0), sum(n_points)))
+    return series
+
+
+def plot_two_task_ring_cosine_settings():
+    """
+    twotask_ring_cosine_settings.png: how far the two tasks share their fixed
+    points, for the MPN under two training settings (_TWOTASK_RING_SETTINGS,
+    every run of each) and for the published RNN of Driscoll et al. 2024. One
+    panel per representation (hidden activity, W ⊙ M), one column per period; a
+    point is one network's cosine between the MemoryPro and MemoryAnti rings
+    (_twotask_ring_cosine), the black dash the median of a setting's networks.
+    The RNN is one network, drawn as a diamond without a dash, and has no
+    modulation, so it is in the hidden panel only. The two MPN settings differ
+    in two coefficients: hidden-activity L2 1e-3 against 0.1, weight L2 1e-3
+    against 1e-6.
+
+    The save message gives the number of networks, each median and the points
+    that did not meet the fixed-point criterion. Under the second setting many
+    Response points do not; the converged dense solve of the same networks
+    gives the same Response cosine, 0 (docs/two_task_rnn.md).
+    Reads twotasks/{aname}/interp_fixed_points_{aname}.pkl of every run and
+    twotasks_rnn/interp_fixed_points_{TWOTASK_DRISCOLL_ANAME}.pkl.
+    """
+    series = _twotask_ring_cosine_series()
+    if series is None:
+        return
+
+    _ensure_out_dir()
+    periods = [_period_display(name) for name in ("Stimulus", "Delay", "Response")]
+    fig, axs = _twotask_panels(_TWOTASK_PANEL_IN, n_cols=len(_TWOTASK_RING_PANELS))
+    notes = []
+    for ax, (rep_key, title) in zip(axs, _TWOTASK_RING_PANELS):
+        ax.axhline(0, color="0.6", linewidth=0.6, zorder=1)
+        drawn = [(label, color, cosines[rep_key]) for label, color, cosines, _, _ in series
+                 if rep_key in cosines]
+        # The series of a period stand side by side, centred on its tick.
+        sides = 0.3 * (np.arange(len(drawn)) - (len(drawn) - 1) / 2)
+        for side, (label, color, values) in zip(sides, drawn):      # values: (network, period)
+            medians = np.median(values, axis=0)
+            single = len(values) == 1
+            spread = np.zeros(1) if single else np.linspace(-0.07, 0.07, len(values))
+            for column, median in enumerate(medians):
+                ax.scatter(column + side + spread, values[:, column], color=color,
+                           s=20 if single else 14, marker="D" if single else "o",
+                           linewidths=0, zorder=3, label=label if column == 0 else None)
+                if not single:
+                    ax.plot(column + side + np.array([-0.12, 0.12]), [median, median],
+                            **{**_TREND_LINE_STYLE, "linewidth": 1.5})
+            notes.append(f"{title}, {label}: "
+                         + ", ".join(f"{period} {median:+.2f}"
+                                     for period, median in zip(periods, medians)))
+        ax.set_xticks(range(len(periods)), periods)
+        ax.set_xlim(-0.5, len(periods) - 0.5)
+        ax.set_ylim(-1.05, 1.05)
+        ax.set_title(title, fontsize=9)
+    axs[0].set_ylabel("Pro-Anti ring cosine")
+    if SHOW_LEGEND:
+        # Below the panels, 0.25 in under their x axis: the points leave no room
+        # for it inside.
+        fig.legend(*axs[0].get_legend_handles_labels(), loc="upper center",
+                   bbox_to_anchor=(0.5, (_TWOTASK_PANEL_MARGIN_IN - 0.25) / fig.get_figheight()),
+                   ncol=len(series), fontsize=6, frameon=False, columnspacing=1.0,
+                   handletextpad=0.2)
+    counts = "; ".join(
+        f"{label} n={len(cosines['fixed_hidden'])}, unconverged points "
+        + ", ".join(f"{period} {count}/{n_points}" for period, count in zip(periods, unconverged))
+        for label, _, cosines, unconverged, n_points in series)
+    _save_fig(fig, OUT_DIR / "twotask_ring_cosine_settings.png",
+              extra=f"  (medians: {'; '.join(notes)}. {counts})")
 
 
 def _interp_alphas_or_default(n_default=11):
@@ -17445,24 +17665,29 @@ def _cell_text_color(face_rgba):
     return "white" if luminance < 0.45 else "0.1"
 
 
-def _twotask_cohort_d_combine():
-    """The d_combine cache of every run trained with TWOTASK_ANAME's setting.
-
-    A run of that setting carries TWOTASK_ANAME's name with its own seed
-    (twotasks/delaygofamily_seed<N>_reg1e3+hidden200/), so the cohort is the
-    same whichever seed TWOTASK_ANAME names. Returns ({run name: cache},
-    [run names without a cache]), both ordered by seed.
-    """
-    token = re.search(r"seed\d+", TWOTASK_ANAME)
+def _twotask_setting_run_dirs(aname):
+    """The folder of every two-task run trained with the setting of `aname`,
+    ordered by seed. A run of that setting carries the name of `aname` with its
+    own seed (twotasks/delaygofamily_seed<N>_reg1e3+hidden200/), so the runs
+    are the same whichever seed `aname` names."""
+    token = re.search(r"seed\d+", aname)
     if token is None or not TWOTASKS_DIR.is_dir():
-        return {}, []
-    run_name = re.compile(re.escape(TWOTASK_ANAME[:token.start()]) + r"seed(\d+)"
-                          + re.escape(TWOTASK_ANAME[token.end():]))
+        return []
+    run_name = re.compile(re.escape(aname[:token.start()]) + r"seed(\d+)"
+                          + re.escape(aname[token.end():]))
     runs = sorted((int(match.group(1)), run_dir)
                   for run_dir in TWOTASKS_DIR.iterdir() if run_dir.is_dir()
                   for match in [run_name.fullmatch(run_dir.name)] if match)
+    return [run_dir for _, run_dir in runs]
+
+
+def _twotask_cohort_d_combine():
+    """The d_combine cache of every run trained with TWOTASK_ANAME's setting
+    (_twotask_setting_run_dirs). Returns ({run name: cache}, [run names
+    without a cache]), both ordered by seed.
+    """
     caches, missing = {}, []
-    for _, run_dir in runs:
+    for run_dir in _twotask_setting_run_dirs(TWOTASK_ANAME):
         cache_path = run_dir / f"d_combine_{run_dir.name}.pkl"
         if cache_path.exists():
             with open(cache_path, "rb") as f:
@@ -18058,24 +18283,32 @@ def plot_two_task_modulation_magnitude():
 def plot_two_task_outputsubspace_cancel():
     """
     Figure: output-subspace cancellation scatter for the two-task network.
-    Two panels, each scattering per-stimulus values across three x-categories
-    (Projection to Cosine Output / Orthogonal Complement / Random Vector):
-      left  — "Cancelation between Same Stimulus" = |task1 + task2| projection
-              (small for the cosine-output category means the pro & anti memory
-               states cancel along the readout axis).
-      right — "Magnitude of Projection" = the individual |task1| magnitude.
-    Log y-axis. Reads the self-contained pickle written by two_task_analysis.py.
+    Two panels, one above the other on a shared x axis, each scattering
+    per-stimulus values across three x-categories (Projection to Sine Output /
+    Orthogonal Complement / Random Vector):
+      top    — "Pro + Anti Projection", the same stimulus in the two tasks:
+               the size of the projection of the summed memory states, small
+               where the two states cancel.
+      bottom — "Magnitude of Projection": that of the MemoryPro state alone.
+    Log y-axis. Reads the self-contained pickle written by two_task_analysis.py
+    (output_subspace_projections). A pickle from before 2026-12-21 holds the
+    summed sizes instead of the size of the sum in the last two categories and
+    is skipped.
     """
-    _ensure_out_dir()
     d = _load_twotask_glob_or_skip("outputsubspace_cancel_*.pkl")
     if d is None:
         return
+    if not d.get("combined_is_size_of_sum", False):
+        print(f"  Skipped: the outputsubspace_cancel pickle of {TWOTASK_ANAME} holds the sum "
+              "of the two tasks' sizes, not the size of their sum. Rerun two_task_analysis.py.")
+        return
+    _ensure_out_dir()
 
     projs_all = np.asarray(d["projs_all"], dtype=float)   # (n_cat, n_stim, 3)
     cat_labels = d["category_labels"]
     n_cat, n_stim, _ = projs_all.shape
 
-    fig, axs = plt.subplots(1, 2, figsize=(2.6 * 2, 1.9))
+    fig, axs = _twotask_panels(_TWOTASK_HALF_PANEL_IN, n_rows=2)
     # Spread the per-stimulus points around each integer x so they don't fully
     # overlap, and draw them semi-transparent so density is visible.
     jitter = np.linspace(-0.13, 0.13, n_stim) if n_stim > 1 else np.zeros(1)
@@ -18102,19 +18335,14 @@ def plot_two_task_outputsubspace_cancel():
                         color=c_vals[i], ecolor=c_vals[i], elinewidth=1.2,
                         capsize=3, markersize=11, markeredgewidth=1.6, zorder=5)
     for ax in axs:
-        ax.set_xticks(list(range(n_cat)))
-        # Wrap long category names onto multiple lines so they fit under the
-        # small panel without overlapping their neighbors.
-        ax.set_xticklabels(_wrap(cat_labels, width=12), fontsize=6)
-        ax.tick_params(axis="both", which="both", labelsize=7)
         ax.set_yscale("log")
-        ax.spines[["top", "right"]].set_visible(False)
-    axs[0].set_ylabel(_wrap(d.get("combined_ylabel", "Cancelation between Same Stimulus"),
-                            width=18), fontsize=7)
-    axs[1].set_ylabel(_wrap(d.get("magnitude_ylabel", "Magnitude of Projection"),
-                            width=18), fontsize=7)
+    # Long category names wrap onto several lines to fit under the small panel
+    # without overlapping their neighbors.
+    axs[-1].set_xticks(list(range(n_cat)), _wrap(cat_labels, width=12))
+    for ax, key in zip(axs, ("combined_ylabel", "magnitude_ylabel")):
+        ax.set_ylabel(_wrap(d[key], width=18), fontsize=7)
+    fig.align_ylabels(axs)
 
-    fig.tight_layout()
     out_path = OUT_DIR / f"twotask_outputsubspace_cancel_{_twotask_seed_tag()}.png"
     _save_fig(fig, out_path)
 
@@ -18165,34 +18393,57 @@ def plot_two_task_w_gram_matrix():
 
 def plot_two_task_w_hurt():
     """
-    Figure: magnitude-pruning accuracy curve for the two-task network — test
-    accuracy vs. the fraction of plastic-layer weights (W) zeroed out by smallest
-    magnitude. A slow accuracy drop until high sparsity indicates the task
-    computation is carried by a small subset of large-magnitude weights (W is
-    prunable). Reads the self-contained pickle written by two_task_analysis.py.
+    Figure: twotask_w_hurt.png, the magnitude-pruning accuracy curve averaged
+    over the two-task networks: test accuracy vs. the fraction of plastic-layer
+    weights (W) zeroed out by smallest magnitude. Thick line with markers: mean
+    over every run trained with TWOTASK_ANAME's setting
+    (_twotask_setting_run_dirs), each on its own test trials; thin pale lines:
+    the runs. The runs are drawn instead of a mean ± SD band, which would pass
+    100% where most of them are still intact. A slow accuracy drop until high
+    sparsity indicates the task computation is carried by a small subset of
+    large-magnitude weights (W is prunable).
+
+    Reads the w_hurt pickle two_task_analysis.py wrote for each run; runs
+    without one are named and left out. The save message gives the number of
+    runs and the mean and sample SD at each sparsity.
     """
-    _ensure_out_dir()
-    d = _load_twotask_glob_or_skip("w_hurt_*.pkl")
-    if d is None:
+    curves, missing = {}, []
+    for run_dir in _twotask_setting_run_dirs(TWOTASK_ANAME):
+        paths = sorted(run_dir.glob("w_hurt_*.pkl"))
+        if not paths:
+            missing.append(run_dir.name)
+            continue
+        with open(paths[0], "rb") as f:
+            curves[run_dir.name] = pickle.load(f)
+    if missing:
+        print(f"  No w_hurt pickle in {', '.join(missing)}")
+    if not curves:
+        print(f"  Skipped: no run of the setting of {TWOTASK_ANAME} has a w_hurt pickle. "
+              "Run two_task_analysis.py first.")
+        return
+    levels = [np.asarray(d["sparsity_pct"], dtype=float) for d in curves.values()]
+    sparsity = levels[0]
+    if any(not np.array_equal(level, sparsity) for level in levels):
+        print("  Skipped: the runs were not pruned at the same sparsity levels.")
         return
 
-    sparsity = np.asarray(d["sparsity_pct"], dtype=float)
-    acc = np.asarray(d["accuracy"], dtype=float) * 100.0
+    _ensure_out_dir()
+    acc = np.array([d["accuracy"] for d in curves.values()], dtype=float) * 100.0  # (run, level)
+    mean = acc.mean(axis=0)
     x = np.arange(len(sparsity))
 
-    fig, ax = plt.subplots(1, 1, figsize=(2.4, 1.7))
-    ax.plot(x, acc, "-o", color=c_vals[0], markersize=4)
-    ax.set_xticks(x)
-    ax.set_xticklabels([f"{s:g}" for s in sparsity], rotation=45, ha="right",
-                       fontsize=7)
-    ax.set_xlabel("Sparsity of W (%)", fontsize=9)
-    ax.set_ylabel("Accuracy (%)", fontsize=9)
+    fig, (ax,) = _twotask_panels(_TWOTASK_HALF_PANEL_IN)
+    ax.plot(x, acc.T, "-", color=c_vals[0], linewidth=0.7, alpha=0.3, zorder=2)
+    ax.plot(x, mean, "-o", color=c_vals[0], markersize=4, zorder=3)
+    ax.set_xticks(x, [f"{s:g}" for s in sparsity])
+    ax.set_xlabel("Sparsity of W (%)")
+    ax.set_ylabel("Accuracy (%)")
     ax.set_yticks([0, 50, 100])
-    ax.spines[["top", "right"]].set_visible(False)
 
-    fig.tight_layout()
-    out_path = OUT_DIR / f"twotask_w_hurt_{_twotask_seed_tag()}.png"
-    _save_fig(fig, out_path)
+    sd = acc.std(axis=0, ddof=1) if len(acc) > 1 else np.zeros_like(mean)
+    values = ", ".join(f"{s:g}%: {m:.1f} ± {d:.1f}" for s, m, d in zip(sparsity, mean, sd))
+    _save_fig(fig, OUT_DIR / "twotask_w_hurt.png",
+              extra=f"  (n={len(acc)} networks; accuracy mean ± SD at sparsity {values})")
 
 
 def plot_two_task_attractor_first():
@@ -18717,6 +18968,9 @@ FIGURES_BY_MODE = {
         "twotask_alpha_colorscheme": plot_two_task_alpha_colorscheme,
         "twotask_interp_alpha_fixed_points_2d": plot_two_task_interp_alpha_fixed_points_2d,
         "twotask_interp_alpha_fixed_points_3d": plot_two_task_interp_alpha_fixed_points_3d,
+        "twotask_interp_alpha_fixed_points_2d_strong_activity_penalty":
+            plot_two_task_interp_alpha_fixed_points_2d_strong_activity_penalty,
+        "twotask_ring_cosine_settings": plot_two_task_ring_cosine_settings,
         "twotask_fixed_point_stability": plot_two_task_fixed_point_stability,
         "twotask_fixed_point_classification": plot_two_task_fixed_point_classification,
         "twotask_w_gram_matrix": plot_two_task_w_gram_matrix,
@@ -18911,8 +19165,11 @@ def main():
                   "figure (ranked when its figures run)")
             for family in _MULTITASK_SIBLING_FAMILIES
         ),
-        "two_task": (f"{TWOTASK_ANAME} (twotask_d_combine_seeds and its _snr figure: "
-                     "every cached run of its setting)"),
+        "two_task": (f"{TWOTASK_ANAME} (twotask_d_combine_seeds, its _snr figure and "
+                     "twotask_w_hurt: every cached run of its setting; "
+                     "strong-activity-penalty figure: "
+                     f"{TWOTASK_STRONG_PENALTY_ANAME}; twotask_ring_cosine_settings: "
+                     f"every run of both settings and {TWOTASK_DRISCOLL_ANAME})"),
         "pretraining": (
             f"(aggregated across seeds; groups={PRETRAINING_GROUPS}; {PRETRAINING_BOUND}, "
             f"lambda={PRETRAINING_LAMBDA} (m_time_scale "
