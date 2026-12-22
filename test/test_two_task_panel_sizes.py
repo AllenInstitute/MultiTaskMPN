@@ -1,7 +1,7 @@
 """Tests of the panel sizes the two-task figures of figures/paper_plot.py share:
-twotask_ring_cosine_settings against twotask_interp_alpha_fixed_points_2d, and
-twotask_outputsubspace_cancel, which stacks two half-height panels. Synthetic
-data only."""
+twotask_ring_cosine_settings against twotask_interp_alpha_fixed_points_2d,
+twotask_outputsubspace_cancel, which stacks two half-height panels, and the
+lower triangle of twotask_w_gram_matrix. Synthetic data only."""
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -87,6 +87,22 @@ class TestPanelSizes(unittest.TestCase):
             points = [dots.get_offsets()[0][1] for dots in axis.collections
                       if isinstance(dots, PathCollection)]     # not the error bars
             np.testing.assert_allclose(points, projections[:, :, column].ravel())
+
+    def test_the_gram_matrix_shows_its_lower_triangle_on_a_scale_centred_on_zero(self):
+        weights = np.random.default_rng(0).normal(size=(5, 3))
+        gram = weights.T @ weights
+        data = {"keys": ["Fixon", "Stim 1 Sin", "Stim 1 Cos"], "gram_final": gram}
+        with patch.object(paper_plot, "_load_twotask_glob_or_skip", return_value=data):
+            figure = self.drawn(paper_plot.plot_two_task_w_gram_matrix)
+        axis = figure.axes[0]
+        np.testing.assert_allclose(axes_size(axis), 3 * paper_plot._TWOTASK_HEATMAP_CELL_IN,
+                                   atol=0.01)
+        cells = np.ma.asarray(axis.collections[0].get_array()).reshape(3, 3)
+        np.testing.assert_array_equal(np.ma.getmaskarray(cells), ~np.tri(3, dtype=bool))
+        np.testing.assert_allclose(cells.compressed(), gram[np.tril_indices(3)])
+        low, high = axis.collections[0].get_clim()
+        self.assertEqual(low, -high)
+        self.assertGreaterEqual(high, np.abs(gram).max())
 
 
 if __name__ == "__main__":

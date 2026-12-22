@@ -218,6 +218,54 @@ class TwoTaskRunTests(unittest.TestCase):
         w_in = self.checkpoint["state_dict"]["W_initial_linear.weight"].numpy()
         np.testing.assert_allclose(gram["gram_final"], w_in.T @ w_in, rtol=1e-5)
 
+    def test_analysis_writes_the_variance_partition_of_the_trial_states(self):
+        import trial_variance_partition
+        path = self.run_dir / f"variance_partition_{self.aname}.pkl"
+        with open(path, "rb") as f:
+            saved = pickle.load(f)
+        for network in ("shares_pct", "untrained_shares_pct"):
+            for representation in ("hidden", "w_modulation"):
+                shares = saved[network][representation]
+                self.assertEqual(tuple(shares), trial_variance_partition.MARGINALIZATIONS)
+                self.assertAlmostEqual(sum(shares.values()), 100.0, places=3)
+        # The periods are those of the test trials: the stimulus is on in the
+        # Stimulus period only and the fixation input drops at the Response.
+        inputs = evaluation_trials.two_task_test_sets(
+            self.checkpoint["task_params"], self.checkpoint["train_params"],
+            self.stages)["normal"]["input"]
+        windows = saved["period_windows"]
+        self.assertEqual(tuple(windows), trial_variance_partition.PERIODS)
+        stimulus_on = np.abs(inputs[:, :, 1:5]).max(axis=(0, 2)) > 0
+        np.testing.assert_array_equal(np.flatnonzero(stimulus_on),
+                                      np.arange(*windows["Stimulus"]))
+        np.testing.assert_array_equal(np.flatnonzero(inputs[0, :, 0] < 0.5),
+                                      np.arange(*windows["Response"]))
+        self.assertEqual(windows["Response"][1], inputs.shape[1])
+        for network in ("period_shares_pct", "untrained_period_shares_pct"):
+            for period in trial_variance_partition.PERIODS:
+                for representation in ("hidden", "w_modulation"):
+                    self.assertAlmostEqual(sum(saved[network][period][representation].values()),
+                                           100.0, places=3)
+        # The untrained network is the first snapshot, not the trained one.
+        self.assertNotAlmostEqual(saved["shares_pct"]["hidden"]["s"],
+                                  saved["untrained_shares_pct"]["hidden"]["s"], places=3)
+        # The stand-alone command records the same states and writes the same file.
+        before = path.read_bytes()
+        with patch("builtins.print"):
+            again = trial_variance_partition.partition_run(self.aname, runs_dir=self.out_dir)
+        self.assertEqual(again, path)
+        rerun = pickle.loads(path.read_bytes())
+        for network in ("shares_pct", "untrained_shares_pct"):
+            for representation in ("hidden", "w_modulation"):
+                for key, value in pickle.loads(before)[network][representation].items():
+                    self.assertAlmostEqual(rerun[network][representation][key], value, places=4)
+        self.assertEqual(rerun["period_windows"], windows)
+        for period in trial_variance_partition.PERIODS:
+            for representation in ("hidden", "w_modulation"):
+                self.assertAlmostEqual(rerun["period_variance_pct"][period][representation],
+                                       saved["period_variance_pct"][period][representation],
+                                       places=4)
+
     def test_analysis_keeps_the_training_files(self):
         remaining = {p.name for p in self.run_dir.iterdir()}
         self.assertTrue(set(self.training_files) <= remaining)

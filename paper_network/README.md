@@ -68,6 +68,14 @@ for F in twotask_driscoll_fixed_points twotask_driscoll_fixed_points_3d \
 done
 ```
 
+The variance partition of its trial states, which the paper figures
+`twotask_variance_partition_settings` and `twotask_variance_partition_periods`
+draw beside the MPNs (under a minute on a CPU):
+
+```bash
+python two_task_rnn/rnn_variance_partition.py
+```
+
 ## Result (2026-12-14)
 
 With the Response input left on, the output keeps an amplitude of 1.02 and

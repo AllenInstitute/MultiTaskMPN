@@ -19,9 +19,10 @@ Figures are grouped into modes by the experiment they depend on:
     pretraining      pretraining → post-training transfer analyses
     two_task         two-task network (example outputs, training loss, cross-task /
                      cross-period PCA), the cross-period variance over the runs
-                     of its setting, its fixed points against those of a second
-                     training setting, and the fixed points of the published
-                     two-task RNN of Driscoll et al. 2024
+                     of its setting, its fixed points and the variance partition
+                     of its trial states against those of a second training
+                     setting, and the fixed points of the published two-task RNN
+                     of Driscoll et al. 2024
 
 Usage:
     python figures/paper_plot.py                       # generate every mode
@@ -17226,6 +17227,244 @@ def plot_two_task_ring_cosine_settings():
               extra=f"  (medians: {'; '.join(notes)}. {counts})")
 
 
+# twotask_variance_partition_settings and twotask_variance_partition_periods:
+# the marginalizations of core/trial_variance_partition.py (s: stimulus, r:
+# rule, t: time), each factor grouped with its interaction with time as is usual
+# for dPCA (tick label, marginalizations summed), the panels (key of the
+# pickle, title), the untrained networks (legend label, ring color: hollow, as
+# the untrained twins of the multi-task figures) and, for the second figure,
+# the periods drawn and the group whose share it follows. The published RNN
+# (_TWOTASK_RING_RNN) stands beside the MPN series in the hidden panel.
+_TWOTASK_VARIANCE_GROUPS = (
+    ("Stimulus", ("s", "st")),
+    ("Rule", ("r", "rt")),
+    ("Stimulus\n\u00d7 rule", ("sr", "srt")),
+    ("Time", ("t",)),
+)
+_TWOTASK_VARIANCE_PANELS = (("hidden", "Hidden"), ("w_modulation", "Modulated synapses"))
+_TWOTASK_VARIANCE_UNTRAINED = ("Before training", "0.45")
+_TWOTASK_VARIANCE_PERIODS = ("Stimulus", "Memory", "Response")
+_TWOTASK_VARIANCE_PERIOD_GROUP = _TWOTASK_VARIANCE_GROUPS[2]
+
+
+def _twotask_variance_group_columns(saved, prefix):
+    """{representation: [% of the variance in each group, whole trial]} of one
+    variance_partition pickle (`prefix` "" the trained network, "untrained_"
+    the one before training), for the representations the pickle holds (an
+    RNN's has the hidden activity alone), or None when the pickle lacks it."""
+    shares = saved.get(prefix + "shares_pct")
+    if shares is None:
+        return None
+    return {rep: [sum(values[key] for key in keys) for _, keys in _TWOTASK_VARIANCE_GROUPS]
+            for rep, values in shares.items()}
+
+
+def _twotask_variance_period_columns(saved, prefix):
+    """{representation: [% of the variance of each drawn period in the
+    Stimulus × rule group]}, as _twotask_variance_group_columns (None also when
+    the states of a drawn period do not vary)."""
+    shares = saved.get(prefix + "period_shares_pct")
+    if shares is None:
+        return None
+    drawn = [shares[period] for period in _TWOTASK_VARIANCE_PERIODS]
+    if any(values is None for period in drawn for values in period.values()):
+        return None
+    keys = _TWOTASK_VARIANCE_PERIOD_GROUP[1]
+    return {rep: [sum(period[rep][key] for key in keys) for period in drawn] for rep in drawn[0]}
+
+
+def _twotask_variance_period_sizes(saved, prefix):
+    """{representation: [variance of each drawn period, % of the variance over
+    the whole trial]}, as _twotask_variance_group_columns."""
+    variance = saved.get(prefix + "period_variance_pct")
+    if variance is None:
+        return None
+    drawn = [variance[period] for period in _TWOTASK_VARIANCE_PERIODS]
+    return {rep: [period[rep] for period in drawn] for rep in drawn[0]}
+
+
+def _twotask_variance_series(columns_of, verbose=True):
+    """What the variance-partition figures draw: one (label, color, filled,
+    {representation: (network, column) values}) for the untrained networks,
+    then one for each MPN training setting (_TWOTASK_RING_SETTINGS, every run
+    of it) and one for the published RNN, a single network with the hidden
+    activity alone, from the variance_partition pickle of the run through
+    `columns_of` (_twotask_variance_group_columns or one of its twins). A run
+    without the pickle, or whose pickle lacks the values, is named and left
+    out, and so is the RNN; None, with a "Skipped" message, when a setting has
+    no run with them.
+
+    The settings start from the same initial networks (same seeds), so the
+    untrained series is one set of networks: the untrained snapshots of the
+    first setting's runs, on the test trials of those runs. It is left out when
+    none of those pickles holds an untrained network."""
+    def stacked(runs):
+        return {rep: np.array([run[rep] for run in runs]) for rep in runs[0]}
+
+    series, untrained = [], None
+    for aname, label, color in _TWOTASK_RING_SETTINGS:
+        trained, before, missing = [], [], []
+        for run_dir in _twotask_setting_run_dirs(aname):
+            path = run_dir / f"variance_partition_{run_dir.name}.pkl"
+            saved = None
+            if path.exists():
+                with open(path, "rb") as f:
+                    saved = pickle.load(f)
+            columns = None if saved is None else columns_of(saved, "")
+            if columns is None:
+                missing.append(run_dir.name)
+                continue
+            trained.append(columns)
+            columns = columns_of(saved, "untrained_")
+            if columns is not None:
+                before.append(columns)
+        if missing and verbose:
+            print(f"  {label}: no variance partition of this kind in {', '.join(missing)}")
+        if not trained:
+            if verbose:
+                print(f"  Skipped: no run of the setting of {aname} has the variance "
+                      "partition. Run core/trial_variance_partition.py --aname <run> first.")
+            return None
+        if untrained is None:
+            untrained = before
+        series.append((label, color, True, stacked(trained)))
+    if untrained:
+        series.insert(0, (*_TWOTASK_VARIANCE_UNTRAINED, False, stacked(untrained)))
+    rnn_path = TWOTASK_RNN_DIR / f"variance_partition_{TWOTASK_DRISCOLL_ANAME}.pkl"
+    columns = None
+    if rnn_path.exists():
+        with open(rnn_path, "rb") as f:
+            columns = columns_of(pickle.load(f), "")
+    if columns is not None:
+        series.append((*_TWOTASK_RING_RNN, True, stacked([columns])))
+    elif verbose:
+        print(f"  {_TWOTASK_RING_RNN[0]} left out: no variance partition of this kind in "
+              f"{rnn_path}. Run two_task_rnn/rnn_variance_partition.py first.")
+    return series
+
+
+def _draw_twotask_variance_series(series, ticks, ylabel, out_name, sizes=None):
+    """Draw and save a variance-partition figure: one panel per representation
+    (_TWOTASK_VARIANCE_PANELS) of _TWOTASK_PANEL_IN, one group of columns per
+    tick, in each the series that have the representation side by side: a
+    point per network (hollow for a series that is not `filled`), the black
+    dash the median of the series. A series of one network (the published RNN)
+    is a diamond without a dash, as in twotask_ring_cosine_settings. `series`
+    as _twotask_variance_series returns it. `sizes`: a second such list whose
+    medians the save message adds in brackets (the share of the trial's
+    variance that a column's states hold)."""
+    _ensure_out_dir()
+    fig, axs = _twotask_panels(_TWOTASK_PANEL_IN, n_cols=len(_TWOTASK_VARIANCE_PANELS))
+    notes = []
+    size_of = {label: values for label, _, _, values in sizes or ()}
+    for ax, (rep, title) in zip(axs, _TWOTASK_VARIANCE_PANELS):
+        drawn = [entry for entry in series if rep in entry[3]]
+        # The series of a group stand side by side, centred on its tick; one
+        # network takes less room than the spread points of several, and four
+        # series are drawn closer so that the groups stay apart.
+        widths = np.array([0.16 if len(entry[3][rep]) == 1 else 0.26 for entry in drawn])
+        widths *= min(1.0, 0.84 / widths.sum())
+        sides = np.cumsum(widths) - widths / 2 - widths.sum() / 2
+        for side, (label, color, filled, shares) in zip(sides, drawn):
+            values = shares[rep]                                    # (network, column)
+            single = len(values) == 1
+            spread = np.zeros(1) if single else np.linspace(-0.06, 0.06, len(values))
+            style = ({"color": color, "linewidths": 0} if filled
+                     else {"facecolors": "none", "edgecolors": color, "linewidths": 0.6})
+            for column, median in enumerate(np.median(values, axis=0)):
+                ax.scatter(column + side + spread, values[:, column],
+                           s=10 if not filled else 20 if single else 14,
+                           marker="D" if single else "o", zorder=3,
+                           label=label if column == 0 else None, **style)
+                if not single:
+                    ax.plot(column + side + np.array([-0.1, 0.1]), [median, median],
+                            **{**_TREND_LINE_STYLE, "linewidth": 1.5})
+            brackets = ([""] * len(ticks) if label not in size_of else
+                        [f" [{size:.0f}% of the trial's variance]"
+                         for size in np.median(size_of[label][rep], axis=0)])
+            notes.append(f"{title}, {label} (n={len(values)}): " + ", ".join(
+                f"{tick.replace(chr(10), ' ')} {np.median(column):.0f}"
+                + ("" if single else f" ({column.min():.0f} to {column.max():.0f})") + bracket
+                for tick, column, bracket in zip(ticks, values.T, brackets)))
+        ax.set_xticks(range(len(ticks)), ticks)
+        ax.set_xlim(-0.5, len(ticks) - 0.5)
+        ax.set_title(title, fontsize=9)
+    axs[0].set_ylim(0, 100)
+    axs[0].set_yticks([0, 50, 100])
+    axs[0].set_ylabel(ylabel)
+    if SHOW_LEGEND:
+        # Below the panels, 0.4 in under their x axis, which a two-line tick
+        # label needs; four entries stand in two rows to stay within the panels.
+        fig.legend(*axs[0].get_legend_handles_labels(), loc="upper center",
+                   bbox_to_anchor=(0.5, (_TWOTASK_PANEL_MARGIN_IN - 0.4) / fig.get_figheight()),
+                   ncol=len(series) if len(series) <= 3 else 2, fontsize=6, frameon=False,
+                   columnspacing=1.0, handletextpad=0.2)
+    _save_fig(fig, OUT_DIR / out_name,
+              extra=f"  (% of the variance, median and range: {'; '.join(notes)})")
+
+
+def plot_two_task_variance_partition_settings():
+    """
+    twotask_variance_partition_settings.png: what the recorded trial states of
+    the two-task networks vary with, before training and for the MPN under two
+    training settings (_TWOTASK_RING_SETTINGS, every run of each). One panel
+    per representation (hidden activity, W ⊙ M); a point is one network's share
+    of the variance in a group of marginalizations (_TWOTASK_VARIANCE_GROUPS: a
+    factor with its interaction with time), the black dash the median of a
+    series' networks. "Stimulus × rule" is the part of the stimulus code that
+    differs between MemoryPro and MemoryAnti. The hollow rings are the networks
+    before their first update (one set: both settings start from them). The
+    states are those of the test trials, not fixed points: the counterpart of
+    twotask_ring_cosine_settings on the states a trial visits. As there, the
+    published RNN of Driscoll et al. 2024 is one network, a diamond without a
+    dash, in the hidden panel only (it has no modulation); its states are
+    those of the RNN study's test trials at its own 20 ms step
+    (two_task_rnn/rnn_variance_partition.py).
+
+    The split is the one dPCA starts from (core/trial_variance_partition.py):
+    one trial per stimulus and rule, every time step of the trial, and the four
+    groups add up to 100%. It is not the variance the fitted dPCA components
+    capture (exp_var_pct of the dPCA pickle), which lacks part of the
+    interactions with time. Reads twotasks/{aname}/variance_partition_{aname}.pkl
+    of every run and
+    twotasks_rnn/variance_partition_{TWOTASK_DRISCOLL_ANAME}.pkl.
+    twotask_variance_partition_periods follows the Stimulus × rule share
+    through the trial.
+    """
+    series = _twotask_variance_series(_twotask_variance_group_columns)
+    if series is None:
+        return
+    _draw_twotask_variance_series(
+        series, [label for label, _ in _TWOTASK_VARIANCE_GROUPS], "Share of variance (%)",
+        "twotask_variance_partition_settings.png")
+
+
+def plot_two_task_variance_partition_periods():
+    """
+    twotask_variance_partition_periods.png: when the two-task networks hold the
+    stimulus in a form that depends on the rule. The split of
+    twotask_variance_partition_settings is made within each trial period, on
+    the steps of the period alone, and the figure gives the Stimulus × rule
+    share of each period's variance (_TWOTASK_VARIANCE_PERIODS; the Context
+    period has no stimulus yet): same panels, series and marks as that figure.
+    The shares of a period add up to 100% over the four groups, so a share is
+    of that period's variance; the save message gives, in brackets, how much of
+    the whole trial's variance a period holds (median over the networks). The
+    modulation of a period is read one step after its inputs, the hidden
+    activity at them (SCHEME.md: a recorded M precedes its step's update).
+    Reads twotasks/{aname}/variance_partition_{aname}.pkl of every run and
+    twotasks_rnn/variance_partition_{TWOTASK_DRISCOLL_ANAME}.pkl.
+    """
+    series = _twotask_variance_series(_twotask_variance_period_columns)
+    if series is None:
+        return
+    group_label = _TWOTASK_VARIANCE_PERIOD_GROUP[0].replace("\n", " ")
+    _draw_twotask_variance_series(
+        series, list(_TWOTASK_VARIANCE_PERIODS), f"{group_label}\nshare of variance (%)",
+        "twotask_variance_partition_periods.png",
+        sizes=_twotask_variance_series(_twotask_variance_period_sizes, verbose=False))
+
+
 def _interp_alphas_or_default(n_default=11):
     """The rule-input alpha sweep the interpolation figures use.
 
@@ -17649,9 +17888,11 @@ _TWOTASK_PAIR_TYPES = (
     ("Other task,\nsame period", False, True),
     ("Other task,\nother period", False, False),
 )
+# Cell of the heatmaps without text: that of twotask_d_combine as saved (its
+# figure size gives it), used by twotask_w_gram_matrix.
+_TWOTASK_HEATMAP_CELL_IN = 0.2
 # Cell of the cohort heatmap (twotask_d_combine_seeds). It holds the mean and
-# the SD over the runs as two lines of text, so it is wider than the 0.2 in
-# cell of twotask_d_combine, which carries no text.
+# the SD over the runs as two lines of text, so it is wider.
 _TWOTASK_COHORT_CELL_IN = 0.38
 _TWOTASK_COHORT_MEAN_FONTSIZE = 5.5
 _TWOTASK_COHORT_SD_FONTSIZE = 4.5
@@ -18363,32 +18604,45 @@ def _sin_cos_channel_names(names):
 
 def plot_two_task_w_gram_matrix():
     """
-    Figure: input-embedding Gram matrix (W_initial_linear^T @ W_initial_linear)
-    for the two-task network, FINAL training stage only. The 7x7 matrix shows,
-    per pair of input channels (Fixon, Stim1 Sin/Cos, Stim2 Sin/Cos, Task1,
-    Task2), the inner product of their learned embedding vectors: diagonal =
-    per-channel gain (norm^2), off-diagonal = overlap between channel embeddings
-    in hidden space. Reads the self-contained pickle written by
-    two_task_analysis.py. Matches the analysis heatmap style (coolwarm, center 0).
+    Figure: Gram matrix of the input projection (W_initial_linear^T @
+    W_initial_linear, not the plastic weights W) of the two-task network, FINAL
+    training stage only. The 7x7 matrix gives, per pair of input channels (Fixon,
+    Stim1 Sin/Cos, Stim2 Sin/Cos, Task1, Task2), the inner product of their
+    learned embedding vectors: diagonal = per-channel gain (norm^2), off-diagonal
+    = overlap between channel embeddings in hidden space. The matrix is
+    symmetric, so only its lower triangle is drawn, with the diagonal.
+
+    Cell size, tick labels and three-tick colorbar are those of
+    twotask_d_combine; the color map is that of input_weight_correlation, whose
+    zero is light grey, so an overlap of 0 is not taken for the blank upper
+    triangle. The cells carry no numbers; the save message gives them. Reads the
+    self-contained pickle written by two_task_analysis.py.
     """
-    _ensure_out_dir()
     d = _load_twotask_glob_or_skip("w_gram_matrix_*.pkl")
     if d is None:
         return
+    _ensure_out_dir()
 
     keys = _sin_cos_channel_names(d["keys"])
     gram = np.asarray(d["gram_final"], dtype=float)   # (7, 7) final stage
+    above_diagonal = np.triu(np.ones_like(gram, dtype=bool), k=1)
+    # Symmetric about 0 and rounded up to a half, so the three ticks are round.
+    vmax = np.ceil(np.abs(gram).max() * 2) / 2
 
-    fig, ax = plt.subplots(1, 1, figsize=(4.2, 3.9))
-    sns.heatmap(gram, ax=ax, center=0, cmap="coolwarm", square=True,
-                xticklabels=keys, yticklabels=keys, annot=True, fmt=".2f",
-                annot_kws={"fontsize": 7}, cbar_kws={"shrink": 0.8})
-    ax.set_xticklabels(ax.get_xticklabels(), rotation=45, ha="right", fontsize=8)
-    ax.set_yticklabels(ax.get_yticklabels(), rotation=0, fontsize=8)
+    side = len(keys) * _TWOTASK_HEATMAP_CELL_IN
+    fig, (ax,) = _twotask_panels((side, side))
+    sns.heatmap(gram, ax=ax, mask=above_diagonal, cmap="coolwarm", vmin=-vmax, vmax=vmax,
+                xticklabels=keys, yticklabels=keys, annot=False, cbar=False)
+    ax.set_xticklabels(ax.get_xticklabels(), rotation=30, ha="right", fontsize=7)
+    ax.set_yticklabels(ax.get_yticklabels(), rotation=0, fontsize=7)
+    cb = fig.colorbar(ax.collections[0], cax=ax.inset_axes([1.08, 0.1, 0.06, 0.8]),
+                      ticks=[-vmax, 0, vmax])
+    cb.ax.tick_params(labelsize=7)
 
-    fig.tight_layout()
-    out_path = OUT_DIR / f"twotask_w_gram_matrix_{_twotask_seed_tag()}.png"
-    _save_fig(fig, out_path)
+    rows = "; ".join(f"{key} " + ", ".join(f"{value:.2f}" for value in gram[row, :row + 1])
+                     for row, key in enumerate(keys))
+    _save_fig(fig, OUT_DIR / f"twotask_w_gram_matrix_{_twotask_seed_tag()}.png",
+              extra=f"  (rows up to the diagonal: {rows})")
 
 
 def plot_two_task_w_hurt():
@@ -18436,8 +18690,10 @@ def plot_two_task_w_hurt():
     ax.plot(x, acc.T, "-", color=c_vals[0], linewidth=0.7, alpha=0.3, zorder=2)
     ax.plot(x, mean, "-o", color=c_vals[0], markersize=4, zorder=3)
     ax.set_xticks(x, [f"{s:g}" for s in sparsity])
-    ax.set_xlabel("Sparsity of W (%)")
-    ax.set_ylabel("Accuracy (%)")
+    # 7 pt as in twotask_outputsubspace_cancel: at the default 9 pt the y title is
+    # longer than the half-height panel.
+    ax.set_xlabel("Sparsity of W (%)", fontsize=7)
+    ax.set_ylabel("Accuracy (%)", fontsize=7)
     ax.set_yticks([0, 50, 100])
 
     sd = acc.std(axis=0, ddof=1) if len(acc) > 1 else np.zeros_like(mean)
@@ -18971,6 +19227,8 @@ FIGURES_BY_MODE = {
         "twotask_interp_alpha_fixed_points_2d_strong_activity_penalty":
             plot_two_task_interp_alpha_fixed_points_2d_strong_activity_penalty,
         "twotask_ring_cosine_settings": plot_two_task_ring_cosine_settings,
+        "twotask_variance_partition_settings": plot_two_task_variance_partition_settings,
+        "twotask_variance_partition_periods": plot_two_task_variance_partition_periods,
         "twotask_fixed_point_stability": plot_two_task_fixed_point_stability,
         "twotask_fixed_point_classification": plot_two_task_fixed_point_classification,
         "twotask_w_gram_matrix": plot_two_task_w_gram_matrix,
@@ -19169,7 +19427,9 @@ def main():
                      "twotask_w_hurt: every cached run of its setting; "
                      "strong-activity-penalty figure: "
                      f"{TWOTASK_STRONG_PENALTY_ANAME}; twotask_ring_cosine_settings: "
-                     f"every run of both settings and {TWOTASK_DRISCOLL_ANAME})"),
+                     f"every run of both settings and {TWOTASK_DRISCOLL_ANAME}; "
+                     "twotask_variance_partition_settings and "
+                     "twotask_variance_partition_periods: the same networks)"),
         "pretraining": (
             f"(aggregated across seeds; groups={PRETRAINING_GROUPS}; {PRETRAINING_BOUND}, "
             f"lambda={PRETRAINING_LAMBDA} (m_time_scale "

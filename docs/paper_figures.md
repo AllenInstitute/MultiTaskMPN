@@ -541,6 +541,22 @@ figure holds on either.
 - **Training.** Seed 21 ends training at an accuracy of 0.976 (test MSE
   0.0013); the other nine reach 1.0 (test MSE 0.0001 to 0.0007).
 
+## Gram matrix of the input projection (`twotask_w_gram_matrix`)
+
+`twotask_w_gram_matrix_seed<S>` shows W_in^T W_in of the input projection
+(`W_initial_linear`), not of the plastic weights W: for each pair of the
+seven input channels (fixation, the sin and cos of the two stimulus
+modalities, the two rule inputs) the inner product of the vectors the
+projection gives them. The diagonal is the squared norm of a channel's
+vector, an off-diagonal cell the overlap of two channels. It is read from the
+`w_gram_matrix` pickle of `two_task_analysis.py`, at the final training
+stage. The matrix is symmetric, so the figure draws its lower triangle with
+the diagonal. The cells have the size of those of `twotask_d_combine`
+(0.2 in) and carry no numbers; the save message lists the rows up to the
+diagonal. The color map is coolwarm on a range symmetric about 0, whose
+light-grey zero is distinct from the blank upper triangle, and the colorbar
+has three ticks and no label (the values are inner products).
+
 ## Pruning the plastic weights of the two-task networks (`twotask_w_hurt`)
 
 Test accuracy while the smallest entries of the plastic-layer weights W are
@@ -551,7 +567,9 @@ of the standard setting (thick line) and each network (thin lines), each
 tested on its own trials. Its panel, like the two of
 `twotask_outputsubspace_cancel`, is as wide as one panel of
 `twotask_ring_cosine_settings` and of `twotask_interp_alpha_fixed_points_2d`,
-and half as tall.
+and half as tall. Its axis titles are 7 pt, as those of
+`twotask_outputsubspace_cancel`: at the default 9 pt the y title is longer
+than the half-height panel.
 
 | Entries of W set to zero (%) | 0 to 90 | 95 | 98 | 99 | 99.9 |
 |---|---|---|---|---|---|
@@ -723,6 +741,163 @@ criterion in this pass (the save message counts them); the dense solve of the
 same twenty networks, converged at 64 of 64 points per task, gives the same
 Response cosine, 0. The ranges and the values per network are in
 [the record of the ten networks](two_task_rnn.md#the-cohort-of-ten-solved-from-settled-states).
+
+## Variance of the trial states by stimulus, rule and time (`twotask_variance_partition_settings`, `twotask_variance_partition_periods`)
+
+`twotask_variance_partition_settings` (mode `two_task`) asks of the states a
+trial visits what `twotask_ring_cosine_settings` asks of the fixed points: is
+the stimulus held the same way under MemoryPro and MemoryAnti? It splits the
+states of one trial per stimulus and rule, X(stimulus, rule, time), into the
+part that depends on the stimulus alone, on the rule alone, on time alone, and
+their interactions (`core/trial_variance_partition.py`; the split dPCA starts
+from, Kobak et al. 2016). The seven parts are orthogonal, so their shares of
+the variance add up to 100%. The figure groups a factor with its interaction
+with time: Stimulus (a stimulus code the two rules share), Rule, Stimulus ×
+rule (the part of the stimulus code that differs between the rules) and Time.
+One panel for the hidden activity and one for W⊙M (all 40000 synapses); a
+point is one network, the black dash the median of the ten networks of a
+series. The hollow rings are the networks before their first update (the
+first stage snapshot), on the same test trials. The two settings start from
+the same ten initial networks (same seeds, identical weights), so there is one
+untrained series: those networks on the test trials of the standard runs.
+The published RNN of Driscoll et al. 2024 is one network (a diamond, no dash)
+and has no modulation, so it is in the hidden panel only, as in
+`twotask_ring_cosine_settings`; its states are those of the RNN study's test
+trials (the trials of the standard run of seed 593, every step repeated for
+its 20 ms step; `two_task_rnn/rnn_variance_partition.py`).
+Every time step of the trial counts, so a share depends on how long the
+periods of the network's test trials are (54 to 95 steps in all; the timing
+is drawn per network). The W⊙M Stimulus × rule share of the second setting
+stays within 19 to 22% over that range of trial lengths.
+
+| Share of the variance (%), median (range) | Stimulus | Rule | Stimulus × rule | Time |
+|---|---|---|---|---|
+| Hidden, before training | 39 (36 to 43) | 45 (38 to 49) | 6 (5 to 6) | 10 (9 to 15) |
+| Hidden, standard | 84 (81 to 87) | 2 (0 to 6) | 7 (6 to 9) | 6 (5 to 8) |
+| Hidden, second setting | 72 (62 to 79) | 8 (5 to 12) | 14 (9 to 19) | 7 (5 to 10) |
+| Hidden, published RNN (one network) | 24 | 5 | 48 | 23 |
+| W⊙M, before training | 34 (30 to 38) | 41 (37 to 46) | 15 (14 to 17) | 10 (8 to 12) |
+| W⊙M, standard | 26 (22 to 31) | 10 (8 to 11) | 62 (57 to 65) | 3 (2 to 6) |
+| W⊙M, second setting | 53 (43 to 54) | 18 (16 to 27) | 20 (19 to 22) | 10 (7 to 13) |
+
+Before training Rule is the largest group (medians 45% in the activity, 41%
+in the synapses): the rule cue shifts the states as a whole. Both settings
+remove most of that offset. An untrained network already has a Stimulus ×
+rule share in W⊙M, 15%, as a Hebbian update would give it: the update is the
+product of the activity, which the stimulus drives, and the input, which
+holds the rule cue. Standard training raises the share to 62%; under the
+second setting it ends at 20%, near where it started. On
+the test trials of the second setting's runs (other trial timings) the same
+untrained networks give a W⊙M Stimulus × rule share of 11% (2 to 14%) and a
+hidden Rule share of 50% (44 to 56%).
+
+In the standard networks the hidden activity holds the stimulus in a form the
+two rules share, and the modulated synapses hold most of it in a form that
+depends on the rule. Under the second setting the synapses hold most of it in
+the shared form. The ranges of the two settings do not overlap in the W⊙M
+Stimulus and Stimulus × rule shares; in the hidden activity they are close
+(Stimulus 80.8 against 78.8, Stimulus × rule 9.2 against 9.4). This agrees
+with the fixed-point cosines above (W⊙M: negative in the standard networks,
+positive under the second setting).
+
+A rule-dependent share says that the two rules' stimulus codes differ, not
+how: an inverted code and a code on other synapses both count as Stimulus ×
+rule. The cosines of `twotask_ring_cosine_settings` give the direction.
+
+**`twotask_variance_partition_periods`** says when the stimulus is held in a
+rule-dependent form. The same split is made within each trial period, on the
+steps of the period alone (the mean is removed within the period, and the
+four groups add up to 100% of that period's variance), and the figure gives
+the Stimulus × rule share of the Stimulus, Memory and Response periods; the
+Context period has no stimulus yet. Panels, series and marks are those of the
+figure above. The periods are read from the test inputs (stimulus channels
+on; fixation input dropped). The modulation of a period is read one step
+after its inputs, because a recorded M is the state before its step's update
+([SCHEME.md](../SCHEME.md)); the hidden activity is read at them.
+
+| Stimulus × rule share of the period's variance (%), median (range) | Stimulus | Memory | Response |
+|---|---|---|---|
+| Hidden, before training | 6 (6 to 7) | 9 (7 to 10) | 5 (4 to 7) |
+| Hidden, standard | 1 (0 to 2) | 1 (0 to 3) | 64 (58 to 72) |
+| Hidden, second setting | 4 (1 to 7) | 23 (13 to 41) | 58 (54 to 62) |
+| Hidden, published RNN (one network) | 41 | 86 | 70 |
+| W⊙M, before training | 16 (15 to 18) | 17 (17 to 19) | 15 (13 to 16) |
+| W⊙M, standard | 61 (52 to 65) | 64 (61 to 68) | 67 (63 to 69) |
+| W⊙M, second setting | 20 (17 to 22) | 22 (20 to 24) | 25 (23 to 27) |
+
+In the standard networks the hidden activity holds no rule-dependent
+stimulus code until the Response period (1% in the Stimulus and Memory
+periods, 64% in the Response period), while the modulated synapses hold one
+from the Stimulus period on (61 to 67%). Under the second setting the Response
+activity depends on the rule about as much (58%), but the synapses stay near
+their untrained share throughout (20 to 25% against 15 to 17%). The two
+settings so differ in where the stimulus and the rule are combined before
+the response, not in the response itself.
+
+The published RNN holds the stimulus in a rule-dependent form in its activity
+from the Stimulus period on (41%, 86% and 70% of the three periods' variance,
+48% of the whole trial's), as the modulated synapses of the standard MPN do
+and its hidden activity does not before the Response period. This is the
+picture of its fixed points on the states of the trial: two rings of equal
+size at its Memory cosine of −0.77 would put (1 + 0.77) / 2 = 88% of the
+stimulus variance in the interaction, and its Memory states have 86 of 99
+points there. It is not a property of recurrent networks. The same script on
+RNNs trained here ([two_task_rnn.md](two_task_rnn.md)) gives, for the two
+with the settings of `two_task.py` (tanh, weight L2 1e-3: `rnnreg1e3` of seed
+7, `rnnbase` of seed 8), 3% and 6% of the whole trial and 2 to 9% of every
+period, the Response period included; for the two with softplus units, an
+activity penalty of 0.1 and weight L2 1e-6 (`rnnsp01fixlrdiag`, seeds 7 and
+8), 37% and 36% of the whole trial and 30 to 31%, 59% and 76% of the three
+periods.
+The share so follows how the RNN was trained, and the published network
+differs from the MPNs in more than that (256 softplus units, 20 ms steps, a
+state with its own time constant, any stimulus angle in training), so
+neither its Stimulus × rule share nor its other groups (Time 23%) are an
+effect of recurrence alone.
+
+Three limits. A share is of its own period's variance, so shares of different
+periods are not amounts that can be compared or added: the save message
+gives, in brackets, how much of the whole trial's variance each period holds.
+The Response period holds 9% (standard) and 14% (second setting) of the
+hidden variance, and the Memory period of the second setting 10%; the three
+periods of the RNN hold 48%, 21% and 14%. That
+Memory share is the least certain value of the table: its range over the ten
+networks is 13 to 41%, and in the same period the Rule group holds 33% (22 to
+48%; `period_shares_pct` of the pickles), so the hidden Memory activity of
+the second setting differs between the rules mostly as an offset. And, as
+for the whole trial, a rule-dependent share does not say how the two rules'
+codes differ.
+
+The dPCA pickle of the same trials (`dpca_*.pkl`, key `exp_var_pct`) is not
+this split: it holds the variance the fitted dPCA components capture, which
+adds up to 72 to 91% over the seven marginalizations. Its Rule and Time
+values equal the ones above within 1.2 points; its values of the four parts
+that carry the stimulus (`s`, `st`, `sr`, `srt`) are lower by up to 12 points
+each. The two agree on which setting has the larger median share in every
+group.
+
+`two_task_analysis.py` writes the split of a run as
+`twotasks/{aname}/variance_partition_{aname}.pkl` (`shares_pct` of the trained
+network over the whole trial; `period_shares_pct` and `period_variance_pct`
+per period, with the steps of the periods in `period_windows`; the same with
+the prefix `untrained_` for its first snapshot). The twenty networks were
+analyzed before it did, so their files were written on 2026-12-22 by
+
+```bash
+python core/trial_variance_partition.py --aname <run> [<run> ...]
+```
+
+which records the final network and the untrained snapshot on the run's test
+trials (the states the analysis uses; under a minute per network on a CPU)
+and writes that file only. The RNN's file,
+`twotasks_rnn/variance_partition_{name}.pkl`, has the same keys with the
+hidden activity alone and no untrained network; without it the two figures
+leave the RNN out and say so:
+
+```bash
+python two_task_rnn/rnn_variance_partition.py            # the published network
+python two_task_rnn/rnn_variance_partition.py <name> ... # other RNNs of twotasks_rnn/
+```
 
 ## Fixed points of the published two-task RNN
 

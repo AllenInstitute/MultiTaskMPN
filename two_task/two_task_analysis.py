@@ -6,7 +6,8 @@ Post-training analysis of a two-task MPN.
 Reloads the trained network and its training-stage snapshots saved by
 two_task.py and runs the retained analyses migrated from the monolithic
 notebook `two_task_analysis.ipynb`: cross-task / cross-period PCA, attractor
-and cosine-similarity-over-learning summaries, dPCA, fixon/task cancellation,
+and cosine-similarity-over-learning summaries, the variance partition of the
+trial states (core/trial_variance_partition.py), dPCA, fixon/task cancellation,
 weight-structure heatmaps, magnitude pruning, and gradient fixed-point
 analyses. Notebook-only calculations with no saved or downstream output are
 intentionally omitted. The notebook is no longer in the tree: the "cell N"
@@ -78,6 +79,7 @@ import helper
 import mpn
 import evaluation_trials
 import stage_snapshots
+import trial_variance_partition
 from grad_fixed_points import (solve_period_modulation_fixed_points,
                                resolve_settle_ms,
                                 derive_fixed_point_views, _PERIOD_TITLE,
@@ -1255,6 +1257,25 @@ def main(aname, fp_n_seeds=5, fp_steps=500_000, interp_n_alpha=10,
     time_stamps_longstimulus = time_stamp_extract(test_input_longstimulus, time_stamps_longstimulus)
     time_stamps_longfixation = time_stamp_extract(test_input_longfixation, time_stamps_longfixation)
     print(f"time_stamps_usual: {time_stamps_usual}")
+
+    # ═════════════════════════════════════════════════════════════════════════
+    # Share of the variance of the trial states (hidden, W⊙M) in the stimulus,
+    # the rule, time and their interactions: the split dPCA starts from, exact
+    # and adding up to 100%. The dPCA cell below reports what its fitted
+    # components capture, which lacks part of the interactions with time. The
+    # untrained network (the first snapshot, when it precedes the first update)
+    # is split on the same trials, and both also within each trial period.
+    # ═════════════════════════════════════════════════════════════════════════
+    hidden_key, modulation_key = f"hidden{layer_index}", f"M{layer_index}"
+    untrained_state = trial_variance_partition.untrained_state_dict(stages)
+    trial_variance_partition.save_two_task_partition(
+        save_dir, aname,
+        (db[hidden_key], db[modulation_key],
+         getattr(net, f"mp_layer{layer_index}").W.detach().cpu().numpy()),
+        None if untrained_state is None else (
+            db_first[hidden_key], db_first[modulation_key],
+            untrained_state[f"mp_layer{layer_index}.W"].numpy()),
+        test_sets["normal"], slice(2 - shift_index, 6 - shift_index))
 
     # ═════════════════════════════════════════════════════════════════════════
     # Cell 36 + 37 + 38 + 39: dPCA (optional dependency)
