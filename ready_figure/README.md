@@ -11,6 +11,7 @@ are tracked by git (the folder was called `uploaded/` until 2026-12-21).
 | `fig2.png` | [Figure 2](#figure-2-fig2png): the single-task MPN on MemoryPro | 2026-12-21 | 2026-12-21 |
 | `fig3.png` | [Figure 3](#figure-3-fig3png): the MPN trained on MemoryPro and MemoryAnti | 2026-12-21 | 2026-12-21 |
 | `fig4.png` | [Figure 4](#figure-4-fig4png): the MPN trained on 15 tasks | 2026-12-21 | 2026-12-21 |
+| `fig6.png` | [Figure 6](#figure-6-fig6png): transfer from two pretrained tasks to MemoryAnti | 2026-12-21 | 2026-12-21 |
 
 **Reading the tables**
 
@@ -194,3 +195,57 @@ matches its render of 2026-12-21.
 
 More on the panels: [docs/multitask_analysis.md](../docs/multitask_analysis.md)
 (a–c) and [docs/state_space.md](../docs/state_space.md) (d–f).
+
+## Figure 6 (`fig6.png`)
+
+Every function takes `--pretraining-groups motifs`; without it
+`paper_plot.py` adds the two single-task controls (`all`, the default).
+
+| Panel | Function (`--only` key) | Output | Data in `pretraining_analysis/` |
+|---|---|---|---|
+| a | drawn by hand | | |
+| b | `plot_learning_trajectory_linear` (`learning_trajectory_linear`) | `pretraining_learning_trajectory_linear.png` | `<ruleset>_dmpn_seed<S>_<feature>_result.pkl` (its `learning`) |
+| c | `plot_rule_vectors` (`rule_vectors`) | `pretraining_rule_vectors.png` | `fdgo_delaygo_fdanti_delaygo_fdanti_fdgo_dmpn_<feature>_rule_vectors.pkl` |
+| d | `plot_aggregate_cve_stimulus` (`aggregate_cve_stimulus`) | `pretraining_aggregate_cve_stimulus.png` | `<ruleset>_dmpn_<feature>_aggregate.pkl` |
+
+- **Data written by** `pretrain/pretraining_analysis.py --feature L21e3`, from
+  networks trained by `pretrain/pretraining.py`.
+- **Networks**: 15 for each condition, `<feature>` =
+  `+hidden200+L21e3+batch128+angle` (λ = 0.99, M in [-1, 1], L2 = 1e-3), the
+  cohort `paper_plot.py` draws by default. *Relevant motif* is pretrained on
+  DelayAnti and MemoryPro (`fdanti_delaygo`), *irrelevant motif* on DelayPro
+  and MemoryPro (`fdgo_delaygo`); both then learn MemoryAnti.
+- **Lines and bars.** Thin lines are networks and thick lines their mean. The
+  error bars of (c) are the SD over networks.
+- **By hand**: (a); the legend of (b), which also serves (c) and (d); the
+  y label of (c) ("Cosine similarity" in the code); the title and the axis
+  labels of (d).
+
+**What the panels show**
+
+- (a) In step 2 only the weights from the MemoryAnti rule input are trained.
+  All other weights, the biases and the learning rate η of the modulation are
+  frozen, while the modulation M keeps changing within each trial. In step 1
+  the MemoryAnti rule input is drawn as trained like the others, but it is
+  always 0 there, so only the L2 penalty acts on its weights.
+- (b) Mean accuracy on MemoryAnti after 200, 1000 and 20000 iterations of
+  step 2: 98, 100 and 100 % (relevant), 37, 75 and 87 % (irrelevant). The axis
+  ends at a quarter of training: the irrelevant mean still rises, to 93 % at
+  80000.
+- (c) Cosine between the weights of the MemoryAnti rule input and those of a
+  pretrained rule input: +0.32 ± 0.07 with DelayAnti, -0.13 ± 0.07 with
+  DelayPro, and -0.11 ± 0.06 and -0.12 ± 0.08 with MemoryPro in the relevant
+  and the irrelevant networks.
+- (d) Share of the variance of the MemoryAnti stimulus period in the first PCs
+  of the stimulus period of DelayAnti (relevant) or DelayPro (irrelevant),
+  recorded at the end of step 1. Two PCs hold 0.84 against 0.57 in hidden
+  activity and 0.45 against 0.03 in W ⊙ M. Black is MemoryAnti in its own PCs,
+  in the relevant networks (0.97 and 0.85).
+
+**Same networks and same data as `paper_plot.py` draws now**; (b), (c) and (d)
+match their renders of 2026-12-21.
+
+- **The black curve of (d) has no key** in the figure; the code's legend calls
+  it "Self".
+
+More on the experiment: [docs/pretraining.md](../docs/pretraining.md).
