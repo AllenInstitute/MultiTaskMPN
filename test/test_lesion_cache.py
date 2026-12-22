@@ -58,14 +58,15 @@ class LesionCacheTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            path = root / f"lesion_prune_results_{paper_plot.LESION_ANAME}.pkl"
+            path = root / "run" / "lesion_prune_results_run.pkl"
+            path.parent.mkdir()
             payload = pickle.dumps({"variance_method": VARIANCE_METHOD, "leison_unnorm": {
                 "all_comb_names_leison": ["post_noleison", "post_c1"],
                 "lesion_units": {"post_noleison": 0, "post_c1": 3}},
                 "mod_leison": {"example": {"all_comb_names_mod": ["mod_noleison"]}}})
             path.write_bytes(payload)
-            with patch.object(paper_plot, "LESION_DIR", root):
-                loaded = paper_plot._load_lesion_results()
+            with patch.object(paper_plot, "LESION_PERF_ROOT", root):
+                loaded = paper_plot._load_lesion_results("run")
             self.assertEqual(loaded["lesion_unnorm"]["all_comb_names_lesion"],
                              ["post_nolesion", "post_c1"])
             self.assertEqual(loaded["lesion_unnorm"]["lesion_units"]["post_c1"], 3)

@@ -19,7 +19,7 @@ def scatter_run(root, highlight=None):
     """Point the OM-vs-lesion scatter at the fixture's run directory, with the
     example-block highlight given (none by default: no cluster cache here)."""
     return patch.multiple(paper_plot,
-                          _om_scatter_run=MagicMock(return_value=(root, paper_plot.LESION_ANAME)),
+                          _om_example_run=MagicMock(return_value=(root, paper_plot.LESION_ANAME)),
                           _om_scatter_highlight=MagicMock(return_value=highlight))
 
 
@@ -32,7 +32,7 @@ class OmLesionScatterTests(unittest.TestCase):
 
     def test_scatter_reads_the_clustering_example_run_not_the_lesion_example(self):
         """The deliberate exception: ANAME (the OM example panels' run), not the
-        LESION_ANAME every other lesion figure reads; the saved message says so."""
+        LESION_ANAME most lesion figures read; the saved message says so."""
         cache = self.cache(False)
         cache["aname"] = "clustering_run"
         with tempfile.TemporaryDirectory() as directory:
@@ -47,7 +47,7 @@ class OmLesionScatterTests(unittest.TestCase):
                     patch.object(paper_plot, "_om_example_selection", return_value=None), \
                     patch.object(paper_plot, "_ensure_out_dir"), \
                     patch.object(paper_plot, "_save_fig") as save:
-                self.assertEqual(paper_plot._om_scatter_run(), (run_dir, "clustering_run"))
+                self.assertEqual(paper_plot._om_example_run(), (run_dir, "clustering_run"))
                 paper_plot.plot_om_vs_lesion()
         save.assert_called_once()
         self.addCleanup(paper_plot.plt.close, save.call_args.args[0])

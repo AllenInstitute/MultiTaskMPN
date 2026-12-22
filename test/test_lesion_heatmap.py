@@ -17,7 +17,7 @@ class LesionHeatmapTests(unittest.TestCase):
         return {
             "variance_method": paper_plot.VARIANCE_METHOD,
             "schema_version": 1,
-            "aname": paper_plot.LESION_ANAME,
+            "aname": paper_plot.ANAME,
             "entries": {
                 "lesion_unnorm": {
                     "definition": "random_minus_lesion",
@@ -49,6 +49,21 @@ class LesionHeatmapTests(unittest.TestCase):
             },
         }
 
+    def test_heatmap_reads_the_run_of_the_om_example_panels(self):
+        """Not LESION_ANAME: cluster numbers are per run, and the composed
+        Figure 5 names one synapse cluster in both."""
+        with patch.object(paper_plot, "_ensure_out_dir"), \
+                patch.object(paper_plot, "ANAME", "clustering_run"), \
+                patch.object(paper_plot, "LESION_ANAME", "lesion_run"), \
+                patch.object(paper_plot, "_load_pkl_or_skip", return_value=None) as load, \
+                patch.object(paper_plot, "_load_lesion_results", return_value=None) as sizes, \
+                patch("builtins.print"):
+            paper_plot.plot_lesion_heatmap()
+            paper_plot.plot_lesion_cluster_sizes()
+        self.assertEqual(load.call_args.args[0], paper_plot.LESION_NORM_ROOT / "clustering_run"
+                         / "normalized_lesion_effects_clustering_run.pkl")
+        sizes.assert_called_once_with("clustering_run")
+
     def test_hidden_is_top_and_both_panels_share_task_order_and_color_limits(self):
         with patch.object(paper_plot, "_ensure_out_dir"), \
                 patch.object(paper_plot, "_load_pkl_or_skip", return_value=self.cache()), \
@@ -59,7 +74,7 @@ class LesionHeatmapTests(unittest.TestCase):
         figure, output_path = save.call_args.args[:2]
         self.addCleanup(paper_plot.plt.close, figure)
         self.assertEqual(output_path.name, "multitask_lesion_heatmap_unnorm_"
-                                           f"{paper_plot._seed_tag(paper_plot.LESION_ANAME)}.png")
+                                           f"{paper_plot._seed_tag(paper_plot.ANAME)}.png")
         self.assertEqual(paper_plot.LESION_HEATMAP_MODE, "freeze_M")
         self.assertIn("freeze_M", save.call_args.kwargs["extra"])
         self.assertEqual(len(figure.axes), 2)

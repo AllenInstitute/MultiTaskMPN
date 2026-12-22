@@ -11,6 +11,7 @@ are tracked by git (the folder was called `uploaded/` until 2026-12-21).
 | `fig2.png` | [Figure 2](#figure-2-fig2png): the single-task MPN on MemoryPro | 2026-12-21 | 2026-12-21 |
 | `fig3.png` | [Figure 3](#figure-3-fig3png): the MPN trained on MemoryPro and MemoryAnti | 2026-12-21 | 2026-12-21 |
 | `fig4.png` | [Figure 4](#figure-4-fig4png): the MPN trained on 15 tasks | 2026-12-21 | 2026-12-21 |
+| `fig5.png` | [Figure 5](#figure-5-fig5png): lesions of neuron and synapse clusters, and which neurons a synapse cluster connects | 2026-12-21 | 2026-12-21 |
 | `fig6.png` | [Figure 6](#figure-6-fig6png): transfer from two pretrained tasks to MemoryAnti | 2026-12-21 | 2026-12-21 |
 
 **Reading the tables**
@@ -195,6 +196,92 @@ matches its render of 2026-12-21.
 
 More on the panels: [docs/multitask_analysis.md](../docs/multitask_analysis.md)
 (a–c) and [docs/state_space.md](../docs/state_space.md) (d–f).
+
+## Figure 5 (`fig5.png`)
+
+| Panel | Function (`--only` key) | Output | Data | Written by |
+|---|---|---|---|---|
+| a, lower plot | `plot_synapse_lesion_schematic` in [`figures/cartoon.py`](../figures/cartoon.py) | `cartoon_plot/cartoon_synapse_lesion_schematic.png` | none (invented trace) | |
+| b | `plot_lesion_heatmap` (`lesion_heatmap`) | `multitask_lesion_heatmap_unnorm_seed<S>.png`, `multitask_lesion_heatmap_unnorm_colorbar_seed<S>.png` | `multiple_tasks_norm/<run>/normalized_lesion_effects_<run>.pkl` | `multiple_task/lesion_plot.py`, from the lesions of `multiple_task/lesion.py` |
+| c | `plot_causal_vs_activity` (`causal_vs_activity_tasks`) | `multitask_causal_vs_activity_tasks_hidden_seed<S>.png` | `causal_vs_activity_tasksim_hidden_<run>.pkl` in the same folder | `multiple_task/lesion_plot.py` |
+| d | `plot_causal_vs_activity_seeds` (`causal_vs_activity_seeds`) | `multitask_causal_vs_activity_seeds.png`, `multitask_causal_vs_activity_seeds_legend.png` | the same file of every run, and its `_input_` and `_modulation_` counterparts | the same script |
+| f | `plot_overmembership_examples` (`overmembership_examples`) | `multitask_overmembership_examples_circles_1_seed<S>.png`; the key from `multitask_overmembership_examples_circles_legend_om.png` and `..._legend_symbols.png` | `multiple_tasks_analysis/<run>/cluster_info_mod_<run>.pkl` (`global_assignment_fixed_k20` of the variance-weighted clustering) | `multiple_task/multiple_task_analysis.py` |
+| g | `plot_overmembership_var_weighted` (`overmembership_var_weighted`) | `multitask_overmembership_var_weighted.png` | `multiple_tasks_analysis/<run>/modulation_all_var_weighted_prepost_belonging_<run>_unnormalized.pkl` | the same script |
+| h | `plot_om_vs_lesion` (`om_vs_lesion`) | `multitask_om_vs_lesion_scatter_seed<S>.png`, left panel | `multiple_tasks_norm/<run>/om_vs_lesion_diff_var-weighted-unnormalized_combined_unnorm_<run>.pkl` | `multiple_task/lesion_plot.py` |
+
+- **Networks of the figure**, all of the L2 = 1e-4 cohort
+  (`everything_seed<S>_L21e4+hidden300+batch128+angle`):
+
+  | Panel | Seed | Chosen by |
+  |---|---|---|
+  | b, f, h | 427 | `ANAME`, through `_om_example_run` |
+  | c | 921 | `LESION_ANAME`, the lesion example |
+  | d, g | 25 networks | the whole cohort |
+
+- **Cluster numbers are per network** and, within a network, separate for
+  hidden neurons and for synapses: C13 of the upper and of the lower heatmap of
+  (b) are unrelated. The red box of (b), the map (f) and the dark red point of
+  (h) are one synapse cluster, because the three panels show one network.
+- **By hand**: the network drawings of (a); (e); the red box, the titles and
+  the two captions at the color bar of (b); the texts of the keys of (d) and
+  (f); titles and most axis labels.
+
+**What the panels show**
+
+- (a) A hidden cluster lesion sets all connections of the cluster's neurons to
+  zero. A modulation (synapse) cluster lesion keeps the weights W of the
+  cluster's synapses and holds their modulation at its initial value,
+  M(t) ← M(0) = 0 (`freeze_M`). The curve of the lower plot is the effective
+  weight W + W ⊙ M, which starts at W, although its axis says "Mod. Syn.".
+- (b) Accuracy after lesions of random units of the same number minus accuracy
+  after the cluster lesion, in percentage points; "chance" at the color bar is
+  this random lesion, not chance accuracy. U is the class of unresponsive
+  units. The median hidden cluster hurts over 10 points more than its random
+  lesion in 3 of the 15 tasks, the median synapse cluster in 11. C13 hurts most
+  in MemoryAnti (28), ReactCategoryAnti (23), MemoryPro (21) and
+  ReactCategoryPro (18).
+- (c) Each point is a pair of the 15 tasks: correlation of their hidden tuning
+  profiles against correlation of their lesion effects over all input and
+  hidden clusters (Spearman ρ = 0.56, task-label permutation p < 0.001). The
+  network of (b) gives ρ = 0.48, also p < 0.001.
+- (d) The ρ of (c) in every network. Hidden: median 0.58, significant in 24 of
+  25. Input: median −0.03, in none. Modulation: median 0.17, in 2. Hidden
+  against input: paired Wilcoxon p = 6e-08.
+- (e) The two ways in which a pair of synapses can be related, counted in (g):
+  they share a neuron (above), or their neurons are in the same neuron cluster
+  (below).
+- (f) Blocks (input cluster × hidden cluster) of synapse cluster C13: the ring
+  is the expected number of synapses, drawn at one size, and the area of the
+  disc is observed / expected, so over-membership OM = observed / expected − 1.
+  Drawn are the input and hidden clusters of its three most enriched and three
+  most depleted blocks expecting at least 5 synapses, and of its three most
+  enriched blocks expecting 1 to 5 (dashed ring). 30 of these 36 blocks are
+  drawn, with 20 % of the synapses of C13; the six empty places expect fewer
+  than 1. The framed block (input C14 × hidden C11) has OM = 4.90.
+- (g) Pairs of synapses that are in the same synapse cluster, counted by what
+  else they share: observed / expected − 1, where the expected count comes from
+  10,000 shuffles of the synapse cluster labels. Bars are the mean and the SEM
+  over networks, each network with its own best number of clusters (k = 20 in
+  the other panels). Same input neuron (Pre) 0.12, same hidden neuron (Post)
+  0.12; neurons in the same input cluster 0.23, hidden cluster 0.25, both 0.54,
+  neither −0.22. Each of these six has the same sign in all 25 networks. A pair
+  counted in "Both cluster" also counts in "Pre cluster" and "Post cluster".
+  Two different synapses cannot share both neurons (N/A).
+- (h) Each point is a synapse cluster and a block expecting at least 3 of its
+  synapses: OM against the distance between two lesion effects, that of the
+  synapse cluster and that of the block's input and hidden cluster lesioned
+  together (mean absolute difference over tasks; 1336 points, 18 clusters;
+  Spearman ρ = −0.38, one-sided permutation p = 0.008). The black line is the
+  binned median, the dark red point the framed block of (f). ρ is negative in
+  all 25 networks and significant in 15.
+
+**Same networks and same data as `paper_plot.py` draws now**; every panel
+matches its render of 2026-12-21, (b) in every cell.
+
+- **The lesion figures use two networks on purpose.** Until 2026-12-21 (b)
+  also came from seed 921, where C13 is another synapse cluster than in (f).
+
+More on the panels: [docs/multitask_analysis.md](../docs/multitask_analysis.md#figures).
 
 ## Figure 6 (`fig6.png`)
 

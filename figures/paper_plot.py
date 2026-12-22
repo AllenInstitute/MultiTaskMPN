@@ -270,9 +270,11 @@ LESION_NORM_ROOT = norm_root(LESION_CONTROL_POOL)
 # followed the stimulus modality the evaluation trials drew for each task
 # (one draw per task and pipeline process), which is why seed 749, the
 # example until 2026-11-14, separated the two tasks.
-# EXCEPTION: the OM-vs-lesion scatter is a lesion figure drawn from the
-# clustering example (seed 427), not the lesion example (seed 921), so that it
-# shares a network with the OM example panels; see _om_scatter_run.
+# EXCEPTION: the lesion heatmap, its cluster sizes and the OM-vs-lesion
+# scatter are lesion figures drawn from the clustering example (seed 427), not
+# the lesion example (seed 921), so that they share a network with the OM
+# example panels: cluster numbers are per run, and "C13" must name one synapse
+# cluster in all of them; see _om_example_run.
 MULTITASK_DESIGNATED_SEEDS = {
     "1e4": {"multiple_tasks": 427, "lesion": 921},
     "1e3": {"multiple_tasks": None, "lesion": None},
@@ -388,7 +390,7 @@ def _set_multitask_l2(l2):
     the `multiple_tasks` and `lesion` figures can never describe different
     experiment sets (their example seeds may differ, their cohort cannot).
     """
-    global MULTITASK_L2, ANAME, DATA_DIR, LESION_ANAME, LESION_DIR, LESION_NORM_DIR
+    global MULTITASK_L2, ANAME, DATA_DIR, LESION_ANAME, LESION_NORM_DIR
     clustering = _resolve_multitask_run(l2, "multiple_tasks")
     lesion = _resolve_multitask_run(l2, "lesion")
     _check_same_cohort(l2, multiple_tasks=clustering, lesion=lesion)
@@ -396,16 +398,15 @@ def _set_multitask_l2(l2):
     ANAME = clustering
     LESION_ANAME = lesion
     DATA_DIR = MULTITASK_ANALYSIS_ROOT / ANAME
-    LESION_DIR = LESION_PERF_ROOT / LESION_ANAME
     LESION_NORM_DIR = LESION_NORM_ROOT / LESION_ANAME
 
 
 # Clustering run (`multiple_tasks` figures) and its analysis directory, and the
-# lesion run shared by every single-run figure of the `lesion` mode with its
-# multiple_tasks_perf directory and its directory under LESION_NORM_ROOT (the
-# lesion control pool's cache root, _set_lesion_control_pool). All five are
-# assigned by _set_multitask_l2 from the cohort above.
-ANAME = DATA_DIR = LESION_ANAME = LESION_DIR = LESION_NORM_DIR = None
+# lesion run of the single-run figures of the `lesion` mode (except those of
+# _om_example_run) with its directory under LESION_NORM_ROOT (the lesion
+# control pool's cache root, _set_lesion_control_pool). All four are assigned
+# by _set_multitask_l2 from the cohort above.
+ANAME = DATA_DIR = LESION_ANAME = LESION_NORM_DIR = None
 _set_multitask_l2(MULTITASK_L2)
 # State-space example figures automatically select one run from the tanh,
 # projection-300, hidden-300, L2=1e-4 cohort. The selected run has the highest
@@ -5564,7 +5565,7 @@ def plot_overmembership_examples():
     saved message lists each axis in its drawn order. An example without a
     well-supported block (possible only for a forced cluster) is skipped.
     The examples come from ANAME, and so does the OM-vs-lesion scatter
-    (_om_scatter_run), unlike the other lesion figures, so its points
+    (_om_example_run), unlike most lesion figures, so its points
     include the example clusters. All examples share one color scale, whose
     upper limit is their peak OM over well-supported blocks, and one
     marginal bar axis; the scale is saved once as
@@ -5750,7 +5751,7 @@ def plot_overmembership_examples():
 
 
 # ─── Figure: Lesion heatmap ──────────────────────────────────────────────────
-# LESION_DIR (multiple_tasks_perf/{LESION_ANAME}) is set by _set_multitask_l2.
+# Drawn from the run of the OM example panels (_om_example_run).
 
 # Synapse intervention drawn in the lesion heatmap, and read by its cluster-size
 # companion, every modulation tuning-vs-lesion figure and the modulation side
@@ -5768,9 +5769,9 @@ LESION_HEATMAP_MODE = "freeze_M"
 _LESION_HEATMAP_MOD_KEY = f"modulation_all_var_weighted_unnormalized__{LESION_HEATMAP_MODE}"
 
 
-def _load_lesion_results():
-    """Load the lesion/prune results pickle."""
-    pkl_path = LESION_DIR / f"lesion_prune_results_{LESION_ANAME}.pkl"
+def _load_lesion_results(aname):
+    """Load the lesion/prune results pickle of the run `aname`."""
+    pkl_path = LESION_PERF_ROOT / aname / f"lesion_prune_results_{aname}.pkl"
     if not pkl_path.exists():
         return None
     return load_lesion_pickle(pkl_path)
@@ -5793,10 +5794,13 @@ def plot_lesion_heatmap():
     show accuracy percentage points; it does not recompute effects or tests.
     Each panel retains its own cluster identities. C21 is displayed as U for
     the fixed-k=20 results. Both share a symmetric color scale, with the
-    colorbar saved separately.
+    colorbar saved separately. The run is that of the OM example panels
+    (_om_example_run), so a modulation column here and the synapse cluster of
+    that number there are the same synapses.
     """
     _ensure_out_dir()
-    path = LESION_NORM_DIR / f"normalized_lesion_effects_{LESION_ANAME}.pkl"
+    run_dir, aname = _om_example_run()
+    path = run_dir / f"normalized_lesion_effects_{aname}.pkl"
     data = _load_pkl_or_skip(path, "Run multiple_task/lesion_plot.py first.")
     if data is None:
         return
@@ -5804,7 +5808,7 @@ def plot_lesion_heatmap():
     try:
         data = normalize_lesion_cache(data)
         require_current_variance_result(data, path)
-        if data["schema_version"] != 1 or data["aname"] != LESION_ANAME:
+        if data["schema_version"] != 1 or data["aname"] != aname:
             raise ValueError("normalized-effect cache version/run does not match")
         hidden = data["entries"]["lesion_unnorm"]
         modulation = data["entries"][_LESION_HEATMAP_MOD_KEY]
@@ -5873,10 +5877,10 @@ def plot_lesion_heatmap():
     # Ticks every 30, symmetric around 0, within [-vmax, vmax]
     _tick_max = int(np.floor(vmax / 30.0)) * 30
     _ticks = np.arange(-_tick_max, _tick_max + 1, 30)
-    out_path = _multitask_out("lesion_heatmap_unnorm.png", LESION_ANAME)
+    out_path = _multitask_out("lesion_heatmap_unnorm.png", aname)
     _save_fig(fig, out_path, extra=f"  (modulation lesion: {LESION_HEATMAP_MODE})")
     _save_standalone_colorbar(
-        _multitask_out("lesion_heatmap_unnorm_colorbar.png", LESION_ANAME),
+        _multitask_out("lesion_heatmap_unnorm_colorbar.png", aname),
         cmap="RdBu_r",
         vmin=-vmax,
         vmax=vmax,
@@ -5909,7 +5913,8 @@ def plot_lesion_cluster_sizes():
     0% without a bar. Sizes provide context for interpreting lesion effects.
     """
     _ensure_out_dir()
-    data = _load_lesion_results()
+    _, aname = _om_example_run()
+    data = _load_lesion_results(aname)
     if data is None:
         print("  Skipped: lesion results not found. Run lesion.py first.")
         return
@@ -5965,7 +5970,7 @@ def plot_lesion_cluster_sizes():
     axes[1].set_xlabel("Cluster", fontsize=8)
 
     fig.tight_layout()
-    _save_fig(fig, _multitask_out("lesion_cluster_sizes.png", LESION_ANAME))
+    _save_fig(fig, _multitask_out("lesion_cluster_sizes.png", aname))
 
 
 # ─── Figure: OM vs lesion ────────────────────────────────────────────────────
@@ -6012,11 +6017,13 @@ def _saved_om_medians(entry, x, lower=0.0, upper=np.inf):
 OM_LESION_MODE = LESION_HEATMAP_MODE
 
 
-def _om_scatter_run():
-    """(post-processing directory, run name) of the OM-vs-lesion scatter.
+def _om_example_run():
+    """(post-processing directory, run name) of the lesion figures that name
+    clusters of the OM example panels: the lesion heatmap, its cluster sizes
+    and the OM-vs-lesion scatter.
 
-    The scatter reads ANAME, the run of the OM example panels
-    (overmembership_examples_supported_*), so their run-specific cluster IDs
+    They read ANAME, the run of the OM example panels
+    (overmembership_examples_supported_*), so the run-specific cluster IDs
     refer to the same clusters. Other single-run lesion figures read
     LESION_ANAME. At L2=1e-4 the designated seeds are 427 and 921,
     respectively; either selection can fall back to another cached run.
@@ -6035,7 +6042,7 @@ def _om_scatter_highlight(om_vals, aname, point_ids=None):
     (its most enriched supported input x hidden block), or None with a note.
 
     Only possible because the scatter and the examples share a run
-    (_om_scatter_run); a scatter of another run returns None. Match by the
+    (_om_example_run); a scatter of another run returns None. Match by the
     saved (mod cluster, input cluster, hidden cluster) identity, with all
     labels 1-based. Repeated OM values are harmless. The matched point's
     cached ratio must also agree with the current example, as a consistency
@@ -6178,8 +6185,9 @@ def plot_om_vs_lesion():
     rho for distance and positive rho for similarity. Median connectors are
     descriptive. The two-panel figure requires cached statistics for both.
 
-    NOTE the run: _om_scatter_run, i.e. ANAME (the clustering example, the
-    OM example panels' run), NOT LESION_ANAME like the other lesion figures.
+    NOTE the run: _om_example_run, i.e. ANAME (the clustering example, the
+    OM example panels' run, which the lesion heatmap and its cluster sizes
+    read too), NOT LESION_ANAME like most lesion figures.
     Because the two share that run, the deciding block of
     overmembership_examples_supported_1 (its most enriched supported block) is
     one of the scatter's points; it is drawn on top in the color the
@@ -6188,7 +6196,7 @@ def plot_om_vs_lesion():
     (_LESION_SCATTER_BOX_INCHES; the figure is sized to hold them).
     """
     _ensure_out_dir()
-    run_dir, aname = _om_scatter_run()
+    run_dir, aname = _om_example_run()
     saved = _load_om_lesion_scatter(run_dir, aname, require_profile_correlation=True)
     if saved is None:
         return

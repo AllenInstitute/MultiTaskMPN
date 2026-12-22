@@ -57,7 +57,7 @@ class NormalizedModulationEffectTests(unittest.TestCase):
                 f"{base_key}__{mode}", self.raw(mode, accuracy), [])
             entries[f"{base}__{exported_mode}"] = record
         cache = {"variance_method": paper_plot.VARIANCE_METHOD,
-                 "schema_version": 1, "aname": paper_plot.LESION_ANAME, "entries": entries,
+                 "schema_version": 1, "aname": paper_plot.ANAME, "entries": entries,
                  "primary_modulation_mode": "zero_W"}
         with patch.object(paper_plot, "_ensure_out_dir"), \
                 patch.object(paper_plot, "_load_pkl_or_skip", return_value=cache), \

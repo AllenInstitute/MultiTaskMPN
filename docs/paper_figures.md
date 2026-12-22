@@ -5,7 +5,7 @@ composed paper figures comes from, with the details the captions leave out.
 Figure 1 is covered in [docs/biology.md](biology.md). The composed figures
 themselves are in `ready_figure/`;
 [ready_figure/README.md](../ready_figure/README.md) links every panel of the
-current ones (Figures 2 to 4 and 6) to its `paper_plot.py` function, its cache and
+current ones (Figures 2 to 6) to its `paper_plot.py` function, its cache and
 the network it was drawn from.
 
 ## Figure 2: the single-task MPN on MemoryPro

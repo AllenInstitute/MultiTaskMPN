@@ -142,14 +142,13 @@ class MultitaskL2ControlTests(unittest.TestCase):
         self.assertEqual(module.ANAME, clustering)
         self.assertEqual(module.LESION_ANAME, lesion)
         self.assertEqual(module.DATA_DIR, Path("multiple_tasks_analysis") / clustering)
-        self.assertEqual(module.LESION_DIR, Path("multiple_tasks_perf") / lesion)
         self.assertEqual(module.LESION_NORM_DIR, Path("multiple_tasks_norm") / lesion)
         previous_cwd = Path.cwd()
         try:
             os.chdir(self.root)
             self.assertEqual(module._load_cluster_info(),
                              {"input_normalized": {"variance_method": "trial_time", "source": clustering}})
-            self.assertEqual(module._load_lesion_results(),
+            self.assertEqual(module._load_lesion_results(lesion),
                              {"variance_method": "trial_time", "source": lesion})
             self.assertEqual([d.name for d in module._find_experiment_dirs()], [clustering])
             self.assertEqual([d.name for d in module._sibling_run_dirs()], [lesion])

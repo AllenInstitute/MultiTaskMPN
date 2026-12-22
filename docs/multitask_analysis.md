@@ -351,8 +351,10 @@ The `lesion` figure mode contains `lesion_heatmap`, `lesion_cluster_sizes`,
 All but the nine `_seeds`, the size and three `_cohort` figures read one
 run, `LESION_ANAME`,
 independently of `ANAME`, which selects the `multiple_tasks` clustering
-figures; the exception is `om_vs_lesion`, which reads `ANAME` (see the OM
-scatter below). These figures no longer run under `multiple_tasks`; use
+figures; the exceptions are `lesion_heatmap` and its companion
+`lesion_cluster_sizes` (since 2026-12-21) and `om_vs_lesion`, which read `ANAME`
+(`paper_plot._om_example_run`; see the OM scatter below). These figures no
+longer run under `multiple_tasks`; use
 `python figures/paper_plot.py multiple_tasks lesion` for both groups. Existing figure
 names and `--only FIGURE` commands are unchanged. The historical `leison`
 spelling is now `lesion` in commands, module names, output names and cache keys:
@@ -660,17 +662,19 @@ for the `_n` figure. This is post-processing of saved results, with no network
 forwards. Pearson similarity alone does not establish a shared causal mechanism.
 `paper_plot.py` takes the freeze_M entry (`OM_LESION_MODE`; the zero_W entry
 until 2026-11-08, when seed 749's L1 association rho moved from −0.59 under zero_W to −0.41
-under freeze_M, both with permutation p ≤ 0.002). **Run selection differs from the other
+under freeze_M, both with permutation p ≤ 0.002). **Run selection differs from most
 lesion figures:** the single-run scatter is drawn from `ANAME`, the clustering
 example (seed 427 under `--multitask-l2 1e4` since 2026-11-14: on the current
 caches L1 association rho −0.38, permutation p = 0.008 under freeze_M, and a
 weak one in the Pearson panel, rho 0.07, p = 0.063; on the caches clustered
 before 2026-11-15, −0.40 with p = 0.026 and 0.01 with p = 0.38), the run of the
 `overmembership_examples_supported_*` panels, so the example clusters are among its
-points; other single-run lesion figures use `LESION_ANAME` (designated seed
-921 at L2 = 1e-4). Both selections can fall back to another cached run when
-the designated run is unavailable, as described above.
-`paper_plot._om_scatter_run` holds the choice and the saved message names the
+points; the lesion heatmap and its cluster sizes read the same run, so that a
+modulation column and a synapse cluster of one number are the same synapses
+(cluster numbers are per run); the other single-run lesion figures use
+`LESION_ANAME` (designated seed 921 at L2 = 1e-4). Both selections can fall back
+to another cached run when the designated run is unavailable, as described above.
+`paper_plot._om_example_run` holds the choice and the saved message names the
 run. `om_vs_lesion_seeds` pools eligible sibling runs in the cohort. Because of the
 shared run, the deciding block of `overmembership_examples_supported_1` (its most
 enriched supported input × hidden block, from `_om_example_selection`) is
