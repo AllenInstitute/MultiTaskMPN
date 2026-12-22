@@ -53,9 +53,10 @@ class PaperPlotModeTests(unittest.TestCase):
             paper_plot.plot_clustered_modulation_abs_weighted()
             paper_plot.plot_clustered_modulation()
         names = [call.args[1].name for call in save_fig.call_args_list]
-        self.assertEqual(names, ["multitask_clustered_modulation_abs_weighted.png",
-                                 "multitask_clustered_modulation_abs_weighted_colorbar.png",
-                                 "multitask_clustered_modulation_normalized.png"])
+        seed = paper_plot._seed_tag(paper_plot.ANAME)
+        self.assertEqual(names, [f"multitask_clustered_modulation_abs_weighted_{seed}.png",
+                                 f"multitask_clustered_modulation_abs_weighted_colorbar_{seed}.png",
+                                 f"multitask_clustered_modulation_normalized_{seed}.png"])
         for call in save_fig.call_args_list:
             self.addCleanup(paper_plot.plt.close, call.args[0])
         heatmap = save_fig.call_args_list[0].args[0].axes[0].collections[0]
@@ -393,7 +394,7 @@ class PaperPlotModeTests(unittest.TestCase):
         self.assertEqual([row["aname"] for row in report["rankings"]],
                          ["strong_good", "strong_mixed"])
         # The PCA figures select one run per cohort, the 1e-4 example on the
-        # left and the 1e-2 run on the right, and keep the unsuffixed names.
+        # left and the 1e-2 run on the right, and name both in the file name.
         selections = {1e-4: ("weak_good", 0.8, {}), 1e-2: ("strong_good", 0.8, {})}
         with patch.object(paper_plot, "_ensure_out_dir"), \
                 patch.object(paper_plot, "_load_best_state_space_trial",
@@ -419,6 +420,8 @@ class PaperPlotModeTests(unittest.TestCase):
             self.assertEqual([title for title, _ in call.args[0]],
                              [r"$L_2 = 10^{-4}$", r"$L_2 = 10^{-2}$"])
             self.assertEqual([data is good for _, data in call.args[0]], [True, True])
+            # the runs whose seeds the file name takes
+            self.assertEqual(call.kwargs["anames"], ["weak_good", "strong_good"])
         # Without the strong cohort nothing is drawn: a figure needs both
         # trained panels.
         with patch.object(paper_plot, "_ensure_out_dir"), \
@@ -508,6 +511,17 @@ class PaperPlotModeTests(unittest.TestCase):
             self.assertIs(call.args[0][0][1], untrained)
             self.assertEqual([panel is data for _, panel in call.args[0][1:]], [True, True])
 
+    def test_figures_of_particular_runs_carry_their_seeds(self):
+        runs = [f"everything_seed{seed}_L21e4+hidden300+batch128+angle" for seed in (427, 728)]
+        for out, prefix in ((paper_plot._multitask_out, "multitask"),
+                            (paper_plot._two_in_multiple_out, "2inm"),
+                            (paper_plot._state_space_out, "state_space")):
+            for anames, suffix in (((), ""), (runs[:1], "_seed427"),
+                                   (runs, "_seed427_seed728"),
+                                   (runs[:1] * 2, "_seed427")):
+                self.assertEqual(out("figure.png", *anames),
+                                 paper_plot.OUT_DIR / f"{prefix}_figure{suffix}.png")
+
     def test_paper_plot_writes_figures_only(self):
         """The figure script saves PNG figures and nothing else: no ranking
         JSON, no log, no cache. Every write goes through savefig."""
@@ -593,7 +607,7 @@ class PaperPlotModeTests(unittest.TestCase):
         select, load, save_fig, _ = draw(("selected", 0.5, {}), data)
         figure = save_fig.call_args.args[0]
         self.addCleanup(paper_plot.plt.close, figure)
-        self.assertEqual(Path(save_fig.call_args.args[1]).name, "state_space_pca_stacked.png")
+        self.assertEqual(Path(save_fig.call_args.args[1]).name, "state_space_pca_stacked_selected.png")
         # the example run of the main cohort, named in the save message
         select.assert_called_once_with(paper_plot.STATE_SPACE_EXAMPLE_L2)
         load.assert_called_once_with("selected")
@@ -835,8 +849,8 @@ class PaperPlotModeTests(unittest.TestCase):
         loader.assert_called_once_with("selected")
         # Effective modulation only, followed by its own colorbar figure.
         self.assertEqual([Path(call.args[1]).name for call in save_fig.call_args_list],
-                         ["state_space_rdm_example_eff_mod.png",
-                          "state_space_rdm_example_colorbar_eff_mod.png"])
+                         ["state_space_rdm_example_eff_mod_selected.png",
+                          "state_space_rdm_example_colorbar_eff_mod_selected.png"])
         figure = save_fig.call_args_list[0].args[0]
         for call in save_fig.call_args_list:
             self.addCleanup(paper_plot.plt.close, call.args[0])
@@ -938,7 +952,7 @@ class PaperPlotModeTests(unittest.TestCase):
         self.assertEqual(null_axis.get_title(), "S = 0.420, p < 0.001")
         self.assertEqual(rho_axis.get_title(), r"median $\rho$ = 0.91")
         # The fixture's 50 null values and 3 run pairs fill the histograms;
-        # the observed S and the median correlation are the red lines.
+        # the observed S and the median correlation are the black lines.
         for axis, total, observed in ((null_axis, 50, 0.42), (rho_axis, 3, 0.91)):
             bars = [patch_ for patch_ in axis.patches
                     if isinstance(patch_, paper_plot.mpl.patches.Rectangle)]
@@ -1143,7 +1157,7 @@ class PaperPlotModeTests(unittest.TestCase):
         top, bottom = figure.axes
         self.assertEqual([len(axis.texts) for axis in figure.axes], [0, 0])
         self.assertEqual([axis.get_title() for axis in figure.axes], ["", ""])
-        grey = paper_plot.mpl.colors.to_rgb(paper_plot._LESION_POINT_COLOR)
+        grey = paper_plot.mpl.colors.to_rgb(paper_plot._STATE_SPACE_STACK_POINT_COLOR)
         for axis in figure.axes:
             # the untrained networks and the L2 = 1e-4 cohort only, with no
             # counts under the ticks and no x label

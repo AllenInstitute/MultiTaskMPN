@@ -128,14 +128,14 @@ and are not tested.
 The figures share one drawing style, that of the per-run `_seeds` figures
 (`_plot_accuracy_columns`): a 2.6 in tall panel as wide as its columns need,
 at most five round y ticks, one blue dot per network and the summary over
-networks in the statistics red of [SCHEME.md](../SCHEME.md). A sweep (L2,
+networks in the statistics black of [SCHEME.md](../SCHEME.md). A sweep (L2,
 width, retention) joins the medians of its columns; the activation figure,
 whose columns are categories, draws each column's median dash and
 interquartile bar and keeps one color per activation, as do its two
 diagnosis companions. The one-panel figures of `_plot_accuracy_columns`
 (L2, activation, the two widths, retention) and the per-task grids also give
-each column its mean as a near-black diamond with the sample SD as an error
-bar, just right of the dots, so the red median and the mean can be read
+each column its mean as a grey diamond with the sample SD as an error
+bar, just right of the dots, so the black median and the mean can be read
 side by side.
 `l2e4_activation_modulation_common_accuracy` is drawn like the other
 association scatters (outline-free dots in the activation colors, a square
@@ -167,7 +167,7 @@ onset, so nothing carries between trials at any retention). Train another
 retention without editing the script, e.g.
 `python multiple_task/multiple_task.py --m-time-scale 2000` for 0.98. Until a
 cohort's runs are trained and evaluated its column stays empty. Each dot is
-one network and the red line joins the across-network medians; the tick
+one network and the black line joins the across-network medians; the tick
 labels are the lambda values (their time scales are listed above). These
 figures use performance results, not clustering or lesion caches.
 
@@ -437,11 +437,11 @@ by pinning one ring for every stage ([state_space.md](state_space.md);
 
 `python figures/paper_plot.py --only cluster_corr_vs_lesion` draws the four input/hidden
 scatter figures and three modulation figures:
-`multitask_cluster_corr_vs_lesion_modulation_norm_freeze_M_n.png`,
-`multitask_cluster_corr_vs_lesion_modulation_var_weighted_unnorm_freeze_M_n.png`
-and `multitask_cluster_corr_vs_lesion_modulation_abs_weighted_unnorm_freeze_M_n.png`
+`multitask_cluster_corr_vs_lesion_modulation_norm_freeze_M_seed<S>_n.png`,
+`multitask_cluster_corr_vs_lesion_modulation_var_weighted_unnorm_freeze_M_seed<S>_n.png`
+and `multitask_cluster_corr_vs_lesion_modulation_abs_weighted_unnorm_freeze_M_seed<S>_n.png`
 (`--only cluster_corr_vs_lesion_weighted` adds the Var(W·M) one,
-`..._modulation_weighted_unnorm_freeze_M_n.png`). Every modulation figure uses
+`..._modulation_weighted_unnorm_freeze_M_seed<S>_n.png`). Every modulation figure uses
 cached **freeze_M** effects, the intervention of the lesion heatmap
 (`paper_plot.LESION_HEATMAP_MODE`; changing it there moves all of them), and
 reads only that mode's cache, never zero_W as a substitute. The
@@ -460,7 +460,7 @@ refitting anything. Only clusters whose summed |z|
 exceeds the 95th percentile of a control-only, leave-one-repeat-out null are
 compared. The legend reports Spearman rho with a two-sided cluster-label
 (Mantel-type) permutation p from 10,000 permutations, because the cluster pairs
-share clusters and are not independent samples. The red connector through the
+share clusters and are not independent samples. The black connector through the
 points joins the saved quantile-bin medians (`CLUSTER_CORR_N_BINS` = 4 bins of
 the tuning correlation; tied values stay together) with the interquartile range
 of each bin as a bar. It describes the shape of the relation, which is
@@ -491,7 +491,7 @@ selected by `--multitask-l2`; render it once per cohort to compare them.
 
 `python figures/paper_plot.py --only cluster_corr_vs_lesion_weighted` draws the separate
 **Var(WM)** comparison from `LESION_ANAME`, exporting only
-`multitask_cluster_corr_vs_lesion_modulation_weighted_unnorm_freeze_M_n.png`.
+`multitask_cluster_corr_vs_lesion_modulation_weighted_unnorm_freeze_M_seed<S>_n.png`.
 The upstream `modulation_all_weighted_unnormalized`
 features take variance **after** multiplying modulation by static W, giving
 `W**2 * Var(M)`, unlike `var_weighted`, which gives `W * Var(M)`.
@@ -564,32 +564,49 @@ smaller squares, whose saturated colors drew the eye to the least reliable
 ratios.
 
 The same call also saves `overmembership_examples_circles_<r>`, a reading aid
-for what over-membership is rather than a map of the cluster: a few
-well-supported blocks, each as two circles. The black ring is the block's
-expected synapse count, drawn at one size in every cell and both figures;
+for what over-membership is rather than a map of the cluster: a few blocks,
+each as two circles. The black ring is the block's expected synapse count,
+drawn at one size in every cell and both figures;
 the grey disc under it has observed/expected times the ring's area, so a disc
 beyond its ring is enrichment, a disc inside it depletion and a ring alone a
 block without a synapse. There is no color scale and there are no marginal
 bars. The cells are those of the input and hidden clusters of the example's
-three most enriched and three most depleted well-supported blocks
-(`OVERMEMBERSHIP_CIRCLE_N_BLOCKS`, `paper_plot._om_circle_clusters`), in the
-block map's axis order; a cell expecting fewer than five synapses stays empty,
-and the deciding block is framed in the block maps' color of its OM, the one
-color of the figure: for the first example it is the color of the
-OM-vs-lesion scatter's "Example block", which is the same block. In the L21e4 run that is a 4 × 5 grid for C13
-(all 20 blocks drawn, holding 14% of its synapses, ratios 0 to 5.90) and a
-3 × 6 grid for C20 (16 of 18 drawn, 13%, ratios 0.11 to 3.67). The blocks are the most extreme ones by
-construction, so the figure must not be read as where the cluster's synapses
-are; the saved message states the selection and the share. The key is
-`overmembership_examples_circles_legend` (saved with the legends): the three
-example circles one under the other, each with its label to the right.
+three most enriched and three most depleted well-supported blocks and, since
+2026-12-21, of its three most enriched thin ones, which expect one to five
+synapses (`OVERMEMBERSHIP_CIRCLE_N_BLOCKS`, `paper_plot._om_circle_clusters`),
+in enrichment order as in the block map. A thin block has a dashed ring,
+because one synapse more or less moves its OM by more than 0.2; a cell
+expecting less than one synapse stays empty. The deciding block is framed in
+the block maps' color of its OM, the one color of the figure: for the first
+example it is the color of the OM-vs-lesion scatter's "Example block", which
+is the same block. It has the highest OM of the well-supported blocks, so a
+thin block beside it can have a larger disc.
+In the L21e4 run C13 gives a 6 × 6 grid (30 of 36 blocks drawn, 6 of them
+dashed, holding 20% of its synapses, ratios 0 to 8.32) and C20 a 5 × 8 grid
+(all 40 drawn, 12 dashed, 22%, ratios 0.11 to 3.67). The blocks are the most
+extreme ones by construction, so the figure must not be read as where the
+cluster's synapses are; the saved message states the selection and the share.
+
+The thin blocks matter for C13. Its 55 well-supported blocks hold 298 of its
+1068 synapses where 719 are expected (OM −0.59 taken together), the 120
+blocks expecting one to five synapses 512 where 272 are expected (+0.88), and
+the 225 expecting less than one 258 where 77 are expected (+2.35): C13 is
+enriched mostly in blocks of small neuron clusters, which the block map leaves
+grey. C20 is not affected: its 143 well-supported blocks hold 3015 of its 3390
+synapses where 3022 are expected.
+
+With legends on, the maps have two keys, the same for every run:
+`overmembership_examples_circles_legend_symbols` shows each mark alone beside
+its name (ring, disc, dashed ring), and `overmembership_examples_circles_legend_om`
+defines OM = observed / expected − 1 and shows the two circles at half, one
+and two times the expected count (OM −0.5, 0 and +1).
 
 `overmembership_examples_overview` shows where the examples stand among the
 synapse clusters: one column per cluster with a well-supported block, at its
 synapse count (log axis), for the distribution of its OM over those blocks
 (every block one sample, unweighted). It follows the per-run `_seeds`
 figures' convention: the data value is a point in the statistics blue, here
-the cluster's peak OM that ranks the examples, and the summary is the red
+the cluster's peak OM that ranks the examples, and the summary is the black
 overlay, a dash at the median with a bar over the interquartile range; a thin
 grey line spans the full range. The examples' peaks are ringed in black, as
 the OM-vs-lesion scatter marks its example block, and named. The
@@ -709,7 +726,7 @@ lesions and clustering. It does not rerun training, clustering, or lesion
 forward passes. The unrelated `_seeds` figures retain their own tests.
 
 `python figures/paper_plot.py --only plasticity_share` draws
-`multitask_plasticity_share_n.png` from `plasticity_share_var-weighted-unnormalized_<aname>.pkl`.
+`multitask_plasticity_share_seed<S>_n.png` from `plasticity_share_var-weighted-unnormalized_<aname>.pkl`.
 For every (task, synapse cluster) cell whose zero_W effect is significant
 (one-sided prediction t against the stored random-control repeats, BH-FDR
 q = 0.05; see [Activity-matched controls](#activity-matched-controls)),
@@ -717,7 +734,7 @@ q = 0.05; see [Activity-matched controls](#activity-matched-controls)),
 1 means freezing the cluster's plasticity costs the task as much as removing
 its weights, 0 means the static wiring suffices. The figure shows one column
 per task (no-working-memory tasks fdgo/fdanti/reactgo/reactanti first), the
-saved cells as pale grey points and the saved task median as a red dash;
+saved cells as pale grey points and the saved task median as a black dash;
 values outside the fixed y-limits appear as hollow grey triangles at the edge.
 Task labels slant at 45° (`_PLASTICITY_SHARE_TICK_ROTATION`), low enough to
 keep the long names short and high enough that their colored boxes do not
@@ -731,8 +748,8 @@ sibling run of `LESION_ANAME` (same feature, any seed) pooled: the saved
 significant cells of all runs pooled per task as a Gaussian kernel density
 (scipy's Scott bandwidth, cells within the y-limits only, every column scaled
 to the same peak width so shapes compare rather than counts), each run's
-saved task median as a short near-black dash (so it stays apart from the grey
-density), and the median of the pooled cells as the red dash; the legend
+saved task median as a short thin grey dash (darker than the density),
+and the median of the pooled cells as the black dash; the legend
 title gives the run count. Cells beyond the limits are triangles at the edge,
 and a task with fewer than three cells within them shows its points. A run
 whose task list differs from the others is left out with a note, and the
@@ -762,12 +779,14 @@ than its weights; which tasks need that modulation as a memory is the
 question of a time-resolved freeze, which has not been run.
 
 `python figures/paper_plot.py --only causal_vs_activity_tasks` draws
-`multitask_causal_vs_activity_tasks_hidden_n.png` and `..._input_n.png` from
+`multitask_causal_vs_activity_tasks_hidden_seed<S>_n.png` and `..._input_seed<S>_n.png` from
 `causal_vs_activity_tasksim_<side>_<aname>.pkl`: one point per task pair, x the
 Pearson correlation of the two tasks' period-averaged raw (unnormalized) task
 variance profiles over that side's neurons, y the correlation of their
 lesion-effect profiles over all unnormalized input and hidden neuron clusters
-(the `causal_dependency_unnorm` matrix). Per-neuron normalization was dropped
+(the `causal_dependency_unnorm` matrix). The axes call them the between-task
+similarity of the tuning and of the lesion effects, to tell this figure from
+the cluster-level one, whose points are pairs of clusters. Per-neuron normalization was dropped
 because it discards the amplitude that predicts causal impact; the normalized
 pairing is kept in the cache under `reference_variants`. The
 legend reports the saved two-sided Spearman task-label (Mantel-type)
@@ -810,7 +829,7 @@ figures need `schema_version=2` caches written
 by the current `lesion_plot.py`.
 
 `python figures/paper_plot.py --only task_specificity` draws
-`multitask_task_specificity_counts_n.png` from `task_specificity_<aname>.pkl`
+`multitask_task_specificity_counts_seed<S>_n.png` from `task_specificity_<aname>.pkl`
 for input and hidden neuron clusters (unnormalized clustering) and
 var-weighted synapse clusters, the unresponsive class excluded. A cluster
 "impairs" a task when its lesion effect is significant (one-sided
@@ -824,7 +843,7 @@ without the control pool and the per-pool counts) are skipped with a note,
 so rerun `lesion_plot.py`. The figure has one row per
 cluster type, sharing both axes:
 every cluster is a dot stacked over the number of tasks it impairs (a dot
-histogram counted in clusters), the red line is the median, and the gray
+histogram counted in clusters), the black line is the median, and the gray
 histogram behind the dots is the number of clusters the saved mixing null
 expects at each count. That null shuffles cluster identity within each task,
 keeping each task's number of impaired clusters, so one cluster's count is
@@ -839,7 +858,7 @@ Nothing is recomputed in `paper_plot.py`.
 sibling run of `LESION_ANAME` a grey point at the median of its clusters'
 counts (filled when the run's dispersion p is below 0.05, runs tied on a value
 side by side, each run's points joined), the median and interquartile range
-over runs in red, and over each pair of neighboring columns a bracket with the
+over runs in black, and over each pair of neighboring columns a bracket with the
 two-sided paired Wilcoxon signed-rank p of the runs' medians. It needs two
 runs, and leaves out runs whose cluster types differ.
 
@@ -970,7 +989,7 @@ null arrays, the guide lines, the task families and the L2), which the
 state-space batch run clears like every top-level file there, so rerun it
 after `state_space_structure.py` or `lesion_plot.py`.
 `python figures/paper_plot.py --only state_space_vs_lesion` draws
-`multitask_state_space_vs_lesion_n.png` for `LESION_ANAME`: a 2 × 4 grid
+`multitask_state_space_vs_lesion_seed<S>_n.png` for `LESION_ANAME`: a 2 × 4 grid
 with one row per representation (hidden-state and W ⊙ M centroid distance)
 and, per cluster type (neuron clusters, synapse clusters, titled over the
 pair), the OM scatter's pair of panels, the L1/C distance on the left (y
@@ -988,7 +1007,7 @@ and under each tick the two-sided Wilcoxon signed-rank p of the runs' rhos
 against zero, computed in `paper_plot.py` from the saved per-run rhos; it is
 skipped below two runs with results.
 `--only state_space_vs_lesion_families` draws
-`multitask_state_space_vs_lesion_families_n.png`, the same 2 × 4 grid with
+`multitask_state_space_vs_lesion_families_seed<S>_n.png`, the same 2 × 4 grid with
 the task families visible: the pairs of two tasks of one family in that
 family's color (`_SSL_FAMILIES`: go blue, decision-making purple, matching
 gold, the categorical `c_vals`) over the pairs of different families in
@@ -1111,7 +1130,7 @@ its own statistics used. `python figures/paper_plot.py --only
 task_specificity_pool_seeds` draws `multitask_task_specificity_pool_seeds_n.png`:
 per cluster type one column per pool present in every run, each run a grey
 point at the median of its clusters' counts, a run's columns joined, the
-median and interquartile range over runs in red, and over each type the
+median and interquartile range over runs in black, and over each type the
 two-sided paired Wilcoxon signed-rank p of the runs' medians between the
 responsive and the all pool, computed in `paper_plot.py`. It is skipped when
 the runs hold counts for one pool only.
@@ -1203,11 +1222,11 @@ The lesion paper figures keep reading the var-weighted variant, while the
 `overmembership_var_weighted`, `overmembership_abs_weighted`); a run without
 the `abs_weighted` prepost-belonging pickle is skipped by that figure only.
 `--only modulation_abs_weighted` draws the clustered task-variance heatmap of
-the `abs_weighted` variant (`multitask_clustered_modulation_abs_weighted_n.png`),
+the `abs_weighted` variant (`multitask_clustered_modulation_abs_weighted_seed<S>_n.png`),
 the |W|·Var(M) counterpart of the normalized `modulation` heatmap: same layout
 and G=300 grouping, but the unnormalized cells are log-scaled from a 1e-4 floor
 (the analysis script's own floor) to the run's maximum, so it exports its own
-colorbar, `multitask_clustered_modulation_abs_weighted_colorbar_n.png`, instead
+colorbar, `multitask_clustered_modulation_abs_weighted_colorbar_seed<S>_n.png`, instead
 of sharing `heatmap_colorbar`.
 
 ## Synapse tuning vs endpoint clusters

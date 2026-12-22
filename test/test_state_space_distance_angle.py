@@ -296,7 +296,7 @@ class StateSpaceDistanceAngleFigureTests(unittest.TestCase):
         save_fig = self._draw(paper_plot.plot_state_space_dist_angle, _distance_angle_entry())
         figure = save_fig.call_args.args[0]
         self.assertEqual(Path(save_fig.call_args.args[1]).name,
-                         "state_space_dist_angle.png")
+                         "state_space_dist_angle_run.png")
         # hidden, eff_mod and eff_mod_hebb are the fixture's representations
         # 0, 2 and 4: the permutation p, never the nominal one, is reported.
         texts = [text.get_text() for ax in figure.axes for text in ax.get_legend().get_texts()]

@@ -471,7 +471,7 @@ table and the reading below are about them.
   `two_task`, from the same caches). One histogram per representation of
   the cells' ratio of the mean over the runs to the SD over the runs (the
   two numbers written in the cell), on a log axis of five bins per decade
-  from 0.25 to 100, with the median over the counted cells in red. Ratios
+  from 0.25 to 100, with the median over the counted cells in black. Ratios
   of 100 and above are counted in a bar right of the axis; in the ten
   standard runs these are the two Context periods in their own PCs in every
   representation (mean 1.00, SD below 1e-4, ratio above 10^4).

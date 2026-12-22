@@ -204,7 +204,7 @@ class ProjectionAccuracyTests(unittest.TestCase):
                     [bar.lines[0].get_xydata()[0] for bar in axis.containers],
                     [[index + paper_plot._ACCURACY_MEAN_OFFSET, mean]
                      for index, mean in enumerate([72.0, 92.5, 92.0, 95.0])])
-                # medians joined in red, a compact panel with few ticks
+                # medians joined in black, a compact panel with few ticks
                 np.testing.assert_allclose(axis.lines[0].get_ydata(), [72.0, 92.5, 92.0, 95.0])
                 np.testing.assert_allclose(figure.get_size_inches(),
                                            paper_plot._accuracy_figsize(4))

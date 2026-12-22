@@ -11,6 +11,9 @@ import _bootstrap  # noqa: F401
 import numpy as np
 import paper_plot
 
+# Single-run figures end in the seed of the run they are drawn from.
+SEED = paper_plot._seed_tag(paper_plot.LESION_ANAME)
+
 
 def association(rho, p_perm, n_tasks=5):
     return {"statistic": "spearman", "rho": rho, "p_perm": p_perm, "n_clusters": n_tasks,
@@ -64,10 +67,10 @@ class CausalVsActivityFigureTests(unittest.TestCase):
             self.write(root, hidden)
             self.write(root, inputs)
             figures = self.render(root, paper_plot.plot_causal_vs_activity)
-        self.assertEqual(set(figures), {"multitask_causal_vs_activity_tasks_hidden.png",
-                                        "multitask_causal_vs_activity_tasks_input.png"})
-        for name, cache, n_lines in (("multitask_causal_vs_activity_tasks_hidden.png", hidden, 1),
-                                     ("multitask_causal_vs_activity_tasks_input.png", inputs, 0)):
+        self.assertEqual(set(figures), {f"multitask_causal_vs_activity_tasks_hidden_{SEED}.png",
+                                        f"multitask_causal_vs_activity_tasks_input_{SEED}.png"})
+        for name, cache, n_lines in ((f"multitask_causal_vs_activity_tasks_hidden_{SEED}.png", hidden, 1),
+                                     (f"multitask_causal_vs_activity_tasks_input_{SEED}.png", inputs, 0)):
             axis = figures[name].axes[0]
             np.testing.assert_allclose(axis.collections[0].get_offsets(),
                                        np.column_stack((cache["activity_pairs"], cache["causal_pairs"])))
@@ -77,9 +80,10 @@ class CausalVsActivityFigureTests(unittest.TestCase):
             legend = axis.get_legend().get_texts()[0].get_text()
             self.assertIn(f"= {cache['association']['rho']:.2f}", legend)
             self.assertIn("(n = 5 tasks)", legend)
-            self.assertIn("lesion profiles", axis.get_ylabel())
+            self.assertEqual(axis.get_ylabel(), "Between-task similarity:\nlesion effects (r)")
             np.testing.assert_allclose(figures[name].get_size_inches(), paper_plot._LESION_SCATTER_FIGSIZE)
-        self.assertIn("hidden activity", figures["multitask_causal_vs_activity_tasks_hidden.png"].axes[0].get_xlabel())
+        self.assertEqual(figures[f"multitask_causal_vs_activity_tasks_hidden_{SEED}.png"].axes[0].get_xlabel(),
+                         "Between-task similarity:\nhidden tuning (r)")
 
     def test_per_run_figure_rejects_other_run_side_or_legacy_cache(self):
         for problem in ("aname", "side", "schema", "variant", "pearson", "pairs"):
@@ -210,7 +214,7 @@ class CausalVsActivityFigureTests(unittest.TestCase):
             return extent.width, extent.height
 
         panel = seeds["multitask_causal_vs_activity_seeds.png"]
-        reference = scatter["multitask_causal_vs_activity_tasks_hidden.png"]
+        reference = scatter[f"multitask_causal_vs_activity_tasks_hidden_{SEED}.png"]
         np.testing.assert_allclose(panel.get_size_inches(), reference.get_size_inches())
         np.testing.assert_allclose(box(panel), box(reference), atol=0.01)
         # The shared box constant is the box tight_layout gives the scatters.
@@ -228,9 +232,9 @@ class CausalVsActivityFigureTests(unittest.TestCase):
             self.write(root, self.cache("hidden"))
             self.write(root, modulation)
             figures = self.render(root, paper_plot.plot_causal_vs_activity)
-        self.assertEqual(set(figures), {"multitask_causal_vs_activity_tasks_hidden.png",
-                                        "multitask_causal_vs_activity_tasks_modulation.png"})
-        axis = figures["multitask_causal_vs_activity_tasks_modulation.png"].axes[0]
+        self.assertEqual(set(figures), {f"multitask_causal_vs_activity_tasks_hidden_{SEED}.png",
+                                        f"multitask_causal_vs_activity_tasks_modulation_{SEED}.png"})
+        axis = figures[f"multitask_causal_vs_activity_tasks_modulation_{SEED}.png"].axes[0]
         np.testing.assert_allclose(axis.collections[0].get_offsets(),
                                    np.column_stack((modulation["activity_pairs"],
                                                     modulation["causal_pairs"])))

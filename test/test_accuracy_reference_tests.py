@@ -221,7 +221,7 @@ class AccuracyFigureReferenceTests(unittest.TestCase):
                          ["median, IQR", "mean \u00b1 SD", "Holm p < 0.05 / 0.01 / 0.001\n"
                                                          "vs Tanh (Mann\u2013Whitney)"])
         self.assertIn("Sigmoid vs Tanh: Mann-Whitney p=0.00794, Holm-adjusted p=0.0159", console)
-        # categories carry no red connector, and each keeps its own color
+        # categories carry no median connector, and each keeps its own color
         self.assertNotIn(paper_plot._TREND_LINE_COLOR, [line.get_color() for line in axis.lines])
         self.assertEqual(len(axis.containers), 3)
         self.assertEqual([mark.xy[1] for mark in axis.texts], [99.0, 74.0])

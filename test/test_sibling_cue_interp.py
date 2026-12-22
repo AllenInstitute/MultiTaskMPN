@@ -680,7 +680,7 @@ class CueInterpPaperFigureTests(unittest.TestCase):
                     for view in ("2d", "3d"):
                         expected.append(
                             f"2inm_{family_name}_cue_interp_{method}_"
-                            f"{suffix}_{view}.png")
+                            f"{suffix}_{view}_seed921.png")
                 if family_name == "dmcgo" or method == "gradient":
                     expected.append(
                         f"2inm_{family_name}_cue_interp_{method}_legend.png")
@@ -711,7 +711,7 @@ class CueInterpPaperFigureTests(unittest.TestCase):
             if name.endswith("_legend.png"):
                 continue
             n_axes = len(fig.axes)
-            if name.endswith("_2d.png"):
+            if name.endswith("_2d_seed921.png"):
                 self.assertEqual(n_axes, 4 if "delaydm" in name else 2)
             else:
                 self.assertEqual(n_axes, 2 if "delaydm" in name else 1)
@@ -863,11 +863,11 @@ class CueInterpPaperFigureTests(unittest.TestCase):
         # the plain figure names are untouched.
         self.assertEqual(set(figures), {
             "2inm_delaydm_long_delay_endpoint_legend_cue_interp.png",
-            "2inm_delaydm_long_delay_endpoint_emodulation_cue_interp.png",
-            "2inm_delaydm_long_delay_endpoint_hidden.png"})
+            "2inm_delaydm_long_delay_endpoint_emodulation_cue_interp_seed921.png",
+            "2inm_delaydm_long_delay_endpoint_hidden_seed921.png"})
         overlaid = figures[
-            "2inm_delaydm_long_delay_endpoint_emodulation_cue_interp.png"]
-        plain = figures["2inm_delaydm_long_delay_endpoint_hidden.png"]
+            "2inm_delaydm_long_delay_endpoint_emodulation_cue_interp_seed921.png"]
+        plain = figures["2inm_delaydm_long_delay_endpoint_hidden_seed921.png"]
         for fig in (overlaid, plain):
             self.addCleanup(paper_plot.plt.close, fig)
         for ax in overlaid.axes:

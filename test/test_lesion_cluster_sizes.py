@@ -45,7 +45,8 @@ class LesionClusterSizeTests(unittest.TestCase):
             save.assert_called_once()
             figure, path = save.call_args.args[:2]
             self.addCleanup(paper_plot.plt.close, figure)
-            self.assertEqual(path.name, "multitask_lesion_cluster_sizes.png")
+            self.assertEqual(path.name, "multitask_lesion_cluster_sizes_"
+                                        f"{paper_plot._seed_tag(paper_plot.LESION_ANAME)}.png")
             figure.canvas.draw()
             for axis, sizes in zip(figure.axes, (hidden_sizes, modulation_sizes)):
                 pct = np.asarray(sizes, dtype=float) / sum(sizes) * 100

@@ -201,7 +201,7 @@ class RetentionAccuracyTests(unittest.TestCase):
         np.testing.assert_allclose(
             [bar.lines[0].get_ydata()[0] for bar in axis.containers],
             [102.0, 97.0, 92.0, 87.0, 82.0, 72.0])
-        # the red connector joins the medians
+        # the black connector joins the medians
         np.testing.assert_allclose(axis.lines[0].get_ydata(),
                                    [102.0, 97.0, 92.0, 87.0, 82.0, 72.0])
         self.assertEqual(axis.lines[0].get_color(), paper_plot._TREND_LINE_COLOR)

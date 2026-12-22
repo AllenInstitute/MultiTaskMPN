@@ -209,7 +209,8 @@ class OmLesionScatterTests(unittest.TestCase):
                 save.assert_called_once()
                 figure, path = save.call_args.args[:2]
                 self.addCleanup(paper_plot.plt.close, figure)
-                self.assertEqual(path.name, "multitask_om_vs_lesion_scatter.png")
+                self.assertEqual(path.name, "multitask_om_vs_lesion_scatter_"
+                                            f"{paper_plot._seed_tag(paper_plot.LESION_ANAME)}.png")
                 self.assertEqual(len(figure.axes), 2)
                 axis = figure.axes[0]
                 self.assertEqual(axis.get_ylim()[0], 0)

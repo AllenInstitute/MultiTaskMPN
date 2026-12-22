@@ -18,6 +18,9 @@ import paper_plot
 import state_space_vs_lesion as link
 from core import state_space_geometry as geometry
 
+# Single-run figures end in the seed of the run they are drawn from.
+SEED = paper_plot._seed_tag(paper_plot.LESION_ANAME)
+
 
 RULES = list(paper_plot._RULE_MOTIF)
 UPPER = np.triu_indices(len(RULES), 1)
@@ -517,7 +520,7 @@ class PaperFigureTests(unittest.TestCase):
         save, _ = self.render(paper_plot.plot_state_space_vs_lesion, combined, [aname])
         save.assert_called_once()
         figure, path = save.call_args.args[:2]
-        self.assertEqual(path.name, "multitask_state_space_vs_lesion.png")
+        self.assertEqual(path.name, f"multitask_state_space_vs_lesion_{SEED}.png")
         # Rows: hidden-state then W * M distance; columns: per cluster type
         # the L1/C distance then the Pearson similarity, the cluster type
         # titled once over its pair (no per-axes titles).
@@ -542,7 +545,7 @@ class PaperFigureTests(unittest.TestCase):
             offsets = points[0].get_offsets()
             np.testing.assert_allclose(offsets[:, 0], entry["distances"][representation])
             np.testing.assert_allclose(offsets[:, 1], values)
-            # One red line: the saved OLS guide, not refitted here.
+            # One black line: the saved OLS guide, not refitted here.
             self.assertEqual(len(axis.lines), 1)
             line = axis.lines[0]
             np.testing.assert_allclose(line.get_ydata(),
@@ -682,7 +685,7 @@ class PaperFigureTests(unittest.TestCase):
         save, _ = self.render(paper_plot.plot_state_space_vs_lesion_families, combined, [aname])
         # The grid, then its color key as a separate small figure.
         self.assertEqual([call.args[1].name for call in save.call_args_list],
-                         ["multitask_state_space_vs_lesion_families.png",
+                         [f"multitask_state_space_vs_lesion_families_{SEED}.png",
                           "multitask_state_space_vs_lesion_families_legend.png"])
         figure, path = save.call_args_list[0].args[:2]
         key = save.call_args_list[1].args[0]

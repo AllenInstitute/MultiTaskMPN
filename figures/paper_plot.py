@@ -500,11 +500,17 @@ ONETASK_RNN_DIR = Path("onetask_rnn")
 ONETASK_RNN_ANAME = "delaygo_seed459_rnnL21e4+hidden200+batch128+angle"
 
 
+def _seed_tag(*anames):
+    """Seed substring of a run name (e.g. 'seed894'), for figure filenames;
+    those of several runs are joined in the given order, a repeated one once
+    ('seed427_seed728'). A name without a 'seed<N>' token is kept whole."""
+    matches = [(re.search(r"seed\d+", aname), aname) for aname in anames]
+    return "_".join(dict.fromkeys(m.group(0) if m else aname for m, aname in matches))
+
+
 def _twotask_seed_tag():
-    """Seed substring of TWOTASK_ANAME (e.g. 'seed894'), for figure filenames.
-    Falls back to the full aname if no 'seed<N>' token is present."""
-    m = re.search(r"seed\d+", TWOTASK_ANAME)
-    return m.group(0) if m else TWOTASK_ANAME
+    """Seed tag of TWOTASK_ANAME, for figure filenames."""
+    return _seed_tag(TWOTASK_ANAME)
 
 
 def _read_twotask_n_stim(default=8):
@@ -684,6 +690,17 @@ def _ensure_out_dir():
     OUT_DIR.mkdir(parents=True, exist_ok=True)
 
 
+def _prefixed_out(prefix, name, anames):
+    """OUT_DIR path of figure `name` with its family's prefix. A figure drawn
+    from particular runs names them in `anames` and ends in their seeds, as
+    the two-task figures do (`foo.png` -> `multitask_foo_seed427.png`), so
+    renders of different networks never share a file name. Cohort figures,
+    schematics, and color keys and scales that are the same for every run
+    pass none."""
+    path = OUT_DIR / f"{prefix}_{name}"
+    return path.with_name(f"{path.stem}_{_seed_tag(*anames)}{path.suffix}") if anames else path
+
+
 # Filename prefix for the MULTI-TASK figures, matching what the one-task and
 # two-task families already do (onetask_*, twotask_*): every figure in the
 # `multiple_tasks` mode is named through `_multitask_out`, so a listing of
@@ -692,9 +709,10 @@ def _ensure_out_dir():
 MULTITASK_PREFIX = "multitask"
 
 
-def _multitask_out(name):
-    """OUT_DIR path for a multi-task figure, with the shared `multitask_` prefix."""
-    return OUT_DIR / f"{MULTITASK_PREFIX}_{name}"
+def _multitask_out(name, *anames):
+    """OUT_DIR path for a multi-task figure, with the shared `multitask_` prefix
+    and the seeds of the runs `anames` it is drawn from (`_prefixed_out`)."""
+    return _prefixed_out(MULTITASK_PREFIX, name, anames)
 
 
 # The figures of the `two_in_multiple` mode (the sibling-task geometry inside
@@ -705,9 +723,10 @@ def _multitask_out(name):
 TWO_IN_MULTIPLE_PREFIX = "2inm"
 
 
-def _two_in_multiple_out(name):
-    """OUT_DIR path for a figure of the `two_in_multiple` mode, with the shared `2inm_` prefix."""
-    return OUT_DIR / f"{TWO_IN_MULTIPLE_PREFIX}_{name}"
+def _two_in_multiple_out(name, *anames):
+    """OUT_DIR path for a figure of the `two_in_multiple` mode, with the shared `2inm_` prefix
+    and the seeds of the runs `anames` it is drawn from (`_prefixed_out`)."""
+    return _prefixed_out(TWO_IN_MULTIPLE_PREFIX, name, anames)
 
 
 # The same for the figures of the `state_space` mode: each is named through
@@ -717,9 +736,10 @@ def _two_in_multiple_out(name):
 STATE_SPACE_PREFIX = "state_space"
 
 
-def _state_space_out(name):
-    """OUT_DIR path for a figure of the `state_space` mode, with the shared `state_space_` prefix."""
-    return OUT_DIR / f"{STATE_SPACE_PREFIX}_{name}"
+def _state_space_out(name, *anames):
+    """OUT_DIR path for a figure of the `state_space` mode, with the shared `state_space_` prefix
+    and the seeds of the runs `anames` it is drawn from (`_prefixed_out`)."""
+    return _prefixed_out(STATE_SPACE_PREFIX, name, anames)
 
 
 # The same for the PRETRAINING figures: every figure of the `pretraining` mode
@@ -923,16 +943,16 @@ def _lighten(color, frac=0.55):
 # per-run `_seeds` dot plots draw their points and trend / median overlay with
 # these two colors, defined once so the figures agree (SCHEME.md family 4):
 # points in c_vals' blue (grey in the lesion-mode figures, _LESION_POINT_COLOR
-# below), the overlay in a warm red no other family uses.
+# below), the overlay in black, darker than every point it crosses.
 _SCATTER_POINT_COLOR = c_vals[1]          # "#3182ce"
-_TREND_LINE_COLOR = "tomato"
+_TREND_LINE_COLOR = "black"
 # The lesion-mode scatters (cluster tuning vs lesion, OM vs lesion, causal vs
 # activity, state space vs lesion, plasticity share) and their `_seeds` and
 # cohort plots, the task-specificity `_seeds`, threshold `_seeds` and size
 # plots, and the task-sharing cohort plot draw their points in grey instead,
-# significant and not alike (filled vs hollow grey ring), so the red overlay
-# is their only color.
-_LESION_POINT_COLOR = "0.45"
+# significant and not alike (filled vs hollow grey ring). The grey is light
+# enough for the black overlay to stand out from it.
+_LESION_POINT_COLOR = "0.6"
 # The dots have no outline: a black edge only darkens dense clouds.
 _SCATTER_POINT_STYLE = dict(color=_SCATTER_POINT_COLOR, edgecolors="none", linewidths=0,
                             s=22, alpha=0.75, zorder=3)
@@ -1388,7 +1408,7 @@ def plot_clustered_input():
         tb_break_name=data["tb_break_name"],
     )
 
-    out_path = _multitask_out("clustered_input_normalized.png")
+    out_path = _multitask_out("clustered_input_normalized.png", ANAME)
     _save_fig(fig, out_path)
 
 
@@ -1407,7 +1427,7 @@ def plot_clustered_hidden(col_k_override=20):
         col_k_override=col_k_override,
     )
 
-    out_path = _multitask_out("clustered_hidden_normalized.png")
+    out_path = _multitask_out("clustered_hidden_normalized.png", ANAME)
     _save_fig(fig, out_path)
 
 
@@ -1481,7 +1501,7 @@ def _draw_clustered_modulation(mod_data, G_index, norm, out_filename):
     _decorate_clustered_heatmap(ax, tb_break_name[row_order], rl, cl, rbreaks, cbreaks)
 
     fig.tight_layout()
-    _save_fig(fig, _multitask_out(out_filename))
+    _save_fig(fig, _multitask_out(out_filename, ANAME))
 
 
 def plot_clustered_modulation(G_index=1):
@@ -1512,7 +1532,7 @@ def plot_clustered_modulation_abs_weighted(G_index=1):
     these values span orders of magnitude and are not on the shared [0, 1]
     scale, colors are log-scaled from the 1e-4 floor the analysis script uses
     to the run's maximum, and the matching colorbar is exported separately as
-    clustered_modulation_abs_weighted_colorbar.png. Runs analyzed before the
+    clustered_modulation_abs_weighted_colorbar_{seed}.png. Runs analyzed before the
     abs_weighted variant existed have no entry and are skipped.
     """
     _ensure_out_dir()
@@ -1528,7 +1548,7 @@ def plot_clustered_modulation_abs_weighted(G_index=1):
     _draw_clustered_modulation(mod_data, G_index, norm,
                                "clustered_modulation_abs_weighted.png")
     _save_standalone_colorbar(
-        _multitask_out("clustered_modulation_abs_weighted_colorbar.png"),
+        _multitask_out("clustered_modulation_abs_weighted_colorbar.png", ANAME),
         cmap=_MULTITASK_HEATMAP_CMAP, norm=norm,
         label=r"$|W|\,\mathrm{Var}(M)$",
         orientation="horizontal", figsize=(1.9, 0.62),
@@ -1713,16 +1733,16 @@ def _mark_reference_tests(ax, x_positions, columns, reference, column_names, top
 
 # The accuracy dot figures follow the per-run `_seeds` figures: 2.6 in tall
 # panels, a few ticks, runs as blue dots and the summary over runs in the
-# statistics red (SCHEME.md family 4).
+# overlay's black (SCHEME.md family 4).
 _ACCURACY_PANEL_HEIGHT_IN = 2.6
 # Sideways spread of a column's runs and half-width of its median dash, in
 # column units.
 _ACCURACY_POINT_SPREAD = 0.1
 _ACCURACY_DASH_HALF_WIDTH = 0.24
 # The mean with its sample SD, beside the column's dots so that it does not
-# hide the median: a near-black diamond, apart from the red median overlay.
+# hide the median: a grey diamond, apart from the black median overlay.
 _ACCURACY_MEAN_OFFSET = 0.27
-_ACCURACY_MEAN_STYLE = dict(color="0.15", marker="D", markerfacecolor="white",
+_ACCURACY_MEAN_STYLE = dict(color="0.5", marker="D", markerfacecolor="white",
                             markeredgewidth=0.8, markersize=3.5, linewidth=0.9)
 
 
@@ -1749,7 +1769,7 @@ def _median_iqr(ax, x, values, half_width=_ACCURACY_DASH_HALF_WIDTH):
 def _draw_run_columns(ax, positions, columns, *, colors=None, connect=False, mean_sd=False):
     """One column of dots per group: every run a dot in _SCATTER_POINT_STYLE
     (in the column's entry of `colors` when given), spread sideways in run
-    order, and the summary over runs in red: with `connect` (a sweep) the
+    order, and the summary over runs in black: with `connect` (a sweep) the
     medians joined across the columns, otherwise each column's median dash
     and interquartile bar. With `mean_sd` each column also carries its mean
     as a diamond with the sample SD as an error bar, just right of the dots
@@ -1931,7 +1951,7 @@ _L2_REFERENCE_LABEL = "L2 = $10^{-4}$"
 def plot_l2_vs_accuracy():
     """Figure: Tanh-model test accuracy (%) vs L2 regularization strength.
 
-    One dot per network and the medians joined in red; each strength is
+    One dot per network and the medians joined in black; each strength is
     tested against the default L2 = 1e-4 (_plot_accuracy_columns)."""
     loaded = _load_l2_accuracy_groups(per_task=False)
     if loaded is None:
@@ -2066,7 +2086,7 @@ def plot_modulation_bound_accuracy():
     """Matched mb1/mb2 overall accuracy at every L2 strength, in one panel.
 
     At each strength the default bound mb1 (filled dots) and mb2 (hollow)
-    sit side by side with their median dashes and interquartile bars in red.
+    sit side by side with their median dashes and interquartile bars in black.
     A bracket over each pair carries the mark of the two-sided Mann-Whitney U
     test of mb2 against mb1 at that strength, Holm-adjusted over the
     strengths; the exact p values are printed."""
@@ -2173,7 +2193,7 @@ def plot_l2e4_activation_accuracy():
     """Figure: Test accuracy at L2=1e-4 for every trained activation function.
 
     Compares linear, ReLU, softplus, sigmoid, and the default Tanh, one dot
-    per network with the median and interquartile range in red.  The full
+    per network with the median and interquartile range in black.  The full
     feature tag is read from each result's ``feature`` field when available and
     otherwise inferred from its model identifier.  The unadorned ``L21e4`` tag
     denotes the default Tanh activation, against which every other
@@ -2567,7 +2587,7 @@ _TASK_ACCURACY_FIGSIZE = (6.8, 5.7)
 def _plot_task_accuracy_columns(groups, column_labels, xlabel, out_name, *,
                                 column_p=None, legend_handles=()):
     """Fifteen task panels in a grid, one column per group: every run a dot,
-    the across-run medians joined in red and, beside the dots, the mean as a
+    the across-run medians joined in black and, beside the dots, the mean as a
     diamond with the sample SD as an error bar (as in _draw_run_columns),
     titled with the paper task names in their order (row by row). `groups`
     maps each column's key, in column order, to task -> accuracy list (%);
@@ -2809,7 +2829,7 @@ def _load_retention_groups(per_task):
 def plot_retention_accuracy():
     """Overall accuracy at every retention of _RETENTION_SPECS (L2 = 1e-4).
 
-    One dot per network and the medians joined in red. Over each retention,
+    One dot per network and the medians joined in black. Over each retention,
     the mark of its two-sided Mann-Whitney U test against lambda = 0.99,
     Holm-adjusted across the tests with sufficient data: one to three
     asterisks for p < 0.05, 0.01, 0.001, "n.s." otherwise, nothing for a
@@ -3082,19 +3102,20 @@ def _l2_panel_title(strength):
     return rf"$L_2 = 10^{{{int(round(np.log10(strength)))}}}$"
 
 
-def _plot_state_space_figure(panels, key, ylabel_prefix, out_name):
+def _plot_state_space_figure(panels, key, ylabel_prefix, out_name, anames=()):
     """One context-end PCA figure of representation `key`: one panel per
     (title, PCA cache) of `panels`, left to right, with one color key across
     the top of the figure (gated by SHOW_LEGEND like every legend; inside
     the axes it covered task clusters in some runs). The panels are separate
     PCA spaces, so each keeps its own axes; only the left one names the
-    representation in its y label."""
+    representation in its y label. The file name ends in the seeds of the
+    trained runs `anames`."""
     fig, axs = plt.subplots(1, len(panels), figsize=_state_space_figsize(len(panels)))
     for index, (ax, (title, data)) in enumerate(zip(np.atleast_1d(axs), panels)):
         _draw_state_space_panel(ax, data, key, ylabel_prefix if index == 0 else None)
         ax.set_title(title, fontsize=8, pad=4)
     _state_space_figure_legend(fig, _state_space_legend_handles(), ncol=3, top=0.88)
-    _save_fig(fig, _state_space_out(out_name))
+    _save_fig(fig, _state_space_out(out_name, *anames))
 
 
 def plot_state_space_combined():
@@ -3102,9 +3123,10 @@ def plot_state_space_combined():
     Figures: context-end PCA colored by task category — hidden state, raw
     modulation and effective modulation, as THREE figures of up to three
     panels each:
-      state_space_hidden.png
-      state_space_mod.png
-      state_space_eff_mod.png
+      state_space_hidden_{seeds}.png
+      state_space_mod_{seeds}.png
+      state_space_eff_mod_{seeds}.png
+    ({seeds}: those of the two trained runs, in panel order)
 
     From the left: the untrained control, when its PCA cache exists; the
     run of the L2 = STATE_SPACE_EXAMPLE_L2 cohort with the best
@@ -3157,7 +3179,7 @@ def plot_state_space_combined():
         panels.insert(0, ("Untrained", untrained))
 
     for key, ylabel_prefix in _STATE_SPACE_PCA_REPRESENTATIONS:
-        _plot_state_space_figure(panels, key, ylabel_prefix, f"{key}.png")
+        _plot_state_space_figure(panels, key, ylabel_prefix, f"{key}.png", anames=anames)
 
 
 # Untrained control of the PCA figures: state_space_shift.py --untrained
@@ -3935,7 +3957,7 @@ def plot_state_space_r_vs_context():
 
 def plot_state_space_dist_angle():
     """
-    Figure: state_space_dist_angle.png — initial-condition distance
+    Figure: state_space_dist_angle_{seed}.png — initial-condition distance
     vs first-step trajectory angle for the automatically selected L2=1e-4
     state-space trial with the best task-center separation in full
     effective-modulation space; the per-task-pair scatter that the R-value
@@ -3970,7 +3992,7 @@ def plot_state_space_dist_angle():
     selected = _load_best_state_space_trial()
     if selected is None:
         return
-    _, _, entry = selected
+    aname, _, entry = selected
     panels = []
     for key, title in _STATE_SPACE_DIST_ANGLE_PANELS:
         panel = _distance_angle_panel(entry, key)
@@ -3993,7 +4015,7 @@ def plot_state_space_dist_angle():
         note = (f"  (eff_mod decay term / full step = "
                 f"{norms['decay_term'] / norms['full_step']:.3f})")
     fig.tight_layout()
-    _save_fig(fig, _state_space_out("dist_angle.png"), extra=note)
+    _save_fig(fig, _state_space_out("dist_angle.png", aname), extra=note)
 
 
 # ─── Figure: State space structure (task distance matrices, category test) ──
@@ -4047,37 +4069,37 @@ def _run_offsets(n_runs, step, half_width):
     return (np.arange(n_runs) - (n_runs - 1) / 2) * step
 
 
-def _significance_marker(ax, x, y, significant, size=32, color=_SCATTER_POINT_COLOR,
-                         hollow_edge="k"):
+def _significance_marker(ax, x, y, significant, size=32, color=_SCATTER_POINT_COLOR):
     """One statistic as a point: filled in `color` when its saved permutation
-    p is below 0.05, hollow with a `hollow_edge` ring otherwise (the
-    convention of every per-run `_seeds` figure; the lesion-mode ones pass
-    _LESION_POINT_COLOR for both)."""
+    p is below 0.05, a hollow ring in `color` otherwise (the convention of
+    every per-run `_seeds` figure; the lesion-mode ones pass
+    _LESION_POINT_COLOR)."""
     ax.scatter([x], [y], s=size, zorder=3,
                color=color if significant else "white",
-               edgecolors=color if significant else hollow_edge, linewidths=0.6)
+               edgecolors=color, linewidths=0.6)
 
 
-def _significance_legend_handles(color=_SCATTER_POINT_COLOR, hollow_edge="k", markersize=5):
+def _significance_legend_handles(color=_SCATTER_POINT_COLOR, markersize=5):
     """Legend entries matching _significance_marker with the same colors."""
     filled = mpl.lines.Line2D([], [], marker="o", linestyle="none", color=color,
                               markersize=markersize,
                               label=f"permutation p < {_STATE_SPACE_SIGNIFICANCE}")
     hollow = mpl.lines.Line2D([], [], marker="o", linestyle="none", markerfacecolor="white",
-                              markeredgecolor=hollow_edge, markersize=markersize,
+                              markeredgecolor=color, markersize=markersize,
                               label=rf"p $\geq$ {_STATE_SPACE_SIGNIFICANCE}")
     return [filled, hollow]
 
 
 def _plot_state_space_rdm_panel(rules, entry, legend_text, out_name, colorbar_name,
-                                colorbar_label, key):
+                                colorbar_label, key, anames=()):
     """One task distance matrix (`entry`: distances, linkage, leaf_order and
     separation, from a per-run or a cohort-mean cache), ordered by its saved
     average-linkage tree drawn above it, with `legend_text` as the legend. The
     matrix is symmetric, so only its lower triangle (with the zero diagonal)
     is drawn; tick labels carry the task display names on their category
     color. The color scale is exported as its own figure, `colorbar_name`, in
-    the style of the task-variance heatmap colorbars."""
+    the style of the task-variance heatmap colorbars. `anames`: the run of a
+    per-run matrix, whose seed both file names then end in."""
     rules = list(rules)
     distances = np.asarray(entry["distances"], dtype=float)
     fig = plt.figure(figsize=_STATE_SPACE_RDM_FIGSIZE)
@@ -4116,13 +4138,13 @@ def _plot_state_space_rdm_panel(rules, entry, legend_text, out_name, colorbar_na
     _legend(ax_tree, [_invisible_legend_handle()], [legend_text], handlelength=0,
             handletextpad=0, loc="lower left", bbox_to_anchor=(0.0, 1.0), borderaxespad=0.0,
             fontsize=6, frameon=False)
-    _save_fig(fig, _state_space_out(out_name),
+    _save_fig(fig, _state_space_out(out_name, *anames),
               extra=f"  ({key}: S = {separation['score']:.4f}, "
                     f"{_permutation_p_text(separation['p_value'])})")
     # Each representation has its own distance scale, so each exports its own
     # bar, at the size and placement of plot_multitask_heatmap_colorbar.
     _save_standalone_colorbar(
-        _state_space_out(colorbar_name), cmap=_MULTITASK_HEATMAP_CMAP, vmin=0.0, vmax=vmax,
+        _state_space_out(colorbar_name, *anames), cmap=_MULTITASK_HEATMAP_CMAP, vmin=0.0, vmax=vmax,
         ticks=[0.0, vmax], ticklabels=["0", f"{vmax:.1f}"], label=colorbar_label,
         orientation="horizontal", figsize=(1.9, 0.62), rect=(0.05, 0.62, 0.90, 0.24),
         labelsize=8, label_fontsize=8)
@@ -4201,9 +4223,9 @@ def plot_state_space_rdm_stats():
 
     Left: the label-permutation null of the category separation S of the
     mean matrix (one count per permutation, gray) with the observed S as a
-    red line; the title gives S and its one-sided p. Right: the Spearman
+    black line; the title gives S and its one-sided p. Right: the Spearman
     rank correlation between every two runs' task distance matrices (one
-    count per run pair, blue) with its median as a red line: how far the
+    count per run pair, blue) with its median as a black line: how far the
     mean matrix stands for every run. Read from the combined
     state_space_structure.py results; cohort means saved without the null
     array or the run-pair correlations are skipped with the hint to rerun it.
@@ -4293,7 +4315,7 @@ def plot_state_space_rdm_stats_vs_l2():
     with the p above it, over the null's 95th percentile as a gray dash.
     Right: the Spearman rank correlation between every two runs' matrices of
     each cohort, one point per run pair (x jittered), with the median as a
-    red dash: how reproducible the task geometry is across seeds. Tick
+    black dash: how reproducible the task geometry is across seeds. Tick
     labels count the cohort's runs. Read from the combined
     state_space_structure.py results; cohorts saved without the run-pair
     correlations are skipped with the hint to rerun it.
@@ -4362,11 +4384,11 @@ def plot_state_space_rdm_example():
     Figure: the 15 x 15 Euclidean distance matrix between the full-dimensional
     context-end effective-modulation task centroids of the automatically
     selected state-space trial (the run of the PCA and distance-angle figures):
-      state_space_rdm_example_eff_mod.png
+      state_space_rdm_example_eff_mod_{seed}.png
 
     Drawn like plot_state_space_rdm (lower triangle, tree-ordered, labels on
     their category color, separate colorbar figures
-    state_space_rdm_example_colorbar_{key}.png) but from the
+    state_space_rdm_example_colorbar_{key}_{seed}.png) but from the
     per-run cache in the run's own distance units, with that run's saved
     category separation S and permutation p in the legend.
     """
@@ -4391,7 +4413,7 @@ def plot_state_space_rdm_example():
         _plot_state_space_rdm_panel(structure["all_rules"], entry, text,
                                     f"rdm_example_{key}.png",
                                     f"rdm_example_colorbar_{key}.png",
-                                    "Centroid distance", key)
+                                    "Centroid distance", key, anames=(aname,))
 
 
 def _state_space_runs_by_l2(runs):
@@ -4588,6 +4610,9 @@ def plot_state_space_category_vs_untrained():
 # stand side by side at this width. The margins hold the shared y label and
 # the tick labels; the saved image is cropped to its content.
 _STATE_SPACE_STACK_WIDTH_IN = 1.0
+# Its points: darker than _LESION_POINT_COLOR, having no overlay to stand back
+# from (the grey of the composed Figure 4).
+_STATE_SPACE_STACK_POINT_COLOR = "0.45"
 _STATE_SPACE_STACK_XPAD = 0.45
 _STATE_SPACE_STACK_MARGINS_IN = dict(left=0.62, right=0.06, bottom=0.28, top=0.06)
 
@@ -4600,10 +4625,10 @@ def plot_state_space_category_vs_untrained_l2e4():
     example run whose config the untrained networks are built from), for the
     hidden state (top) and the effective modulation W * M (bottom).
 
-    A plain version of plot_state_space_category_vs_untrained, drawn like the
-    other grey scatters of the paper figures: one grey point per network
-    (_LESION_POINT_COLOR, none marked by its own permutation test), with no
-    summary line; the medians are in the save message. The two panels are stacked and
+    A plain version of plot_state_space_category_vs_untrained, drawn in
+    grey: one point per network (_STATE_SPACE_STACK_POINT_COLOR), none marked
+    by its own permutation test, and no summary line; the medians are in the
+    save message. The two panels are stacked and
     share the column labels (under the bottom panel), the y axis and its one
     label; they carry no name of their own. Together they are as tall as
     the panels of the stacked figures (_PRO_ANTI_CUE_STACK_BOX_IN; the PCA
@@ -4643,7 +4668,7 @@ def plot_state_space_category_vs_untrained_l2e4():
             if values.size == 0:
                 continue
             ax.scatter(position + _run_offsets(values.size, 0.07, 0.3), values,
-                       **{**_SCATTER_POINT_STYLE, "color": _LESION_POINT_COLOR})
+                       **{**_SCATTER_POINT_STYLE, "color": _STATE_SPACE_STACK_POINT_COLOR})
         summaries.append(
             f"{key}: " + ", ".join(f"{name} n={values.size} median S={np.median(values):.3f}"
                                    for (_, name, _), values in zip(columns, scores) if values.size)
@@ -4803,7 +4828,7 @@ _STATE_SPACE_PCA_STACK_MARGINS_IN = dict(left=0.42, right=0.06, bottom=0.24, top
 
 def plot_state_space_pca_stacked():
     """
-    Figure: state_space_pca_stacked.png — the context-end PCA of the example
+    Figure: state_space_pca_stacked_{seed}.png — the context-end PCA of the example
     run of the main cohort (L2 = STATE_SPACE_EXAMPLE_L2; the middle panel of
     state_space_hidden and of state_space_eff_mod) for the hidden state (top)
     and the effective modulation W * M (bottom), in one compact figure.
@@ -4850,7 +4875,7 @@ def plot_state_space_pca_stacked():
         ax.tick_params(labelbottom=False, labelleft=False)
         ax.set_ylabel(f"{title}\nPC2", fontsize=6.5)
         ax.set_xlabel("PC1" if below == 0 else "", fontsize=8)
-    _save_fig(fig, _state_space_out("pca_stacked.png"),
+    _save_fig(fig, _state_space_out("pca_stacked.png", aname),
               extra=f"  ({aname}, the example run of the "
                     f"L2={STATE_SPACE_EXAMPLE_L2:.0e} cohort)")
 
@@ -5053,22 +5078,29 @@ _OVERMEMBERSHIP_MARGIN_MIN_DOUBLINGS = 1.0
 # it, so a disc spilling over its ring is enrichment and one inside it
 # depletion. The cells are those of the input and hidden clusters of the
 # example's OVERMEMBERSHIP_CIRCLE_N_BLOCKS most enriched and most depleted
-# well-supported blocks. The circles are one grey with no color scale: the
-# two sizes carry the ratio. The only color is the frame of the deciding
-# block, in the color the block maps give that block's OM, which for the
-# first example is the color of the OM-vs-lesion scatter's "Example block",
-# so the two figures point at one block by one color.
+# well-supported blocks, and of as many most enriched thin blocks (expecting
+# at least OVERMEMBERSHIP_EXAMPLE_MIN_EXPECTED synapses but fewer than the
+# ranking threshold), which bring in the small neuron clusters. A thin
+# block's ring is dashed, its ratio resting on few synapses. The circles are
+# one grey with no color scale: the two sizes carry the ratio. The only color
+# is the frame of the deciding block, in the color the block maps give that
+# block's OM, which for the first example is the color of the OM-vs-lesion
+# scatter's "Example block", so the two figures point at one block by one
+# color.
 OVERMEMBERSHIP_CIRCLE_N_BLOCKS = 3
-_OM_CIRCLE_FIGSIZE = (2.5, 2.5)
+# Side of one cell in inches, the same in every map whatever its grid, and
+# the margins that hold the axis labels and the title.
+_OM_CIRCLE_CELL_IN = 0.36
+_OM_CIRCLE_MARGINS_IN = dict(left=0.3, right=0.1, bottom=0.3, top=0.3)
 _OM_CIRCLE_FILL = "0.72"
+_OM_CIRCLE_THIN_LINESTYLE = (0, (2.0, 1.3))
 _OM_CIRCLE_FRAME_LINEWIDTH = 1.3
 # Radius of the largest disc of the figures, in cells; the ring radius
 # follows from it, shared by the examples.
 _OM_CIRCLE_MAX_RADIUS = 0.46
-_OM_CIRCLE_LEGEND_FIGSIZE = (1.45, 1.95)
-# (observed / expected, label) of the legend figure's three examples, drawn
-# one under the other with the label beside each.
-_OM_CIRCLE_LEGEND_RATIOS = ((0.5, "half"), (1.0, "as expected"), (2.0, "twice"))
+# (observed / expected, label) of the three examples of the OM key.
+_OM_CIRCLE_LEGEND_RATIOS = ((0.5, "OM = −0.5 (half)"), (1.0, "OM = 0 (as expected)"),
+                            (2.0, "OM = +1 (twice)"))
 
 
 def _ranked_om_clusters(ratios, expected, cluster_ids, skip_ids=()):
@@ -5223,47 +5255,59 @@ def _plot_om_block_map(ratio, shown, counted, observed, expected, vmax, margin_l
     _save_fig(fig, out_path, extra=extra)
 
 
-def _om_circle_clusters(ratio, expected, supported, deciding):
+def _om_circle_clusters(ratio, expected, supported, counted, deciding):
     """(input indices, hidden indices) of a circle map: the clusters of the
     OVERMEMBERSHIP_CIRCLE_N_BLOCKS most enriched and of the as many most
-    depleted well-supported blocks of one synapse cluster (ties toward the
-    larger expected count, then the lower indices), with those of the
-    `deciding` block (input, hidden). `ratio`, `expected` and `supported`
-    are (inputs, hiddens); indices are ascending."""
-    blocks = [(ratio[i, j], expected[i, j], int(i), int(j)) for i, j in zip(*np.nonzero(supported))]
-    enriched = sorted(blocks, key=lambda block: (-block[0], -block[1]))
-    depleted = sorted(blocks, key=lambda block: (block[0], -block[1]))
-    chosen = (enriched[:OVERMEMBERSHIP_CIRCLE_N_BLOCKS] + depleted[:OVERMEMBERSHIP_CIRCLE_N_BLOCKS])
+    depleted well-supported blocks of one synapse cluster, and of its as many
+    most enriched thin blocks (`counted` but not `supported`); ties go toward
+    the larger expected count, then the lower indices. The clusters of the
+    `deciding` block (input, hidden) are always included. `ratio`,
+    `expected`, `supported` and `counted` are (inputs, hiddens); indices are
+    ascending."""
+    def blocks(mask, sign):
+        """The selected blocks of `mask`, enriched (sign 1) or depleted (-1) first."""
+        found = [(ratio[i, j], expected[i, j], int(i), int(j)) for i, j in zip(*np.nonzero(mask))]
+        found.sort(key=lambda block: (-sign * block[0], -block[1]))
+        return found[:OVERMEMBERSHIP_CIRCLE_N_BLOCKS]
+
+    chosen = blocks(supported, 1) + blocks(supported, -1) + blocks(counted & ~supported, 1)
     return (sorted({block[2] for block in chosen} | {int(deciding[0])}),
             sorted({block[3] for block in chosen} | {int(deciding[1])}))
 
 
-def _om_circle_patches(ax, center, ratio, ring_radius):
+def _om_circle_patches(ax, center, ratio, ring_radius, thin=False):
     """One block as two circles at `center`: the disc of the observed count
     (area `ratio` times the ring's; none without a synapse) under the ring
-    of the expected count."""
+    of the expected count, dashed for a `thin` block."""
     if ratio > 0:
         ax.add_patch(mpl.patches.Circle(center, ring_radius * np.sqrt(ratio),
                                         facecolor=_OM_CIRCLE_FILL, edgecolor="none", zorder=2))
     ax.add_patch(mpl.patches.Circle(center, ring_radius, facecolor="none", edgecolor="k",
-                                    linewidth=0.7, zorder=3))
+                                    linewidth=0.7, zorder=3,
+                                    linestyle=_OM_CIRCLE_THIN_LINESTYLE if thin else "-"))
 
 
-def _plot_om_circle_map(ratio, shown, ring_radius, deciding, title, out_path, extra="",
+def _plot_om_circle_map(ratio, shown, thin, ring_radius, deciding, title, out_path, extra="",
                         frame_color="k"):
-    """The circle map of one synapse cluster: `ratio` (observed/expected) and
-    `shown` are (inputs, hiddens) over the selected clusters in their drawn
-    order, x the input (pre) cluster, y the hidden (post) cluster. Each shown
-    block is drawn by _om_circle_patches with one `ring_radius`; a block
-    that is not shown (too few expected synapses) stays empty, which no
-    drawn block does, since even one without a synapse keeps its ring. The
+    """The circle map of one synapse cluster: `ratio` (observed/expected),
+    `shown` and `thin` are (inputs, hiddens) over the selected clusters in
+    their drawn order, x the input (pre) cluster, y the hidden (post)
+    cluster. Each shown block is drawn by _om_circle_patches with one
+    `ring_radius`, a `thin` one with a dashed ring; a block that is not shown
+    (hardly any expected synapses) stays empty, which no drawn block does,
+    since even one without a synapse keeps its ring. The
     `deciding` block (input, hidden) is framed in `frame_color` (the caller
     passes the block maps' color of that block's OM). The axes carry no
     cluster names; the caller's saved message lists them."""
     n_in, n_hid = ratio.shape
-    fig, ax = plt.subplots(figsize=_OM_CIRCLE_FIGSIZE)
+    margins = _OM_CIRCLE_MARGINS_IN
+    width = margins["left"] + n_in * _OM_CIRCLE_CELL_IN + margins["right"]
+    height = margins["bottom"] + n_hid * _OM_CIRCLE_CELL_IN + margins["top"]
+    fig = plt.figure(figsize=(width, height))
+    ax = fig.add_axes([margins["left"] / width, margins["bottom"] / height,
+                       n_in * _OM_CIRCLE_CELL_IN / width, n_hid * _OM_CIRCLE_CELL_IN / height])
     for i, j in zip(*np.nonzero(shown)):
-        _om_circle_patches(ax, (i + 0.5, j + 0.5), ratio[i, j], ring_radius)
+        _om_circle_patches(ax, (i + 0.5, j + 0.5), ratio[i, j], ring_radius, thin=thin[i, j])
     ax.add_patch(mpl.patches.Rectangle((deciding[0] + 0.02, deciding[1] + 0.02), 0.96, 0.96,
                                        facecolor="none", edgecolor=frame_color,
                                        linewidth=_OM_CIRCLE_FRAME_LINEWIDTH, zorder=4))
@@ -5276,29 +5320,49 @@ def _plot_om_circle_map(ratio, shown, ring_radius, deciding, title, out_path, ex
     ax.set_xlabel("Input cluster", fontsize=8)
     ax.set_ylabel("Hidden cluster", fontsize=8)
     ax.set_title(title, fontsize=8)
-    fig.tight_layout()
     _save_fig(fig, out_path, extra=extra)
 
 
-def _save_om_circle_legend(out_path):
-    """The circle maps' key as its own small figure (only when legends are
-    on): the circles at _OM_CIRCLE_LEGEND_RATIOS one under the other, each
-    with its label to the right, under the line that names ring and disc."""
+def _save_om_circle_legends(select_min):
+    """The circle maps' two keys, each its own small figure (only when
+    legends are on): `..._legend_symbols` says what each mark is by showing
+    it alone (the ring of the expected count, the disc of the observed one,
+    the dashed ring of a block expecting fewer than `select_min` synapses),
+    and `..._legend_om` defines over-membership and shows the two circles at
+    _OM_CIRCLE_LEGEND_RATIOS, each with its OM."""
     if not SHOW_LEGEND:
         return
-    n_rows = len(_OM_CIRCLE_LEGEND_RATIOS)
-    fig, ax = plt.subplots(figsize=_OM_CIRCLE_LEGEND_FIGSIZE)
     ring_radius = _OM_CIRCLE_MAX_RADIUS / np.sqrt(max(ratio for ratio, _ in _OM_CIRCLE_LEGEND_RATIOS))
-    for position, (ratio, label) in enumerate(_OM_CIRCLE_LEGEND_RATIOS):
-        _om_circle_patches(ax, (0.5, position + 0.5), ratio, ring_radius)
-        ax.text(1.15, position + 0.5, label, ha="left", va="center", fontsize=6)
-    ax.text(0.0, -0.15, "ring: expected synapses\ndisc: observed (area)", ha="left", va="bottom",
-            fontsize=6)
-    ax.set_xlim(0, 2.9)
-    ax.set_ylim(n_rows + 0.05, -0.9)
-    ax.set_aspect("equal")
-    ax.axis("off")
-    _save_fig(fig, out_path, extra="  (key of overmembership_examples_circles)")
+
+    def ring(ax, center, thin):
+        _om_circle_patches(ax, center, 0.0, ring_radius, thin=thin)
+
+    def disc(ax, center):
+        ax.add_patch(mpl.patches.Circle(center, ring_radius, facecolor=_OM_CIRCLE_FILL,
+                                        edgecolor="none"))
+
+    symbols = [(lambda ax, center: ring(ax, center, False), "expected synapses"),
+               (disc, "observed synapses"),
+               (lambda ax, center: ring(ax, center, True), f"expected, fewer than {select_min:g}")]
+    scale = [(lambda ax, center, ratio=ratio: _om_circle_patches(ax, center, ratio, ring_radius), label)
+             for ratio, label in _OM_CIRCLE_LEGEND_RATIOS]
+    for name, rows, title in (
+            ("symbols", symbols, None),
+            ("om", scale, "Over-membership (OM)\n= observed / expected − 1")):
+        # One under the other, the label to the right of each, 0.42 in a row.
+        top = 0.0 if title is None else 0.75
+        fig = plt.figure(figsize=(1.75, 0.42 * (len(rows) + top)))
+        ax = fig.add_axes([0, 0, 1, 1])
+        for position, (draw, label) in enumerate(rows):
+            draw(ax, (0.5, position + 0.5))
+            ax.text(1.15, position + 0.5, label, ha="left", va="center", fontsize=6)
+        if title is not None:
+            ax.text(0.04, -0.12, title, ha="left", va="bottom", fontsize=6)
+        ax.set_xlim(0, 1.75 / 0.42)
+        ax.set_ylim(len(rows), -top)
+        ax.axis("off")
+        _save_fig(fig, _multitask_out(f"overmembership_examples_circles_legend_{name}.png"),
+                  extra="  (key of overmembership_examples_circles)")
 
 
 # Overview of the example ranking: on the log size axis a cluster's median
@@ -5316,7 +5380,7 @@ def _plot_om_cluster_overview(sizes, block_oms, names, shown, out_path, extra=""
 
     Drawn like the per-run `_seeds` figures: the data value is a point in
     the statistics blue, here each cluster's peak OM, the quantity that
-    ranks the examples, and the summary of the distribution is the red
+    ranks the examples, and the summary of the distribution is the black
     overlay, a dash at the median with a bar over the interquartile range
     (_TREND_LINE_COLOR); a thin grey line spans the full range down from
     the peak. `shown` flags the example clusters, whose peaks are larger
@@ -5480,7 +5544,8 @@ def plot_overmembership_examples():
     well-supported blocks) and the axis order go to the saved message rather
     than onto the figure.
 
-    Outputs, rank r = 1..N: `overmembership_examples_supported_<r>`, a block
+    Outputs, each name ending in the run's seed except the circle maps'
+    keys, rank r = 1..N: `overmembership_examples_supported_<r>`, a block
     map of the blocks that rank the examples (expected >=
     OVERMEMBERSHIP_EXAMPLE_SELECT_MIN_EXPECTED synapses), each a cell colored
     by OM on a diverging scale centered on chance (_om_block_cmap_norm), the
@@ -5509,27 +5574,32 @@ def plot_overmembership_examples():
     reliable ratios, and those maps were removed.
 
     Each example is also saved as `overmembership_examples_circles_<r>`, a
-    reading aid for what over-membership is: a few of its well-supported
-    blocks as two circles each, a black ring for the expected synapse count,
-    the same size in every cell and both figures, and a grey disc whose
-    area is observed/expected times the ring's, so a disc beyond its ring
-    is enrichment, one inside it depletion and a ring alone a block without
-    a synapse (_plot_om_circle_map; one grey, no color scale, no marginal
+    reading aid for what over-membership is: a few of its blocks as two
+    circles each, a black ring for the expected synapse count, the same size
+    in every cell and both figures, and a grey disc whose area is
+    observed/expected times the ring's, so a disc beyond its ring is
+    enrichment, one inside it depletion and a ring alone a block without a
+    synapse (_plot_om_circle_map; one grey, no color scale, no marginal
     bars). The cells are those of the input and hidden clusters of the
     example's OVERMEMBERSHIP_CIRCLE_N_BLOCKS most enriched and most depleted
-    well-supported blocks (_om_circle_clusters), in the block map's axis
-    order; a cell below the ranking threshold stays empty and the deciding
-    block is framed in the block maps' color of its OM (for example 1 the
-    color of the scatter's example block, the same block). These are the
-    example's most extreme blocks, a fraction of its synapses that the saved
-    message states; the key, its three circles one under the other, is
-    saved as `overmembership_examples_circles_legend` when legends are on.
+    well-supported blocks and of as many most enriched thin ones, which
+    expect fewer synapses than the ranking threshold (_om_circle_clusters),
+    in enrichment order as in the block map. A thin block's ring is dashed;
+    a cell expecting fewer than OVERMEMBERSHIP_EXAMPLE_MIN_EXPECTED synapses
+    stays empty and the deciding block is framed in the block maps' color of
+    its OM (for example 1 the color of the scatter's example block, the same
+    block). These are the example's most extreme blocks, a fraction of its
+    synapses that the saved message states. With legends on, two keys are
+    saved (_save_om_circle_legends):
+    `overmembership_examples_circles_legend_symbols` for the marks and
+    `overmembership_examples_circles_legend_om`, which defines OM and shows
+    it at half, one and two times the expected count.
 
     `overmembership_examples_overview` places the examples among the other
     synapse clusters: every cluster with a well-supported block as a column
     at its synapse count, showing the distribution of its OM over those
     blocks: the peak that ranks the examples as a point, the median and
-    interquartile range as the red overlay and the full range as a grey
+    interquartile range as the black overlay and the full range as a grey
     line (_plot_om_cluster_overview); the examples' peaks are ringed in
     black and named. A cluster's peak is the upper end of its
     own distribution, and the range widens with the number of blocks a
@@ -5579,7 +5649,14 @@ def plot_overmembership_examples():
                                      np.nonzero(counted.any(axis=1))[0], axis=1)
         order_hidden = _om_axis_order(observed[cluster_index], expected[cluster_index], counted,
                                       np.nonzero(counted.any(axis=0))[0], axis=0)
-        # The map keeps the clusters with a well-supported block.
+        # The circle map: the clusters of the most extreme well-supported
+        # blocks and of the most enriched thin ones, in the same order.
+        circle_input, circle_hidden = _om_circle_clusters(
+            ratio, expected[cluster_index], supported[cluster_index], counted, top)
+        circle_maps.append((rank, cluster_index, top,
+                            [i for i in order_input if i in circle_input],
+                            [j for j in order_hidden if j in circle_hidden]))
+        # The block map keeps the clusters with a well-supported block.
         order_input = [i for i in order_input if supported[cluster_index][i].any()]
         order_hidden = [j for j in order_hidden if supported[cluster_index][:, j].any()]
         grid = np.ix_(order_input, order_hidden)
@@ -5593,7 +5670,7 @@ def plot_overmembership_examples():
             expected[cluster_index][grid], vmax, margin_limit,
             (order_input.index(top[0]), order_hidden.index(top[1])),
             f"Synapse cluster C{cluster_id}",
-            _multitask_out(f"overmembership_examples_supported_{rank}.png"),
+            _multitask_out(f"overmembership_examples_supported_{rank}.png", ANAME),
             extra=(f"  ({ANAME}; fixed k={OVERMEMBERSHIP_EXAMPLE_FIXED_K}; var-weighted "
                    f"unnormalized modulation; unnormalized input/hidden) example {rank}: synapse "
                    f"cluster C{cluster_id}: the {int(sub_shown.sum())} blocks expecting >= "
@@ -5610,15 +5687,8 @@ def plot_overmembership_examples():
                    f"{expected[cluster_index][top]:.2f} expected; blocks with expected >= "
                    f"{select_min:g} rank the examples)"
                    + (f"; runners-up: {runners}" if runners else "")))
-        # The circle map: the clusters of the most extreme well-supported
-        # blocks, in the block map's axis order.
-        circle_input, circle_hidden = _om_circle_clusters(
-            ratio, expected[cluster_index], supported[cluster_index], top)
-        circle_input = [i for i in order_input if i in circle_input]
-        circle_hidden = [j for j in order_hidden if j in circle_hidden]
-        circle_maps.append((rank, cluster_index, top, circle_input, circle_hidden))
     # One ring size for every circle map: the largest drawn disc fills its cell.
-    largest = max((ratios[index][np.ix_(rows, cols)][supported[index][np.ix_(rows, cols)]].max()
+    largest = max((ratios[index][np.ix_(rows, cols)][stable[index][np.ix_(rows, cols)]].max()
                    for _, index, _, rows, cols in circle_maps), default=1.0)
     ring_radius = _OM_CIRCLE_MAX_RADIUS / np.sqrt(max(1.0, float(largest)))
     # The frame of each deciding block takes the block maps' color of its OM;
@@ -5626,27 +5696,31 @@ def plot_overmembership_examples():
     frame_cmap, frame_norm = _om_block_cmap_norm(vmax)
     for rank, cluster_index, top, rows, cols in circle_maps:
         grid = np.ix_(rows, cols)
-        shown = supported[cluster_index][grid]
+        shown = stable[cluster_index][grid]
+        thin = shown & ~supported[cluster_index][grid]
         drawn_ratio = ratios[cluster_index][grid]
         drawn_observed = observed[cluster_index][grid][shown].sum()
         _plot_om_circle_map(
-            drawn_ratio, shown, ring_radius, (rows.index(top[0]), cols.index(top[1])),
+            drawn_ratio, shown, thin, ring_radius, (rows.index(top[0]), cols.index(top[1])),
             f"Synapse cluster C{cluster_ids[cluster_index]}",
-            _multitask_out(f"overmembership_examples_circles_{rank}.png"),
+            _multitask_out(f"overmembership_examples_circles_{rank}.png", ANAME),
             frame_color=frame_cmap(frame_norm(
                 float(ratios[cluster_index][top[0], top[1]]) - 1.0)),
             extra=(f"  ({ANAME}) example {rank}: synapse cluster C{cluster_ids[cluster_index]}, "
                    f"the clusters of its {OVERMEMBERSHIP_CIRCLE_N_BLOCKS} most enriched and "
                    f"{OVERMEMBERSHIP_CIRCLE_N_BLOCKS} most depleted blocks expecting >= "
-                   f"{select_min:g} synapses: input {', '.join(_labels(rows))}; hidden "
+                   f"{select_min:g} synapses and of its {OVERMEMBERSHIP_CIRCLE_N_BLOCKS} most "
+                   f"enriched thinner ones: input {', '.join(_labels(rows))}; hidden "
                    f"{', '.join(_labels(cols))}; {int(shown.sum())}/{shown.size} blocks drawn "
-                   f"(the others expect < {select_min:g} synapses and stay empty), holding "
+                   f"({int(thin.sum())} with a dashed ring, expecting "
+                   f"{OVERMEMBERSHIP_EXAMPLE_MIN_EXPECTED:g} to {select_min:g} synapses; those "
+                   f"expecting fewer stay empty), holding "
                    f"{drawn_observed / observed[cluster_index].sum():.0%} of the cluster's "
                    f"synapses; ring: expected count, disc area: observed/expected "
                    f"({drawn_ratio[shown].min():.2f} to {drawn_ratio[shown].max():.2f}); "
                    f"framed in its block-map color: deciding block"))
     if circle_maps:
-        _save_om_circle_legend(_multitask_out("overmembership_examples_circles_legend.png"))
+        _save_om_circle_legends(select_min)
     # Every ranked cluster, by size and by the peak OM that ranks it. A
     # cluster's size is its expected count summed over the blocks.
     sizes = [float(expected[index].sum()) for index in ranked]
@@ -5660,7 +5734,7 @@ def plot_overmembership_examples():
     n_unranked = len(cluster_ids) - len(ranked)
     _plot_om_cluster_overview(
         sizes, block_oms, [f"C{cid}" for _, cid in peaks], shown,
-        _multitask_out("overmembership_examples_overview.png"),
+        _multitask_out("overmembership_examples_overview.png", ANAME),
         extra=(f"  ({ANAME}) {len(ranked)} synapse clusters with a block expecting >= "
                f"{select_min:g} synapses ({n_unranked} without one or unresponsive left out); "
                f"OM over those blocks, each block one sample: {ranking}; "
@@ -5669,7 +5743,7 @@ def plot_overmembership_examples():
     ticks = sorted({-1.0, 0.0, vmax / 2, vmax})
     cmap, norm = _om_block_cmap_norm(vmax)
     _save_standalone_colorbar(
-        _multitask_out("overmembership_examples_colorbar.png"),
+        _multitask_out("overmembership_examples_colorbar.png", ANAME),
         cmap=cmap, norm=norm, ticks=ticks,
         ticklabels=[f"{tick:g}" for tick in ticks], label="OM (observed / expected − 1)",
         **_VERTICAL_COLORBAR_STYLE)
@@ -5799,10 +5873,10 @@ def plot_lesion_heatmap():
     # Ticks every 30, symmetric around 0, within [-vmax, vmax]
     _tick_max = int(np.floor(vmax / 30.0)) * 30
     _ticks = np.arange(-_tick_max, _tick_max + 1, 30)
-    out_path = _multitask_out("lesion_heatmap_unnorm.png")
+    out_path = _multitask_out("lesion_heatmap_unnorm.png", LESION_ANAME)
     _save_fig(fig, out_path, extra=f"  (modulation lesion: {LESION_HEATMAP_MODE})")
     _save_standalone_colorbar(
-        _multitask_out("lesion_heatmap_unnorm_colorbar.png"),
+        _multitask_out("lesion_heatmap_unnorm_colorbar.png", LESION_ANAME),
         cmap="RdBu_r",
         vmin=-vmax,
         vmax=vmax,
@@ -5891,7 +5965,7 @@ def plot_lesion_cluster_sizes():
     axes[1].set_xlabel("Cluster", fontsize=8)
 
     fig.tight_layout()
-    _save_fig(fig, _multitask_out("lesion_cluster_sizes.png"))
+    _save_fig(fig, _multitask_out("lesion_cluster_sizes.png", LESION_ANAME))
 
 
 # ─── Figure: OM vs lesion ────────────────────────────────────────────────────
@@ -6163,7 +6237,7 @@ def plot_om_vs_lesion():
     # The two panels at the axes box of the single-panel lesion scatters;
     # their statistics legend is taller, so tight_layout alone leaves less.
     _fit_axes_boxes(fig, list(axes), _LESION_SCATTER_BOX_INCHES)
-    out_path = _multitask_out("om_vs_lesion_scatter.png")
+    out_path = _multitask_out("om_vs_lesion_scatter.png", aname)
     run_note = ("" if aname == LESION_ANAME else
                 f"; the OM examples' run, not the lesion example {LESION_ANAME}")
     highlight_note = ("" if highlight is None else
@@ -6231,7 +6305,7 @@ def plot_om_vs_lesion_seeds():
             is_significant = entry["p_perm"] < 0.05
             significant += int(is_significant)
             _significance_marker(ax, offset, entry["rho"], is_significant,
-                                 color=_LESION_POINT_COLOR, hollow_edge=_LESION_POINT_COLOR)
+                                 color=_LESION_POINT_COLOR)
         ax.hlines(np.median(rhos), -0.22, 0.22, color=_TREND_LINE_COLOR, linewidth=1.8, zorder=4)
         p_value, p_text = _wilcoxon_vs_zero(rhos, alternative=alternative)
         ax.set_xticks([0])
@@ -6240,7 +6314,7 @@ def plot_om_vs_lesion_seeds():
         ax.set_ylabel(r"Spearman $\rho$" + f"\n(OM vs {label})", fontsize=7)
         ax.spines[["top", "right"]].set_visible(False)
         ax.tick_params(axis="y", labelsize=_STAT_SCATTER_TICK_FONTSIZE)
-        _seeds_legend(ax, _significance_legend_handles(_LESION_POINT_COLOR, _LESION_POINT_COLOR),
+        _seeds_legend(ax, _significance_legend_handles(_LESION_POINT_COLOR),
                       len(runs),
                       note="Wilcoxon signed-rank,\n" + rf"$\rho$ {sign} 0 (one-sided): {p_text}")
         directional = np.sum(rhos < 0) if alternative == "less" else np.sum(rhos > 0)
@@ -6258,9 +6332,9 @@ _PLASTICITY_SHARE_YLIM = (-0.6, 1.6)
 _PLASTICITY_SHARE_FIGSIZE = (4.6, 2.8)
 _PLASTICITY_SHARE_FAMILY_LABELS = {"reaction": "No working memory",
                                    "memory": "Working memory"}
-# Cells are lesion-figure points (_LESION_POINT_COLOR, grey), so each run's
-# median dash is drawn near black to stay distinct from them.
-_PLASTICITY_SHARE_RUN_MEDIAN_COLOR = "0.15"
+# Each run's median dash: darker than the lesion grey of the cells and lighter
+# than the black dash of the pooled median.
+_PLASTICITY_SHARE_RUN_MEDIAN_COLOR = "0.45"
 # Task labels slant at this angle from horizontal: low enough that the long
 # names stay short vertically, high enough that neighbors do not overlap.
 _PLASTICITY_SHARE_TICK_ROTATION = 45
@@ -6322,8 +6396,8 @@ def _draw_plasticity_share_axes(ax, tasks, family, cells, medians, run_medians=N
     `violins` as the kernel density of _draw_plasticity_share_violin (points
     where it declines), with values beyond _PLASTICITY_SHARE_YLIM as hollow
     triangles at the edge, all in _LESION_POINT_COLOR, `medians[i]` as the
-    red dash and, when given, `run_medians[i]` (one value per run) as short
-    near-black dashes. Returns the number of clipped cells."""
+    black dash and, when given, `run_medians[i]` (one value per run) as short
+    thin grey dashes. Returns the number of clipped cells."""
     order = ([index for index, kind in enumerate(family) if kind == "reaction"]
              + [index for index, kind in enumerate(family) if kind == "memory"])
     n_no_memory = sum(kind == "reaction" for kind in family)
@@ -6405,7 +6479,7 @@ def plot_plasticity_share():
 
     One column per task, no-working-memory tasks first. Pale grey points are
     the saved share values, one per (task, synapse cluster) cell whose zero_W
-    effect was significant; the red dash is the saved task median. Share 1
+    effect was significant; the black dash is the saved task median. Share 1
     means freezing the plasticity of that cluster costs the task as much as
     removing its weights; 0 means the static wiring suffices. Values beyond
     the y-limits are drawn as hollow triangles at the edge, so no cell is
@@ -6427,7 +6501,7 @@ def plot_plasticity_share():
     _legend(ax, handles=[_plasticity_share_median_handle()], loc="lower center", fontsize=6,
             frameon=True)
     fig.tight_layout()
-    _save_fig(fig, _multitask_out("plasticity_share.png"),
+    _save_fig(fig, _multitask_out("plasticity_share.png", LESION_ANAME),
               extra=f"  [{LESION_ANAME}] {saved['n_cells']} cells, {n_clipped} beyond y-limits")
 
 
@@ -6491,8 +6565,8 @@ def plot_plasticity_share_cohort_violin():
     (scipy's Scott bandwidth) over their range, every column scaled to the
     same peak width, so the shapes compare and the counts do not; cells
     beyond the y-limits are hollow triangles at the edge and are left out of
-    the density. The short near-black dashes are the runs' saved task
-    medians and the red dash the median of the pooled cells; the legend
+    the density. The short thin grey dashes are the runs' saved task
+    medians and the black dash the median of the pooled cells; the legend
     title gives the run count. A task with fewer than three cells within the
     limits, or with all of them equal, shows its points instead. Only saved
     values are drawn; the figure is skipped below two runs. A point overlay
@@ -6664,7 +6738,7 @@ def plot_task_sharing_cohort():
             excess, p_values = excess[defined], p_values[defined]
             for offset, value, p_value in zip(offsets[defined], excess, p_values):
                 _significance_marker(ax, position + offset, value, p_value < 0.05, size=18,
-                                     color=_LESION_POINT_COLOR, hollow_edge=_LESION_POINT_COLOR)
+                                     color=_LESION_POINT_COLOR)
             if n_defined:
                 ax.hlines(np.median(excess), position - 0.3, position + 0.3,
                           color=_TREND_LINE_COLOR, linewidth=1.8, zorder=4)
@@ -6692,7 +6766,7 @@ def plot_task_sharing_cohort():
     axs[0].set_ylim(min(low, -0.05), high + 0.18 * (high - low))
     axs[len(axs) // 2].set_ylabel("Excess shared impaired clusters\n(Jaccard, related - other pairs)",
                                   fontsize=8)
-    filled, hollow = _significance_legend_handles(_LESION_POINT_COLOR, _LESION_POINT_COLOR)
+    filled, hollow = _significance_legend_handles(_LESION_POINT_COLOR)
     filled.set_label("run, permutation p < 0.05")
     median = mpl.lines.Line2D([], [], color=_TREND_LINE_COLOR, linewidth=1.8,
                               label="median over runs")
@@ -6744,7 +6818,7 @@ _SSL_PAIR_TITLE_TOP = 0.91
 # order; the labels are short because they sit under three ticks of the
 # per-family cohort figure. The `_families` grid colors the pairs of one
 # family by it (categorical c_vals, SCHEME.md: statistics overlay) over the
-# lesion scatters' grey; the red guide stays the only line. The color key is
+# lesion scatters' grey; the black guide stays the only line. The color key is
 # its own small figure (_SSL_FAMILY_LEGEND_FIGSIZE), so the panels keep the
 # full-pairs grid's size.
 _SSL_FAMILIES = (("go", "go", c_vals[1]), ("decision", "decision", c_vals[9]),
@@ -6818,7 +6892,8 @@ def _ssl_grid(entry, out_name, draw_panel):
                 ax.set_ylim(bottom=0)
     fig.tight_layout(rect=(0, 0, 1, _SSL_PAIR_TITLE_TOP))
     _ssl_pair_titles(fig, axs[0], [title for _, title in _SSL_CLUSTER_TYPES])
-    _save_fig(fig, _multitask_out(out_name), extra=f"  [{LESION_ANAME}] " + "; ".join(notes))
+    _save_fig(fig, _multitask_out(out_name, LESION_ANAME),
+              extra=f"  [{LESION_ANAME}] " + "; ".join(notes))
 
 
 def _ssl_full_statistic(entry, measure, representation, cluster_type):
@@ -6884,7 +6959,7 @@ def _ssl_seeds(out_name, columns, statistic, ylabel_suffix, significance_label):
                 for offset, (rho, p_value) in zip(offsets, statistics):
                     _significance_marker(ax, position + offset, rho,
                                          p_value < _STATE_SPACE_SIGNIFICANCE, size=22,
-                                         color=_LESION_POINT_COLOR, hollow_edge=_LESION_POINT_COLOR)
+                                         color=_LESION_POINT_COLOR)
                 ax.hlines(np.median(rhos), position - 0.3, position + 0.3, color=_TREND_LINE_COLOR,
                           linewidth=1.8, zorder=4)
                 p_cohort, p_text = _wilcoxon_vs_zero(rhos)
@@ -6903,7 +6978,7 @@ def _ssl_seeds(out_name, columns, statistic, ylabel_suffix, significance_label):
             ax.tick_params(axis="y", labelsize=7)
         axs[row, 0].set_ylabel(r"Spearman $\rho$" + f"{ylabel_suffix}\n(distance vs lesion-profile\n"
                                f"{measure['short']})", fontsize=7)
-    handles = _significance_legend_handles(_LESION_POINT_COLOR, _LESION_POINT_COLOR)
+    handles = _significance_legend_handles(_LESION_POINT_COLOR)
     handles[0].set_label(f"{significance_label} p < {_STATE_SPACE_SIGNIFICANCE}")
     _state_space_figure_legend(
         fig, handles + [mpl.lines.Line2D([], [], color=_TREND_LINE_COLOR, linewidth=1.8,
@@ -6975,7 +7050,7 @@ def _state_space_vs_lesion_entry(combined, aname):
 
 def plot_state_space_vs_lesion():
     """
-    Figure: multitask_state_space_vs_lesion.png — do tasks whose context-end
+    Figure: multitask_state_space_vs_lesion_{seed}.png — do tasks whose context-end
     states lie closer depend on the same clusters? LESION_ANAME, a 2 x 4
     grid: one row per representation of the context-end state (hidden state,
     W * M) and, per cluster type (neuron clusters, synapse clusters, titled
@@ -6997,7 +7072,7 @@ def plot_state_space_vs_lesion():
     multiple_task/state_space_vs_lesion.py; a positive rho for the distance
     and a negative one for the similarity link the task geometry of the
     state-space chapter to the causal dependence of the lesion chapter. The
-    red line is the script's saved OLS guide, as in the causal-vs-activity
+    black line is the script's saved OLS guide, as in the causal-vs-activity
     scatter: descriptive only, the statistic is the rank correlation.
     plot_state_space_vs_lesion_families is the same grid with the task
     families marked and the within-family permutation p added.
@@ -7023,7 +7098,7 @@ def plot_state_space_vs_lesion():
 
 def plot_state_space_vs_lesion_families():
     """
-    Figure: multitask_state_space_vs_lesion_families.png — the grid of
+    Figure: multitask_state_space_vs_lesion_families_{seed}.png — the grid of
     multitask_state_space_vs_lesion with the task families made visible.
     The same points and guide lines; the pairs of two tasks of one family
     (go, decision-making or matching, the results' `families`) in that
@@ -7189,7 +7264,7 @@ def plot_input_weight_correlation():
     ax.set_yticklabels(all_input, rotation=0, fontsize=7)
 
     fig.tight_layout()
-    out_path = _multitask_out("input_weight_correlation.png")
+    out_path = _multitask_out("input_weight_correlation.png", ANAME)
     _save_fig(fig, out_path)
 
 
@@ -7222,7 +7297,7 @@ _ROW_ORGANIZATION_YTICKS = (0.25, 0.5, 1, 2, 4, 8, 16)
 # Within a representation's column the trained runs sit left of the untrained
 # controls, each sub-column this far from the column's center.
 _ROW_ORGANIZATION_SPLIT = 0.2
-_ROW_ORGANIZATION_UNTRAINED_MEDIAN = "0.35"
+_ROW_ORGANIZATION_UNTRAINED_MEDIAN = "0.6"
 _ROW_SAME_TASK_BAR = 0.26
 _ROW_SAME_TASK_Y_TOP = 112                # head room for the stars above 100%
 # Width per group of the per-task / per-period bar figures; with untrained
@@ -7692,7 +7767,7 @@ def plot_row_cluster_organization():
     cluster sizes give; so 1 (dashed) is chance on both panels, and the
     representations compare although they have different numbers of row
     clusters. Each panel has its own logarithmic y range. In each representation's column
-    the trained runs (filled, red median dash) sit left of the untrained
+    the trained runs (filled, black median dash) sit left of the untrained
     networks (hollow, gray median dash: untrained_clustering.py, fresh
     weights of one run's config of the same architecture, clustered by the
     same pipeline; the saved message names the config and init seeds).
@@ -8872,7 +8947,7 @@ def _plot_cluster_corr_vs_lesion_variants(variants):
                           legend_handles=handles, xlabel=f"{tuning_word} correlation",
                           ylabel="Lesion similarity (r)", point_color=_LESION_POINT_COLOR)
             fig.tight_layout()
-            _save_fig(fig, _multitask_out(f"cluster_corr_vs_lesion_{clean_name}.png"),
+            _save_fig(fig, _multitask_out(f"cluster_corr_vs_lesion_{clean_name}.png", LESION_ANAME),
                       extra=f" [{LESION_ANAME}]")
 
 
@@ -8957,7 +9032,7 @@ def _plot_cluster_corr_seed_rhos(runs, out_name):
         for position, side in zip(positions, sides):
             _significance_marker(ax, position + offset, entries[side]["rho"],
                                  entries[side]["p_perm"] < 0.05,
-                                 color=_LESION_POINT_COLOR, hollow_edge=_LESION_POINT_COLOR)
+                                 color=_LESION_POINT_COLOR)
     cohort_tests, test_texts = {}, []
     for position, side in zip(positions, sides):
         rhos = [entries[side]["rho"] for entries in runs.values()]
@@ -8972,7 +9047,7 @@ def _plot_cluster_corr_seed_rhos(runs, out_name):
     ax.set_ylabel(r"Spearman $\rho$" + "\n(tuning vs lesion similarity)", fontsize=7)
     ax.spines[["top", "right"]].set_visible(False)
     ax.tick_params(axis="y", labelsize=_STAT_SCATTER_TICK_FONTSIZE)
-    _seeds_legend(ax, _significance_legend_handles(_LESION_POINT_COLOR, _LESION_POINT_COLOR),
+    _seeds_legend(ax, _significance_legend_handles(_LESION_POINT_COLOR),
                   len(runs),
                   note="Wilcoxon signed-rank vs 0:\n" + ", ".join(test_texts))
     fig.tight_layout()
@@ -9027,8 +9102,10 @@ _CAUSAL_VS_ACTIVITY_X_DEFINITION = "pearson_corr_of_task_mean_activity_variance_
 _CAUSAL_VS_ACTIVITY_Y_DEFINITION = "pearson_corr_of_task_lesion_effect_profiles_over_neuron_clusters"
 _CAUSAL_VS_ACTIVITY_MOD_X_DEFINITION = "pearson_corr_of_task_mean_abs_modulation_variance_profiles"
 _CAUSAL_VS_ACTIVITY_MOD_Y_DEFINITION = "pearson_corr_of_task_lesion_effect_profiles_over_synapse_clusters"
-_CAUSAL_VS_ACTIVITY_SIDE_LABELS = {"hidden": "Hidden activity", "input": "Input activity",
-                                   "modulation": "Modulation"}
+# What the x axis compares between two tasks: their variance profiles over the
+# side's units, called tuning as in the cluster-level scatters.
+_CAUSAL_VS_ACTIVITY_SIDE_LABELS = {"hidden": "hidden tuning", "input": "input tuning",
+                                   "modulation": "modulation tuning"}
 # Unnormalized neuron clusters and raw task-variance features on both neuron
 # sides, matching the lesion heatmap and the hidden tuning-vs-lesion scatter.
 _CAUSAL_VS_ACTIVITY_VARIANT = "unnormalized"
@@ -9115,11 +9192,13 @@ def plot_causal_vs_activity():
                       _rank_association_label(entry["association"], unit="tasks"),
                       trend_line=entry["trend_line"],
                       # Two lines each: the square axes box is about 1.5 in wide,
-                      # narrower than either label on one line.
-                      xlabel=f"Similarity:\n{_CAUSAL_VS_ACTIVITY_SIDE_LABELS[side].lower()}",
-                      ylabel="Similarity:\nlesion profiles", point_color=_LESION_POINT_COLOR)
+                      # narrower than either label on one line. "Between-task"
+                      # because the cluster-level scatters compare clusters.
+                      xlabel=f"Between-task similarity:\n{_CAUSAL_VS_ACTIVITY_SIDE_LABELS[side]} (r)",
+                      ylabel="Between-task similarity:\nlesion effects (r)",
+                      point_color=_LESION_POINT_COLOR)
         fig.tight_layout()
-        _save_fig(fig, _multitask_out(f"causal_vs_activity_tasks_{side}.png"),
+        _save_fig(fig, _multitask_out(f"causal_vs_activity_tasks_{side}.png", LESION_ANAME),
                   extra=f" [{LESION_ANAME}] {entry['n_tasks']} tasks")
 
 
@@ -9161,7 +9240,7 @@ _CAUSAL_SEEDS_BOX_ORIGIN = (0.3, 0.2)    # lower-left corner, figure fraction
 
 def _causal_seeds_legend_handles():
     """Legend entries of the causal-vs-activity and task-specificity seeds
-    figures: significant and non-significant runs, and the red median dash
+    figures: significant and non-significant runs, and the black median dash
     with its interquartile bar."""
     filled = mpl.lines.Line2D([], [], marker="o", linestyle="none", color=_LESION_POINT_COLOR,
                               markeredgecolor="none", markersize=4.5, label="permutation p < 0.05")
@@ -9270,7 +9349,7 @@ def plot_causal_vs_activity_seeds():
     ax.set_xticklabels([side.capitalize() for side in sides],
                        fontsize=_STAT_SCATTER_TICK_FONTSIZE)
     ax.set_xlim(-0.55, max(_CAUSAL_SEEDS_POSITIONS[side] for side in sides) + 0.55)
-    ax.set_ylabel(r"Task-level Mantel $\rho$" + "\n(activity vs lesion similarity)", fontsize=8)
+    ax.set_ylabel(r"Task-level Mantel $\rho$" + "\n(tuning vs lesion similarity)", fontsize=8)
     ax.spines[["top", "right"]].set_visible(False)
     ax.tick_params(axis="y", labelsize=_STAT_SCATTER_TICK_FONTSIZE)
     # A fixed square box instead of tight_layout, which would hand this panel
@@ -9454,7 +9533,7 @@ def _tie_offsets(values, step, half_width):
 
 def plot_task_specificity():
     """
-    Figure: multitask_task_specificity_counts.png — how many tasks each
+    Figure: multitask_task_specificity_counts_{seed}.png — how many tasks each
     cluster impairs, one row per cluster type.
 
     For input and hidden neuron clusters and synapse clusters (the
@@ -9467,7 +9546,7 @@ def plot_task_specificity():
     the expectation is the saved exact null distribution of one cluster's
     count times the number of clusters. Dots piling up at both ends, beyond
     the gray hump, mean specialized and hub-like clusters rather than a
-    uniform mix; the red line is the median, and the right-hand title the
+    uniform mix; the black line is the median, and the right-hand title the
     saved one-sided permutation p of the count variance exceeding that null.
     The rows share both axes. Everything comes from lesion_plot.py's cache;
     nothing is recomputed. The criterion depends on the control's spread,
@@ -9518,7 +9597,7 @@ def plot_task_specificity():
     null = mpl.patches.Patch(color=_TASK_SPECIFICITY_NULL_COLOR, label="mixing null, expected")
     median = mpl.lines.Line2D([], [], color=_TREND_LINE_COLOR, linewidth=1.2, label="median")
     _state_space_figure_legend(fig, [dot, null, median], top=0.95)
-    _save_fig(fig, _multitask_out("task_specificity_counts.png"),
+    _save_fig(fig, _multitask_out("task_specificity_counts.png", LESION_ANAME),
               extra=f" [{LESION_ANAME}] " + "; ".join(notes))
 
 
@@ -9532,7 +9611,7 @@ def plot_task_specificity_seeds():
     its clusters' impaired-task counts: filled when the run's saved
     dispersion permutation p is below 0.05 (counts more spread than the
     mixing null), hollow otherwise. Runs tied on a value spread sideways, and
-    a thin line joins each run's points. The red dash and bar are the median
+    a thin line joins each run's points. The black dash and bar are the median
     and interquartile range over runs; each bracket is the two-sided paired
     Wilcoxon signed-rank p of the runs' medians between two neighboring
     columns, computed here from the saved counts. Skipped below two runs.
@@ -9565,7 +9644,7 @@ def _task_specificity_types(runs):
 
 def _task_specificity_run_handles():
     """Legend entries of the task-specificity figures whose runs carry no
-    per-run test: the run point and the red median dash with its bar."""
+    per-run test: the run point and the black median dash with its bar."""
     run = mpl.lines.Line2D([], [], marker="o", linestyle="none", color=_LESION_POINT_COLOR,
                            markeredgecolor="none", markersize=4.5, label="run")
     return [run, _causal_seeds_legend_handles()[-1]]
@@ -9582,7 +9661,7 @@ def _draw_task_specificity_seeds(medians, significant, ylabel, out_name, handles
     type of `medians` ({type: one value per run}), runs tied on a value
     spread sideways and each run's points joined by a thin line, filled or
     hollow by `significant` ({type: bool per run}; None fills every point),
-    the median and interquartile range over runs in red, and over each pair
+    the median and interquartile range over runs in black, and over each pair
     of neighboring columns a bracket with the two-sided paired Wilcoxon
     signed-rank p of the runs' values. `handles` make the legend; `notes`
     precede the tests in the saved message."""
@@ -9676,7 +9755,7 @@ def plot_task_specificity_size():
     the two counting rules side by side: significance (the counts figure's
     criterion) and the fixed effect threshold of the threshold seeds figure.
     One grey point per run, a run's two rules joined, the median and
-    interquartile range over runs in red, 0 marked, and over each column the
+    interquartile range over runs in black, 0 marked, and over each column the
     two-sided Wilcoxon signed-rank p of the runs' correlations against zero,
     computed here from the saved per-run values. A negative correlation under
     the significance rule alone means that small clusters reach significance
@@ -9751,7 +9830,7 @@ def plot_task_specificity_pool_seeds():
     run has (`pool_counts`); this figure draws, per cluster type, one column
     per pool present in every run (_TASK_SPECIFICITY_POOL_ORDER), each run a
     grey point at the median of its clusters' counts, a run's columns joined,
-    the median and interquartile range over runs in red, and over each type
+    the median and interquartile range over runs in black, and over each type
     the two-sided paired Wilcoxon signed-rank p of the runs' medians between
     the second pool and the first, computed here. Skipped below two runs, or
     when the runs hold counts for one pool only (run lesion_controls.py and
@@ -14584,7 +14663,7 @@ def _plot_multitask_sibling_fixed_point_geometry_representation(
         fig,
         _two_in_multiple_out(
             f"{_MULTITASK_SIBLING_OUTPUT_NAMES[family]}_fixed_point_geometry_"
-            f"{output_suffix}.png"),
+            f"{output_suffix}.png", aname),
         extra=(f"  ({pc_label} PC{pc_x}-PC{pc_y}; "
                f"representation={rep_key}; "
                f"translation={100 * metrics['translation_explained']:.1f}%; "
@@ -14938,7 +15017,8 @@ def _plot_multitask_long_delay_endpoint_representation(
         fig,
         _two_in_multiple_out(
             f"{_MULTITASK_SIBLING_OUTPUT_NAMES[family]}_long_delay_endpoint_"
-            f"{output_suffix}{name_suffix}.png"),
+            f"{output_suffix}{name_suffix}.png",
+            _multitask_sibling_aname(family, plot_name)),
         extra=(f"  (default PC1-PC2; best PC{best_pc_x}-PC{best_pc_y}"
                f"{', task-aligned' if aligned else ''}; "
                f"metric={metric_name}; score={score:.3f}{overlay_note}"
@@ -15580,7 +15660,7 @@ def plot_multitask_sibling_cue_interp():
     """
     Figures: the rule cue interpolated between the two sibling rules of each
     family, for both sibling methods, in the family's joint delay basis:
-      2inm_{delaydm,dmcgo}_cue_interp_{gradient,long_delay_endpoint}_{emodulation,hidden}_{2d,3d}.png
+      2inm_{delaydm,dmcgo}_cue_interp_{gradient,long_delay_endpoint}_{emodulation,hidden}_{2d,3d}_{seed}.png
       2inm_{delaydm,dmcgo}_cue_interp_{gradient,long_delay_endpoint}_legend.png
     `2d` draws one line per trial against alpha for each PC of the plane and
     `3d` the trial lines in the plane against alpha, both colored by the
@@ -15642,10 +15722,10 @@ def plot_multitask_sibling_cue_interp():
                         f"{method}_{output_suffix}")
                 _render_multitask_cue_interp_2d(
                     entry, alphas, family, method, pair,
-                    _two_in_multiple_out(f"{stem}_2d.png"), plane_note)
+                    _two_in_multiple_out(f"{stem}_2d.png", aname), plane_note)
                 _render_multitask_cue_interp_3d(
                     entry, alphas, family, method, pair,
-                    _two_in_multiple_out(f"{stem}_3d.png"), plane_note)
+                    _two_in_multiple_out(f"{stem}_3d.png", aname), plane_note)
                 for handle in _cue_interp_legend_handles(family, rules, method, entry):
                     legend_handles.setdefault(handle.get_label(), handle)
             # One legend per family and method, shared by both
@@ -15785,7 +15865,7 @@ def _draw_sibling_cohort(ax, groups, n_runs, floor=None, ceiling=None,
     one column apart behind a dotted divider: every run a point in `color`
     (the statistics blue; the lesion-mode task-specificity size figure
     passes its grey), its points within a group joined by a thin line (one
-    network), the median over runs as a red dash with the interquartile
+    network), the median over runs as a black dash with the interquartile
     range as a bar. Values at or beyond `floor` / `ceiling` (a log axis
     whose extremes would squeeze the rest) are drawn hollow at that edge.
     Returns the tick positions."""
@@ -15848,7 +15928,7 @@ def plot_sibling_cohort_translation():
     endpoints (same direction and magnitude) that one shared vector accounts
     for, in the full hidden-state and W ⊙ M spaces (1: a pure translation;
     core.sibling_geometry.translation_metrics). One point per run, a run's
-    two representations joined, the median over runs as a red dash with the
+    two representations joined, the median over runs as a black dash with the
     interquartile range. The DelayDM endpoint figure shows this translation
     in one run's best plane; nothing is recomputed here
     (multiple_task/sibling_cohort.py).
@@ -16296,13 +16376,13 @@ def _plot_pro_anti_endpoints(family):
                for task, rule in enumerate(task_names)]
     handles.append(mpl.lines.Line2D([], [], color="0.45", linewidth=0.7, label="same stimulus"))
     _state_space_figure_legend(fig, handles, top=0.9)
-    _save_fig(fig, _two_in_multiple_out(f"{spec['endpoint_figure']}.png"),
+    _save_fig(fig, _two_in_multiple_out(f"{spec['endpoint_figure']}.png", aname),
               extra=f"  {aname}: {run_note}; " + ", ".join(notes))
 
 
 def plot_multitask_memory_stimulus_endpoints():
     """
-    Figure: 2inm_memory_stimulus_endpoints.png — the settled
+    Figure: 2inm_memory_stimulus_endpoints_{seed}.png — the settled
     stimulus-period endpoints of MemoryPro and MemoryAnti in one run, the
     illustration behind plot_sibling_cohort_ring_cosine.
 
@@ -16328,7 +16408,7 @@ def plot_multitask_memory_stimulus_endpoints():
 
 def plot_multitask_delaypro_response_endpoints():
     """
-    Figure: 2inm_delaypro_response_endpoints.png — the settled
+    Figure: 2inm_delaypro_response_endpoints_{seed}.png — the settled
     response-period endpoints of DelayPro and DelayAnti in one run, the
     illustration behind plot_sibling_cohort_ring_cosine_delaypro.
 
@@ -16415,7 +16495,8 @@ def _plot_pro_anti_cue_interp(family):
         for render, view in ((_render_multitask_cue_interp_2d, "2d"),
                              (_render_multitask_cue_interp_3d, "3d")):
             render(entry, np.asarray(data["alphas"], dtype=float), family,
-                   spec["endpoint_tag"], pair, _two_in_multiple_out(f"{stem}_{view}.png"),
+                   spec["endpoint_tag"], pair,
+                   _two_in_multiple_out(f"{stem}_{view}.png", aname),
                    f"stimulus PC and rule PC; {aname}, {run_note}",
                    rules=tuple(data["task_names"]), period_name=spec["period"])
 
@@ -16425,7 +16506,7 @@ def plot_multitask_memory_cue_interp():
     Figures: the rule cue interpolated from MemoryPro's (alpha = 0) to
     MemoryAnti's (alpha = 1) with a MemoryPro stimulus held, each trial
     settled in the stimulus period:
-      2inm_memory_cue_interp_long_stimulus_endpoint_{emodulation,hidden}_{2d,3d}.png
+      2inm_memory_cue_interp_long_stimulus_endpoint_{emodulation,hidden}_{2d,3d}_{seed}.png
     The MemoryPro / MemoryAnti counterpart of plot_multitask_sibling_cue_interp,
     drawn by the same renderers (one trial per stimulus direction, markers on
     the alpha ramp). Unlike there the lines do not show the stimulus: they are
@@ -16448,7 +16529,7 @@ def plot_multitask_delaypro_cue_interp():
     Figures: the rule cue interpolated from DelayPro's (alpha = 0) to
     DelayAnti's (alpha = 1) with a DelayPro stimulus held, each trial settled
     in the response period:
-      2inm_delaypro_cue_interp_long_response_endpoint_{emodulation,hidden}_{2d,3d}.png
+      2inm_delaypro_cue_interp_long_response_endpoint_{emodulation,hidden}_{2d,3d}_{seed}.png
     The DelayPro / DelayAnti counterpart of plot_multitask_memory_cue_interp,
     with the same renderers, plane rule (one stimulus PC and the rule PC, here
     of the joint response basis), line color and run selection.
@@ -16491,7 +16572,7 @@ def _plot_pro_anti_cue_interp_stacked(family):
     width = margins["left"] + box + margins["right"]
     height = margins["bottom"] + box + margins["top"]
     fig = plt.figure(figsize=(width, height))
-    notes = []
+    notes, drawn_runs = [], []
     for index, (plot_name, label, row, aname, data, run_note, entry, pair) in enumerate(panels):
         below = len(panels) - 1 - index
         ax = fig.add_axes([margins["left"] / width,
@@ -16522,16 +16603,17 @@ def _plot_pro_anti_cue_interp_stacked(family):
             ax.set_title(_cue_interp_column_title(base_rule, sweep["target_rule"]), fontsize=6.5)
         if below == 0:
             ax.set_xlabel(r"Rule cue $\alpha$", fontsize=8, labelpad=-2)
+        drawn_runs.append(aname)
         notes.append(f"{plot_name}: Joint {spec['period']} PC{pc} "
                      f"({'stimulus' if row == 0 else 'rule'} PC), {aname}, {run_note}")
     _save_fig(fig, _two_in_multiple_out(
-        f"{spec['sweep_stem']}_{spec['endpoint_tag']}_stacked_2d.png"),
+        f"{spec['sweep_stem']}_{spec['endpoint_tag']}_stacked_2d.png", *drawn_runs),
         extra="  (" + "; ".join(notes) + ")")
 
 
 def plot_multitask_memory_cue_interp_stacked():
     """
-    Figure: 2inm_memory_cue_interp_long_stimulus_endpoint_stacked_2d.png —
+    Figure: 2inm_memory_cue_interp_long_stimulus_endpoint_stacked_2d_{seeds}.png —
     the hidden-state and the W * M view of the MemoryPro -> MemoryAnti rule-cue
     sweep in one compact figure.
 
@@ -16552,7 +16634,7 @@ def plot_multitask_memory_cue_interp_stacked():
 
 def plot_multitask_delaypro_cue_interp_stacked():
     """
-    Figure: 2inm_delaypro_cue_interp_long_response_endpoint_stacked_2d.png —
+    Figure: 2inm_delaypro_cue_interp_long_response_endpoint_stacked_2d_{seeds}.png —
     the hidden-state and the W * M view of the DelayPro -> DelayAnti rule-cue
     sweep in one compact figure, the DelayPro / DelayAnti counterpart of
     plot_multitask_memory_cue_interp_stacked: the same two panels, each on
@@ -17548,7 +17630,7 @@ def plot_two_task_d_combine_seeds_snr():
     logarithmic and ends at 100; the cells of 100 and above are counted in
     the bar right of it (">=100"), and a ratio below the first bin edge is
     counted in the first bin. The median over the counted cells is the line
-    in the statistics red.
+    in the statistics overlay's black.
 
     Reads the caches of twotask_d_combine_seeds (_twotask_cohort_cells).
     Prints, per representation, the cells left out and their ratios, the

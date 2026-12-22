@@ -1056,7 +1056,7 @@ class FigureTests(unittest.TestCase):
             paper_plot.plot_multitask_memory_stimulus_endpoints, self.MEMORY_CACHES)
         save.assert_called_once()
         figure, path = save.call_args.args[:2]
-        self.assertEqual(path.name, "2inm_memory_stimulus_endpoints.png")
+        self.assertEqual(path.name, "2inm_memory_stimulus_endpoints_seed5.png")
         self.assertEqual([ax.get_title() for ax in figure.axes],
                          ["Hidden state", r"W $\odot$ M"])
         for ax in figure.axes:
@@ -1096,7 +1096,7 @@ class FigureTests(unittest.TestCase):
                                       self.MEMORY_CACHES)
         self.assertEqual(
             [call.args[1].name for call in save.call_args_list],
-            [f"2inm_memory_cue_interp_long_stimulus_endpoint_{name}_{view}.png"
+            [f"2inm_memory_cue_interp_long_stimulus_endpoint_{name}_{view}_seed8.png"
              for name in ("emodulation", "hidden") for view in ("2d", "3d")])
         figure = save.call_args_list[0].args[0]                 # the 2d view
         stimulus, rule = figure.axes
@@ -1128,7 +1128,7 @@ class FigureTests(unittest.TestCase):
         save.assert_called_once()
         figure, path = save.call_args.args[:2]
         self.assertEqual(
-            path.name, "2inm_memory_cue_interp_long_stimulus_endpoint_stacked_2d.png")
+            path.name, "2inm_memory_cue_interp_long_stimulus_endpoint_stacked_2d_seed8.png")
         top, bottom = figure.axes
         # The hidden state above W * M, each on the stimulus PC of its plane.
         self.assertEqual(top.get_ylabel(), "Hidden\nStimulus PC3")
@@ -1160,7 +1160,7 @@ class FigureTests(unittest.TestCase):
         save, _ = self._render_memory(paper_plot.plot_multitask_memory_cue_interp,
                                       self.MEMORY_CACHES)
         reference = next(call.args[0] for call in save.call_args_list
-                         if call.args[1].name.endswith("_2d.png"))
+                         if call.args[1].name.endswith("_2d_seed8.png"))
         np.testing.assert_allclose(box(reference.axes[0])[2:], side, atol=0.02)
 
     def test_memory_figures_break_ties_by_seed_and_skip_without_a_cache(self):
@@ -1184,7 +1184,7 @@ class FigureTests(unittest.TestCase):
             paper_plot.plot_multitask_delaypro_response_endpoints, caches, family="fdgo")
         save.assert_called_once()
         figure, path = save.call_args.args[:2]
-        self.assertEqual(path.name, "2inm_delaypro_response_endpoints.png")
+        self.assertEqual(path.name, "2inm_delaypro_response_endpoints_seed5.png")
         for ax in figure.axes:
             self.assertEqual(len(self._points(ax)), 16)
             self.assertEqual(ax.get_xlabel(), "Joint Response PC3 (40.0%)")
@@ -1198,7 +1198,7 @@ class FigureTests(unittest.TestCase):
             paper_plot.plot_multitask_delaypro_cue_interp, caches, family="fdgo")
         self.assertEqual(
             [call.args[1].name for call in save.call_args_list],
-            [f"2inm_delaypro_cue_interp_long_response_endpoint_{name}_{view}.png"
+            [f"2inm_delaypro_cue_interp_long_response_endpoint_{name}_{view}_seed8.png"
              for name in ("emodulation", "hidden") for view in ("2d", "3d")])
         stimulus, rule = save.call_args_list[0].args[0].axes         # the 2d view
         self.assertEqual(stimulus.get_ylabel(), "Joint Response PC3")
@@ -1214,7 +1214,7 @@ class FigureTests(unittest.TestCase):
         save.assert_called_once()
         figure, path = save.call_args.args[:2]
         self.assertEqual(
-            path.name, "2inm_delaypro_cue_interp_long_response_endpoint_stacked_2d.png")
+            path.name, "2inm_delaypro_cue_interp_long_response_endpoint_stacked_2d_seed8.png")
         top, bottom = figure.axes
         self.assertEqual(top.get_ylabel(), "Hidden\nResponse PC3")
         self.assertEqual(bottom.get_ylabel(), "W $\\odot$ M\nResponse PC3")

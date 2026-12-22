@@ -22,6 +22,13 @@ def block_cells(axis):
     return cells
 
 
+def dashed_rings(axis):
+    """Centers of the dashed rings (thin blocks) of a circle map or key."""
+    return {tuple(round(float(value), 6) for value in patch_.center) for patch_ in axis.patches
+            if isinstance(patch_, paper_plot.mpl.patches.Circle)
+            and patch_.get_linestyle() not in ("-", "solid")}
+
+
 def circle_cells(axis):
     """{(input position, hidden position): (ring radius, disc radius or
     None)} of the blocks a circle map draws, and the frame's lower-left
@@ -83,7 +90,9 @@ class OvermembershipExampleTests(unittest.TestCase):
         }}
 
     def render(self, cache, min_expected=5.0, clusters=None, select_min_expected=5.0, n_examples=2):
-        """Render the examples and return the saved figures by file name."""
+        """Render the examples and return the saved figures by file name,
+        without the run's seed, which ends every name but that of the circle
+        maps' keys (the same for every run)."""
         with patch.object(paper_plot, "_load_cluster_info_mod", return_value=cache), \
                 patch.object(paper_plot, "OVERMEMBERSHIP_EXAMPLE_MIN_EXPECTED", min_expected), \
                 patch.object(paper_plot, "OVERMEMBERSHIP_EXAMPLE_SELECT_MIN_EXPECTED",
@@ -93,7 +102,11 @@ class OvermembershipExampleTests(unittest.TestCase):
                 patch.object(paper_plot, "_ensure_out_dir"), \
                 patch.object(paper_plot, "_save_fig") as save:
             paper_plot.plot_overmembership_examples()
-        saved = {call.args[1].name: call for call in save.call_args_list}
+        saved, seed = {}, f"_{paper_plot._seed_tag(paper_plot.ANAME)}"
+        for call in save.call_args_list:
+            name = call.args[1].name
+            self.assertEqual(name.endswith(f"{seed}.png"), "circles_legend" not in name, name)
+            saved[name.replace(seed, "")] = call
         self.assertEqual(len(saved), save.call_count)
         for call in save.call_args_list:
             self.addCleanup(paper_plot.plt.close, call.args[0])
@@ -106,14 +119,15 @@ class OvermembershipExampleTests(unittest.TestCase):
         self.assertEqual(paper_plot.OVERMEMBERSHIP_EXAMPLE_N, 2)
         cache = self.cache()
         saved = self.render(cache)
-        # Two block maps with their colorbar, two circle maps with their key.
+        # Two block maps with their colorbar, two circle maps with their two keys.
         self.assertEqual(set(saved), {
             "multitask_overmembership_examples_supported_1.png",
             "multitask_overmembership_examples_supported_2.png",
             "multitask_overmembership_examples_colorbar.png",
             "multitask_overmembership_examples_circles_1.png",
             "multitask_overmembership_examples_circles_2.png",
-            "multitask_overmembership_examples_circles_legend.png",
+            "multitask_overmembership_examples_circles_legend_symbols.png",
+            "multitask_overmembership_examples_circles_legend_om.png",
             "multitask_overmembership_examples_overview.png"})
         # Rank 1 is C3 (peak OM 7 at input C4 x hidden C2), rank 2 is C4 (peak 5
         # at input C2 x hidden C3); both share the colorbar's (-1, 7).
@@ -344,7 +358,10 @@ class OvermembershipExampleTests(unittest.TestCase):
         self.assertEqual((axis.get_xlim(), axis.get_ylim()), ((0, 3), (2, 0)))
         self.assertEqual((len(axis.get_xticks()), len(axis.get_yticks())), (0, 0))
         self.assertEqual(len(axis.collections), 0)      # no colored cells
-        np.testing.assert_allclose(figure.get_size_inches(), paper_plot._OM_CIRCLE_FIGSIZE)
+        # Every cell has one size in inches, whatever the grid.
+        extent = axis.get_position().size * figure.get_size_inches()
+        np.testing.assert_allclose(extent, paper_plot._OM_CIRCLE_CELL_IN * np.array([3, 2]))
+        self.assertEqual(dashed_rings(axis), set())     # every block well supported
         cells, frame = circle_cells(axis)
         # One ring size for both examples: the largest disc (ratio 8) has the
         # maximum radius.
@@ -370,9 +387,9 @@ class OvermembershipExampleTests(unittest.TestCase):
         self.assertEqual(rectangle.get_facecolor()[3], 0.0)
         extra = first.kwargs["extra"]
         self.assertIn("example 1: synapse cluster C3", extra)
-        self.assertIn("3 most enriched and 3 most depleted blocks expecting >= 5 synapses: "
-                      "input C4, C3, C2; hidden C2, C3", extra)
-        self.assertIn("6/6 blocks drawn", extra)
+        self.assertIn("3 most enriched and 3 most depleted blocks expecting >= 5 synapses and of "
+                      "its 3 most enriched thinner ones: input C4, C3, C2; hidden C2, C3", extra)
+        self.assertIn("6/6 blocks drawn (0 with a dashed ring", extra)
         # 115 of the cluster's 180 synapses (50 of them in a masked thin block).
         self.assertIn("holding 64% of the cluster's synapses", extra)
         self.assertIn("disc area: observed/expected (0.00 to 8.00)", extra)
@@ -380,29 +397,60 @@ class OvermembershipExampleTests(unittest.TestCase):
         second, _ = circle_cells(saved["multitask_overmembership_examples_circles_2.png"].args[0].axes[0])
         self.assertTrue(all(abs(found - ring) < 1e-12 for found, _ in second.values()))
         self.assertAlmostEqual(max(disc for _, disc in second.values() if disc), ring * np.sqrt(6.))
-        # The key: three examples of the two circles, saved with the legends.
-        key = saved["multitask_overmembership_examples_circles_legend.png"].args[0].axes[0]
-        key_cells, key_discs = {}, []
-        # One under the other: one column, three rows, the label to the right.
-        self.assertEqual({round(float(patch_.center[0]), 6) for patch_ in key.patches}, {0.5})
-        for patch_ in key.patches:
-            key_cells.setdefault(round(float(patch_.center[1]), 6), []).append(float(patch_.radius))
-        self.assertEqual(sorted(key_cells), [0.5, 1.5, 2.5])
-        for (ratio, label), radii in zip(paper_plot._OM_CIRCLE_LEGEND_RATIOS, key_cells.values()):
-            self.assertAlmostEqual(min(radii) / max(radii), np.sqrt(min(ratio, 1 / ratio)))
-            key_discs.append(label)
-        self.assertEqual([text.get_text() for text in key.texts][:3], key_discs)
-        for row, text in enumerate(key.texts[:3]):
-            self.assertEqual(text.get_position(), (1.15, row + 0.5))
-            self.assertEqual(text.get_ha(), "left")
-        width, height = saved["multitask_overmembership_examples_circles_legend.png"].args[0] \
-            .get_size_inches()
-        self.assertGreater(height, width)               # a tall key
+
+    def test_circle_map_keys_show_the_marks_and_define_over_membership(self):
+        """Two keys: the marks, each drawn alone beside its name, and the two
+        circles at half, one and two times the expected count beside their
+        OM, under the definition of OM."""
+        saved = self.render(self.enriched_cache())
+        ring = paper_plot._OM_CIRCLE_MAX_RADIUS / np.sqrt(2.0)
+        marks, = saved["multitask_overmembership_examples_circles_legend_symbols.png"].args[0].axes
+        self.assertEqual([text.get_text() for text in marks.texts],
+                         ["expected synapses", "observed synapses", "expected, fewer than 5"])
+        self.assertEqual([patch_.center for patch_ in marks.patches],
+                         [(0.5, 0.5), (0.5, 1.5), (0.5, 2.5)])
+        self.assertEqual([patch_.get_facecolor()[3] for patch_ in marks.patches], [0.0, 1.0, 0.0])
+        self.assertEqual(dashed_rings(marks), {(0.5, 2.5)})
+        scale, = saved["multitask_overmembership_examples_circles_legend_om.png"].args[0].axes
+        self.assertEqual([text.get_text() for text in scale.texts],
+                         ["OM = −0.5 (half)", "OM = 0 (as expected)", "OM = +1 (twice)",
+                          "Over-membership (OM)\n= observed / expected − 1"])
+        for row, ratio in enumerate((0.5, 1.0, 2.0)):
+            disc, circle = (patch_ for patch_ in scale.patches if patch_.center == (0.5, row + 0.5))
+            self.assertAlmostEqual(circle.radius, ring)
+            self.assertAlmostEqual(disc.radius, ring * np.sqrt(ratio))
+        for axis in (marks, scale):
+            for row, text in enumerate(axis.texts[:3]):
+                self.assertEqual(text.get_position(), (1.15, row + 0.5))
+            # circles, not ellipses: one unit is one length along both axes
+            width, height = axis.figure.get_size_inches()
+            self.assertAlmostEqual(np.ptp(axis.get_xlim()) / width, np.ptp(axis.get_ylim()) / height)
+
+    def test_circle_map_adds_the_clusters_of_the_most_enriched_thin_blocks(self):
+        """Beside the extreme well-supported blocks (input 0) the thin ones
+        with the highest ratios bring in their clusters; blocks that are not
+        counted never do, however high their ratio."""
+        expected = np.full((4, 5), 2.0)
+        expected[0] = 10.0
+        expected[3] = 0.5
+        ratio = np.ones((4, 5))
+        ratio[0] = [3.0, 1.0, 1.0, 1.0, 1.0]
+        ratio[1, 4], ratio[2, 3] = 4.0, 5.0
+        ratio[3] = 9.0
+        supported, counted = expected >= 5.0, expected >= 1.0
+        with patch.object(paper_plot, "OVERMEMBERSHIP_CIRCLE_N_BLOCKS", 1):
+            self.assertEqual(paper_plot._om_circle_clusters(
+                ratio, expected, supported, counted, (0, 0)), ([0, 2], [0, 1, 3]))
+        with patch.object(paper_plot, "OVERMEMBERSHIP_CIRCLE_N_BLOCKS", 2):
+            inputs, hiddens = paper_plot._om_circle_clusters(
+                ratio, expected, supported, counted, (0, 0))
+        self.assertEqual(inputs, [0, 1, 2])
+        self.assertEqual(hiddens, [0, 1, 2, 3, 4])
 
     def test_overview_places_the_examples_among_all_ranked_clusters(self):
         """One column per cluster with a well-supported block, at its
         synapse count: its peak as a point, the median and interquartile
-        range in the red overlay, the range in grey, the examples ringed."""
+        range in the black overlay, the range in grey, the examples ringed."""
         saved = self.render(self.enriched_cache())
         overview = saved["multitask_overmembership_examples_overview.png"]
         axis = overview.args[0].axes[0]
@@ -423,7 +471,7 @@ class OvermembershipExampleTests(unittest.TestCase):
         np.testing.assert_allclose(medians.get_segments()[0],
                                    [[90.8 / factor, c3[2]], [90.8 * factor, c3[2]]])
         np.testing.assert_allclose(medians.get_segments()[2][:, 1], -1.0)
-        # The summary is the red overlay, the range neutral, the peaks the data blue.
+        # The summary is the black overlay, the range neutral, the peaks the data blue.
         for collection in (iqrs, medians):
             self.assertEqual(to_rgb(collection.get_colors()[0]),
                              to_rgb(paper_plot._TREND_LINE_COLOR))
@@ -450,29 +498,35 @@ class OvermembershipExampleTests(unittest.TestCase):
         collections = saved["multitask_overmembership_examples_overview.png"].args[0].axes[0].collections
         np.testing.assert_allclose(collections[4].get_offsets(), [[726.4, -1.0]])
 
-    def test_circle_map_leaves_thin_blocks_empty_and_needs_legends_for_its_key(self):
-        """A block below the ranking threshold inside the selected grid is
-        not drawn at all, which a block without a synapse never is (it keeps
-        its ring); the key is a legend figure."""
+    def test_circle_map_dashes_thin_blocks_and_needs_legends_for_its_keys(self):
+        """A block below the ranking threshold inside the selected grid has a
+        dashed ring and counts toward the shared ring size; a block that
+        expects hardly any synapse is not drawn at all, which a block without
+        a synapse never is (it keeps its ring); the keys are legend figures."""
         cache = self.cache()
         assignment = cache["modulation_all_var_weighted_unnormalized"]["global_assignment_fixed_k20"]
         assignment["n_active_block"][0] = [0., 20., 100.]
+        assignment["om_stack"][:, 0, 1] = 16.
         assignment["om_stack"][2, 0, 1] = 0.
         saved = self.render(cache, min_expected=1.0)
         first = saved["multitask_overmembership_examples_circles_1.png"]
-        cells, frame = circle_cells(first.args[0].axes[0])
+        axis = first.args[0].axes[0]
+        cells, frame = circle_cells(axis)
         # Inputs C1, C4, C2 x hiddens C2, C1, C3; C1 x C2 expects 2 synapses
         # and C1 x C1 none.
         self.assertIn("input C1, C4, C2; hidden C2, C1, C3", first.kwargs["extra"])
-        self.assertIn("7/9 blocks drawn", first.kwargs["extra"])
-        self.assertEqual(len(cells), 7)
-        self.assertNotIn((0.5, 0.5), cells)
+        self.assertIn("8/9 blocks drawn (1 with a dashed ring, expecting 1 to 5 synapses",
+                      first.kwargs["extra"])
+        self.assertEqual(len(cells), 8)
         self.assertNotIn((0.5, 1.5), cells)
+        self.assertEqual(dashed_rings(axis), {(0.5, 0.5)})
+        self.assertAlmostEqual(cells[0.5, 0.5][1], paper_plot._OM_CIRCLE_MAX_RADIUS)
+        self.assertAlmostEqual(cells[1.5, 0.5][0], paper_plot._OM_CIRCLE_MAX_RADIUS / 4.0)
         np.testing.assert_allclose(frame, (1.02, 0.02))  # C4 x C2
         with patch.object(paper_plot, "SHOW_LEGEND", False):
             saved = self.render(self.cache())
         self.assertIn("multitask_overmembership_examples_circles_1.png", saved)
-        self.assertNotIn("multitask_overmembership_examples_circles_legend.png", saved)
+        self.assertFalse([name for name in saved if "circles_legend" in name])
 
     def test_ranking_ignores_high_ratios_on_thinly_supported_blocks(self):
         """With the display threshold at 1 synapse, cluster C1 (share 0.8) shows

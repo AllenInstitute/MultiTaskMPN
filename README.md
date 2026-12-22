@@ -171,6 +171,12 @@ pretraining ruleset and the network, and put the feature after the width
 with the λ tag when λ ≠ 0.99
 (`fdanti_delaygo_dmpn_seed109_+hidden200+L21e3lam0.9+batch128+angle`).
 
+In `paper_plot/` the name of a multi-task figure drawn from particular
+networks ends in their seeds (`multitask_om_vs_lesion_scatter_seed427_n.png`;
+two seeds when its panels show two networks). A multi-task name without a
+seed is a cohort figure, a schematic, or a color key or scale that is the
+same for every network.
+
 | Directory | Contents |
 |---|---|
 | `multiple_tasks/` | Multi-task checkpoints, recorded activity, learning curves |

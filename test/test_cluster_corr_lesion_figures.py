@@ -10,6 +10,9 @@ import _bootstrap  # noqa: F401
 import numpy as np
 import paper_plot
 
+# Single-run figures end in the seed of the run they are drawn from.
+SEED = paper_plot._seed_tag(paper_plot.LESION_ANAME)
+
 
 def association(rho, p_perm=0.012, n_clusters=4):
     return {"statistic": "spearman", "rho": rho, "p_perm": p_perm,
@@ -149,13 +152,13 @@ class ClusterCorrLesionFigureTests(unittest.TestCase):
             figures = self.render(root)
 
         expected = {
-            "multitask_cluster_corr_vs_lesion_input_norm.png": normalized,
-            "multitask_cluster_corr_vs_lesion_hidden_norm.png": normalized,
-            "multitask_cluster_corr_vs_lesion_input_unnorm.png": unnormalized,
-            "multitask_cluster_corr_vs_lesion_hidden_unnorm.png": unnormalized,
-            "multitask_cluster_corr_vs_lesion_modulation_norm_freeze_M.png": normalized,
-            "multitask_cluster_corr_vs_lesion_modulation_var_weighted_unnorm_freeze_M.png": unnormalized,
-            "multitask_cluster_corr_vs_lesion_modulation_abs_weighted_unnorm_freeze_M.png": abs_weighted,
+            f"multitask_cluster_corr_vs_lesion_input_norm_{SEED}.png": normalized,
+            f"multitask_cluster_corr_vs_lesion_hidden_norm_{SEED}.png": normalized,
+            f"multitask_cluster_corr_vs_lesion_input_unnorm_{SEED}.png": unnormalized,
+            f"multitask_cluster_corr_vs_lesion_hidden_unnorm_{SEED}.png": unnormalized,
+            f"multitask_cluster_corr_vs_lesion_modulation_norm_freeze_M_{SEED}.png": normalized,
+            f"multitask_cluster_corr_vs_lesion_modulation_var_weighted_unnorm_freeze_M_{SEED}.png": unnormalized,
+            f"multitask_cluster_corr_vs_lesion_modulation_abs_weighted_unnorm_freeze_M_{SEED}.png": abs_weighted,
         }
         self.assertEqual(set(figures), set(expected))
         for name, entry in expected.items():
@@ -193,7 +196,7 @@ class ClusterCorrLesionFigureTests(unittest.TestCase):
                        {"input_unnormalized_k20": self.entry(True),
                         "hidden_unnormalized_k20": self.entry(True, aname="another_run")})
             figures = self.render(root)
-        self.assertEqual(set(figures), {"multitask_cluster_corr_vs_lesion_input_unnorm.png"})
+        self.assertEqual(set(figures), {f"multitask_cluster_corr_vs_lesion_input_unnorm_{SEED}.png"})
 
     def test_cache_without_binned_medians_still_renders_without_a_connector(self):
         entry = self.entry()
@@ -237,7 +240,7 @@ class ClusterCorrLesionFigureTests(unittest.TestCase):
                 self.write(root, f"mod_lesion_effect_{tag}", {tag: self.entry(True)})
             figures = self.render(root)
         self.assertEqual(set(figures),
-                         {"multitask_cluster_corr_vs_lesion_modulation_norm_freeze_M.png"})
+                         {f"multitask_cluster_corr_vs_lesion_modulation_norm_freeze_M_{SEED}.png"})
 
     def test_incompatible_entries_are_skipped_without_refitting(self):
         problems = ("legacy_schema", "wrong_key", "wrong_mode", "wrong_x", "wrong_y",
@@ -304,7 +307,7 @@ class ClusterCorrLesionFigureTests(unittest.TestCase):
             self.assertEqual(self.render(root, weighted_only=True), {})
             self.write(root, f"mod_lesion_effect_{tag}", {tag: entry})
             figures = self.render(root, weighted_only=True)
-        stem = "multitask_cluster_corr_vs_lesion_modulation_weighted_unnorm_freeze_M"
+        stem = f"multitask_cluster_corr_vs_lesion_modulation_weighted_unnorm_freeze_M_{SEED}"
         self.assertEqual(set(figures), {f"{stem}.png"})
         self.assert_main_figure(figures[f"{stem}.png"], entry,
                                 tuning_word=r"$\mathrm{Var}(WM)$ tuning")

@@ -160,13 +160,13 @@ More on the panels: [docs/paper_figures.md](../docs/paper_figures.md#the-full-an
 
 | Panel | Function (`--only` key) | Output | Data | Written by |
 |---|---|---|---|---|
-| a | `plot_clustered_input` (`input`) | `multitask_clustered_input_normalized.png` | `multiple_tasks_analysis/<run>/cluster_info_<run>.pkl` | `multiple_task/multiple_task_analysis.py` |
-| b | `plot_clustered_hidden` (`hidden`) | `multitask_clustered_hidden_normalized.png` | the same file | the same script |
-| c | `plot_clustered_modulation` (`modulation`) | `multitask_clustered_modulation_normalized.png` | `cluster_info_mod_<run>.pkl` in the same folder (`modulation_all_normalized`) | the same script |
+| a | `plot_clustered_input` (`input`) | `multitask_clustered_input_normalized_seed<S>.png` | `multiple_tasks_analysis/<run>/cluster_info_<run>.pkl` | `multiple_task/multiple_task_analysis.py` |
+| b | `plot_clustered_hidden` (`hidden`) | `multitask_clustered_hidden_normalized_seed<S>.png` | the same file | the same script |
+| c | `plot_clustered_modulation` (`modulation`) | `multitask_clustered_modulation_normalized_seed<S>.png` | `cluster_info_mod_<run>.pkl` in the same folder (`modulation_all_normalized`) | the same script |
 | a–c, color bar | `plot_multitask_heatmap_colorbar` (`heatmap_colorbar`) | `multitask_heatmap_colorbar.png` | none | |
-| d | `plot_multitask_delaypro_cue_interp_stacked` (`delaypro_cue_interp_stacked`) | `2inm_delaypro_cue_interp_long_response_endpoint_stacked_2d.png` | `two_in_multiples/<run>/fdgo_cue_interp_long_response_endpoint_pc_projections_<run>.pkl` | `multiple_task/sibling_fixed_point_analysis.py` |
+| d | `plot_multitask_delaypro_cue_interp_stacked` (`delaypro_cue_interp_stacked`) | `2inm_delaypro_cue_interp_long_response_endpoint_stacked_2d_seed<S>_seed<S>.png` (hidden, W ⊙ M) | `two_in_multiples/<run>/fdgo_cue_interp_long_response_endpoint_pc_projections_<run>.pkl` | `multiple_task/sibling_fixed_point_analysis.py` |
 | d, α bar | `plot_sibling_alpha_colorscheme` (`sibling_alpha_colorscheme`) | `2inm_alpha_colorscheme.png` | the α values of the sweep caches | the same script |
-| e | `plot_state_space_pca_stacked` (`state_space_pca_stacked`) | `state_space_pca_stacked.png` | `state_space/state_space_pca_<run>_noise0.01.pkl` | `multiple_task/state_space_shift.py` |
+| e | `plot_state_space_pca_stacked` (`state_space_pca_stacked`) | `state_space_pca_stacked_seed<S>.png` | `state_space/state_space_pca_<run>_noise0.01.pkl` | `multiple_task/state_space_shift.py` |
 | f | `plot_state_space_category_vs_untrained_l2e4` (`state_space_category_vs_untrained_l2e4`) | `state_space_category_vs_untrained_l2e4.png` | `state_space/state_space_structure_results.pkl` | `multiple_task/state_space_structure.py` |
 
 - **Networks of the figure**, all of the L2 = 1e-4 cohort

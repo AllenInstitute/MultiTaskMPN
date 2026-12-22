@@ -344,8 +344,8 @@ color, the representation and run count in the legend, and the
 `heatmap_colorbar`), `state_space_rdm_stats` (the statistics of that mean
 matrix as two histograms, `state_space_rdm_stats_eff_mod`: the
 label-permutation null of its category separation S with the observed S as
-a red line and S and p in the title, and the Spearman correlation between
-every two runs' matrices with the median as a red line; cohort means saved
+a black line and S and p in the title, and the Spearman correlation between
+every two runs' matrices with the median as a black line; cohort means saved
 without these arrays are skipped), `state_space_rdm_stats_vs_l2` (the same
 two statistics for every L2 cohort, `state_space_rdm_stats_vs_l2_eff_mod`:
 S of each cohort's mean matrix, filled when p < 0.05 with the p above it and
@@ -370,8 +370,9 @@ their scores printed when the figures render (the ranking was saved as
 `paper_plot/multitask_state_space_centroid_scores.json` until 2026-11-09);
 missing high-dimensional centers are reported, never replaced with a 2D score.
 The best seed supplies all three PCA example panels, with names breaking ties.
-Each of the three PCA figures (`state_space_{hidden,mod,eff_mod}.png`,
-`--only state_space_combined`) has three panels: on the left the untrained
+Each of the three PCA figures
+(`state_space_{hidden,mod,eff_mod}_seed<S>_seed<S>.png`, with the seeds of its
+two trained runs; `--only state_space_combined`) has three panels: on the left the untrained
 control (titled "Untrained", described below; without its cache the figure
 holds the two trained panels and the command to build it is printed), in
 the middle that selected L2 = 1e-4 run, on the right the run of the
@@ -382,7 +383,7 @@ panels are separate PCA spaces with their own axes, the trained ones titled
 by their L2, under one color key; a figure is skipped when either trained
 cohort has no analyzed run.
 `--only state_space_pca_stacked` draws a compact view of the selected
-L2 = 1e-4 run alone, `state_space_pca_stacked.png`: its hidden-state panel
+L2 = 1e-4 run alone, `state_space_pca_stacked_seed<S>.png`: its hidden-state panel
 above its effective-modulation panel, at the panel size of the stacked
 rule-cue sweep figures (1.586 in wide and together as tall,
 `_PRO_ANTI_CUE_STACK_BOX_IN`; about one panel of those PCA figures, half
@@ -454,9 +455,9 @@ that training setting.
 `--only state_space_category_vs_untrained_l2e4` draws a plain version for
 the main cohort, `state_space_category_vs_untrained_l2e4.png`:
 the untrained networks and the L2 = 1e-4 runs only, the hidden state above
-the effective modulation, drawn like the other grey scatters of the paper
-figures, one grey point per network and no summary line (until 2026-12-21
-the median was a red dash; the save message still gives it). The two
+the effective modulation, drawn in grey
+(`_STATE_SPACE_STACK_POINT_COLOR`), one point per network and no summary line (until 2026-12-21
+the median was drawn as a dash; the save message still gives it). The two
 stacked panels share the column labels, the y axis and its label. They have
 the rows of the stacked figures the figure stands beside
 (`state_space_pca_stacked` and the stacked rule-cue sweeps): together
@@ -621,7 +622,7 @@ other multi-task modes; they carried `multitask_` until 2026-12-12.
 of the two-task pro/anti interpolation for the DelayDM and DMC families (each
 figure's run chosen automatically unless `DELAYDM_ANAME` / `DMCGO_ANAME` pin
 one; see the end of this file):
-`2inm_{delaydm,dmcgo}_cue_interp_{gradient,long_delay_endpoint}_{emodulation,hidden}_{2d,3d}.png`
+`2inm_{delaydm,dmcgo}_cue_interp_{gradient,long_delay_endpoint}_{emodulation,hidden}_{2d,3d}_seed<S>.png`
 and `2inm_{delaydm,dmcgo}_cue_interp_{gradient,long_delay_endpoint}_legend.png`.
 `2d` draws one line per sweep trial against alpha for each PC of the plane
 (square panels, alpha ticks on every panel, y limits hugging each panel's own
@@ -1261,7 +1262,7 @@ sweeps. It writes `two_in_multiples/sibling_cohort_results.pkl` (the
 feature, the definitions, every run's statistics and the skipped runs),
 which `paper_plot.py` draws in `two_in_multiple` mode, one statistic per
 figure: every run a point in the statistics blue, a run's hidden-state and
-W ⊙ M columns joined, the median over runs as a red dash with the
+W ⊙ M columns joined, the median over runs as a black dash with the
 interquartile range and the run count in the legend; skipped below two
 runs or when the file belongs to another cohort than `SIBLING_L2`. Rerun
 the script after `sibling_fixed_point_analysis.py` rewrites any run's caches.

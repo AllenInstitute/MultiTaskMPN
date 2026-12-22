@@ -1392,7 +1392,7 @@ class PaperFigureTests(unittest.TestCase):
                                      self._payload(), untrained=self._untrained_payload())
         save.assert_called_once()
         task_panel = save.call_args.args[0].axes[1]
-        # Synapses: trained 66/12 (left of the column's center, red dash),
+        # Synapses: trained 66/12 (left of the column's center, black dash),
         # untrained 66/30 (right, gray dash, hollow points).
         dashes = [(segment[0][0], segment[0][1]) for collection in task_panel.collections
                   if hasattr(collection, "get_segments")

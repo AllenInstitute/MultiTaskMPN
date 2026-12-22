@@ -10,6 +10,9 @@ import _bootstrap  # noqa: F401
 import numpy as np
 import paper_plot
 
+# Single-run figures end in the seed of the run they are drawn from.
+SEED = paper_plot._seed_tag(paper_plot.LESION_ANAME)
+
 
 class TaskSpecificityFigureTests(unittest.TestCase):
     def sharing(self, relations, means):
@@ -96,8 +99,8 @@ class TaskSpecificityFigureTests(unittest.TestCase):
         import lesion_plot
 
         figures = self.render(self.cache())
-        self.assertEqual(set(figures), {"multitask_task_specificity_counts.png"})
-        figure = figures["multitask_task_specificity_counts.png"]
+        self.assertEqual(set(figures), {f"multitask_task_specificity_counts_{SEED}.png"})
+        figure = figures[f"multitask_task_specificity_counts_{SEED}.png"]
         # One row per saved type (hidden, modulation), titled with the type
         # and its cluster count on the left and the saved dispersion p on the
         # right; the rows share both axes.
@@ -125,7 +128,7 @@ class TaskSpecificityFigureTests(unittest.TestCase):
             self.assertEqual(len(steps), 1)
             np.testing.assert_allclose(steps[0].get_data().values, n_clusters * pmf)
             np.testing.assert_allclose(steps[0].get_data().edges, np.arange(8) - 0.5)
-        # The red median line: hidden median 1, modulation 2.
+        # The black median line: hidden median 1, modulation 2.
         for axis, median in ((hidden_axis, 1.0), (synapse_axis, 2.0)):
             lines = [line for line in axis.get_lines()
                      if line.get_color() == paper_plot._TREND_LINE_COLOR]
@@ -147,8 +150,8 @@ class TaskSpecificityFigureTests(unittest.TestCase):
         for entry in cache["types"].values():
             entry.pop("sharing")
         figures = self.render(cache)
-        self.assertEqual(set(figures), {"multitask_task_specificity_counts.png"})
-        self.assertEqual(len(figures["multitask_task_specificity_counts.png"].axes), 2)
+        self.assertEqual(set(figures), {f"multitask_task_specificity_counts_{SEED}.png"})
+        self.assertEqual(len(figures[f"multitask_task_specificity_counts_{SEED}.png"].axes), 2)
 
     def test_no_legend_and_incompatible_caches(self):
         figures = self.render(self.cache(), show_legend=False)

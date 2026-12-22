@@ -58,7 +58,8 @@ class LesionHeatmapTests(unittest.TestCase):
         save.assert_called_once()
         figure, output_path = save.call_args.args[:2]
         self.addCleanup(paper_plot.plt.close, figure)
-        self.assertEqual(output_path.name, "multitask_lesion_heatmap_unnorm.png")
+        self.assertEqual(output_path.name, "multitask_lesion_heatmap_unnorm_"
+                                           f"{paper_plot._seed_tag(paper_plot.LESION_ANAME)}.png")
         self.assertEqual(paper_plot.LESION_HEATMAP_MODE, "freeze_M")
         self.assertIn("freeze_M", save.call_args.kwargs["extra"])
         self.assertEqual(len(figure.axes), 2)

@@ -10,6 +10,9 @@ import _bootstrap  # noqa: F401
 import numpy as np
 import paper_plot
 
+# Single-run figures end in the seed of the run they are drawn from.
+SEED = paper_plot._seed_tag(paper_plot.LESION_ANAME)
+
 
 class PlasticityShareFigureTests(unittest.TestCase):
     def cache(self):
@@ -49,7 +52,7 @@ class PlasticityShareFigureTests(unittest.TestCase):
         save.assert_called_once()
         figure, path = save.call_args.args[:2]
         self.addCleanup(paper_plot.plt.close, figure)
-        self.assertEqual(path.name, "multitask_plasticity_share.png")
+        self.assertEqual(path.name, f"multitask_plasticity_share_{SEED}.png")
         self.assertIn("2 beyond y-limits", save.call_args.kwargs["extra"])
         # The figure shows the values only: the cache's Mann-Whitney U test is
         # neither drawn nor reported.
